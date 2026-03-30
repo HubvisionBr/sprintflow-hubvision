@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Plus, Pencil, Trash2, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { ViewToggle } from "@/components/ViewToggle";
+import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import type { Database } from "@/integrations/supabase/types";
 
 type Sprint = Database["public"]["Tables"]["sprints"]["Row"];
@@ -26,6 +28,12 @@ const statusColors: Record<string, string> = {
   active: "bg-primary/10 text-primary",
   completed: "bg-success/10 text-success",
 };
+
+const kanbanColumns = [
+  { key: "planning", label: "Planejamento", colorClass: "bg-muted-foreground" },
+  { key: "active", label: "Ativo", colorClass: "bg-primary" },
+  { key: "completed", label: "Concluído", colorClass: "bg-success" },
+];
 
 function SprintForm({ sprint, onSave, onCancel }: { sprint?: Sprint; onSave: (data: Partial<SprintInsert>) => void; onCancel: () => void }) {
   const [title, setTitle] = useState(sprint?.title ?? "");
@@ -159,11 +167,12 @@ export default function Sprints() {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Sprint | null>(null);
+  const [view, setView] = useState<"list" | "kanban">("kanban");
 
   const { data: sprints = [], isLoading } = useQuery({
     queryKey: ["sprints"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("sprints").select("*").eq("user_id", user!.id).order("start_date", { ascending: false });
+      const { data, error } = await supabase.from("sprints").select("*").order("start_date", { ascending: false });
       if (error) throw error;
       return data;
     },
@@ -207,6 +216,35 @@ export default function Sprints() {
     onError: (e: any) => toast.error(e.message),
   });
 
+  const handleKanbanStatusChange = (sprintId: string, newStatus: string) => {
+    updateMutation.mutate({ id: sprintId, status: newStatus });
+  };
+
+  const kanbanItems: KanbanItem[] = sprints.map((sprint) => ({
+    id: sprint.id,
+    title: sprint.title,
+    subtitle: sprint.goal
+      ? `${sprint.goal} · ${format(new Date(sprint.start_date), "dd/MM")} — ${format(new Date(sprint.end_date), "dd/MM")}`
+      : `${format(new Date(sprint.start_date), "dd/MM")} — ${format(new Date(sprint.end_date), "dd/MM")}`,
+    userId: sprint.user_id,
+    actions: sprint.user_id === user?.id ? (
+      <>
+        <LinkItemsDialog sprint={sprint} />
+        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setEditing(sprint)}>
+          <Pencil className="h-3 w-3" />
+        </Button>
+        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => deleteMutation.mutate(sprint.id)}>
+          <Trash2 className="h-3 w-3 text-destructive" />
+        </Button>
+      </>
+    ) : undefined,
+  }));
+
+  const getSprintStatus = (item: KanbanItem) => {
+    const original = sprints.find((s) => s.id === item.id);
+    return original?.status ?? "planning";
+  };
+
   return (
     <AppLayout>
       <div className="animate-fade-in space-y-6">
@@ -215,57 +253,70 @@ export default function Sprints() {
             <h2 className="font-display text-2xl font-bold">Sprints</h2>
             <p className="text-muted-foreground">Organize seus sprints e vincule itens do roadmap</p>
           </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button><Plus className="mr-2 h-4 w-4" />Novo Sprint</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle className="font-display">Novo Sprint</DialogTitle></DialogHeader>
-              <SprintForm onSave={(data) => createMutation.mutate(data)} onCancel={() => setDialogOpen(false)} />
-            </DialogContent>
-          </Dialog>
+          <div className="flex items-center gap-2">
+            <ViewToggle view={view} onChange={setView} />
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+              <DialogTrigger asChild>
+                <Button><Plus className="mr-2 h-4 w-4" />Novo Sprint</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle className="font-display">Novo Sprint</DialogTitle></DialogHeader>
+                <SprintForm onSave={(data) => createMutation.mutate(data)} onCancel={() => setDialogOpen(false)} />
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
 
         {isLoading ? (
           <div className="flex justify-center py-12">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           </div>
-        ) : sprints.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <p className="text-muted-foreground">Nenhum sprint ainda. Crie o primeiro!</p>
-            </CardContent>
-          </Card>
+        ) : view === "kanban" ? (
+          sprints.length === 0 ? (
+            <Card><CardContent className="py-12 text-center"><p className="text-muted-foreground">Nenhum sprint ainda. Crie o primeiro!</p></CardContent></Card>
+          ) : (
+            <KanbanBoard
+              columns={kanbanColumns}
+              items={kanbanItems}
+              getItemStatus={getSprintStatus}
+              onStatusChange={handleKanbanStatusChange}
+              currentUserId={user?.id}
+            />
+          )
         ) : (
-          <div className="space-y-3">
-            {sprints.map((sprint) => (
-              <Card key={sprint.id}>
-                <CardContent className="flex items-center justify-between p-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-medium">{sprint.title}</h3>
-                      <Badge variant="outline" className={statusColors[sprint.status]}>
-                        {statusLabels[sprint.status]}
-                      </Badge>
+          sprints.length === 0 ? (
+            <Card><CardContent className="py-12 text-center"><p className="text-muted-foreground">Nenhum sprint ainda. Crie o primeiro!</p></CardContent></Card>
+          ) : (
+            <div className="space-y-3">
+              {sprints.map((sprint) => (
+                <Card key={sprint.id}>
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-medium">{sprint.title}</h3>
+                        <Badge variant="outline" className={statusColors[sprint.status]}>
+                          {statusLabels[sprint.status]}
+                        </Badge>
+                      </div>
+                      {sprint.goal && <p className="mt-1 text-sm text-muted-foreground">{sprint.goal}</p>}
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {format(new Date(sprint.start_date), "dd/MM/yyyy")} — {format(new Date(sprint.end_date), "dd/MM/yyyy")}
+                      </p>
                     </div>
-                    {sprint.goal && <p className="mt-1 text-sm text-muted-foreground">{sprint.goal}</p>}
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {format(new Date(sprint.start_date), "dd/MM/yyyy")} — {format(new Date(sprint.end_date), "dd/MM/yyyy")}
-                    </p>
-                  </div>
-                  <div className="flex gap-1">
-                    <LinkItemsDialog sprint={sprint} />
-                    <Button variant="ghost" size="icon" onClick={() => setEditing(sprint)}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(sprint.id)}>
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    <div className="flex gap-1">
+                      <LinkItemsDialog sprint={sprint} />
+                      <Button variant="ghost" size="icon" onClick={() => setEditing(sprint)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(sprint.id)}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )
         )}
 
         <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
