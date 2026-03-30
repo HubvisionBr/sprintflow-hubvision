@@ -7,12 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { StatusFilter } from "@/components/StatusFilter";
+import { UserFilter } from "@/components/UserFilter";
+import { useProfileMap } from "@/hooks/useProfiles";
 import type { Database } from "@/integrations/supabase/types";
 
 type RoadmapItem = Database["public"]["Tables"]["roadmap_items"]["Row"];
@@ -85,16 +88,25 @@ function ItemForm({ item, onSave, onCancel }: { item?: RoadmapItem; onSave: (dat
 export default function Roadmap() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const profileMap = useProfileMap();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<RoadmapItem | null>(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [userFilter, setUserFilter] = useState("all");
 
   const { data: items = [], isLoading } = useQuery({
     queryKey: ["roadmap_items"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("roadmap_items").select("*").eq("user_id", user!.id).order("created_at", { ascending: false });
+      const { data, error } = await supabase.from("roadmap_items").select("*").order("created_at", { ascending: false });
       if (error) throw error;
       return data;
     },
+  });
+
+  const filtered = items.filter((i) => {
+    if (statusFilter !== "all" && i.status !== statusFilter) return false;
+    if (userFilter !== "all" && i.user_id !== userFilter) return false;
+    return true;
   });
 
   const createMutation = useMutation({
@@ -138,38 +150,42 @@ export default function Roadmap() {
   return (
     <AppLayout>
       <div className="animate-fade-in space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-2xl font-bold">Roadmap</h2>
-            <p className="text-muted-foreground">Gerencie os itens do seu roadmap</p>
+            <p className="text-muted-foreground">Todos os itens do roadmap</p>
           </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button><Plus className="mr-2 h-4 w-4" />Novo Item</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle className="font-display">Novo Item</DialogTitle></DialogHeader>
-              <ItemForm onSave={(data) => createMutation.mutate(data)} onCancel={() => setDialogOpen(false)} />
-            </DialogContent>
-          </Dialog>
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusFilter value={statusFilter} onChange={setStatusFilter} options={statusLabels} />
+            <UserFilter value={userFilter} onChange={setUserFilter} />
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+              <DialogTrigger asChild>
+                <Button><Plus className="mr-2 h-4 w-4" />Novo Item</Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle className="font-display">Novo Item</DialogTitle></DialogHeader>
+                <ItemForm onSave={(data) => createMutation.mutate(data)} onCancel={() => setDialogOpen(false)} />
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
 
         {isLoading ? (
           <div className="flex justify-center py-12">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           </div>
-        ) : items.length === 0 ? (
+        ) : filtered.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
-              <p className="text-muted-foreground">Nenhum item no roadmap ainda. Crie o primeiro!</p>
+              <p className="text-muted-foreground">Nenhum item encontrado com os filtros selecionados.</p>
             </CardContent>
           </Card>
         ) : (
           <div className="space-y-3">
-            {items.map((item) => (
+            {filtered.map((item) => (
               <Card key={item.id}>
                 <CardContent className="flex items-center justify-between p-4">
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <h3 className="font-medium">{item.title}</h3>
                       <Badge variant="outline" className={priorityColors[item.priority]}>
@@ -177,23 +193,28 @@ export default function Roadmap() {
                       </Badge>
                     </div>
                     {item.description && <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>}
-                    <span className="mt-1 inline-block text-xs text-muted-foreground">{statusLabels[item.status]}</span>
+                    <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>{statusLabels[item.status]}</span>
+                      <span>·</span>
+                      <span>{profileMap.get(item.user_id) ?? "—"}</span>
+                    </div>
                   </div>
-                  <div className="flex gap-1">
-                    <Button variant="ghost" size="icon" onClick={() => setEditing(item)}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(item.id)}>
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
+                  {item.user_id === user?.id && (
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => setEditing(item)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => deleteMutation.mutate(item.id)}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}
           </div>
         )}
 
-        {/* Edit dialog */}
         <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
           <DialogContent>
             <DialogHeader><DialogTitle className="font-display">Editar Item</DialogTitle></DialogHeader>
