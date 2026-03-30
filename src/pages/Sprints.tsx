@@ -95,7 +95,7 @@ function LinkItemsDialog({ sprint }: { sprint: Sprint }) {
   const { data: roadmapItems = [] } = useQuery({
     queryKey: ["roadmap_items"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("roadmap_items").select("*").eq("user_id", user!.id);
+      const { data, error } = await supabase.from("roadmap_items").select("*").order("title");
       if (error) throw error;
       return data;
     },
