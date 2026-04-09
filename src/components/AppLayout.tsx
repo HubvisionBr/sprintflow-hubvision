@@ -1,6 +1,7 @@
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { LayoutDashboard, Map, Zap, LogOut } from "lucide-react";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { LayoutDashboard, Map, Zap, LogOut, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
