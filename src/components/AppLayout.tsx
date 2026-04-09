@@ -31,7 +31,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex flex-1 flex-col gap-1">
-          {navItems.map(({ to, label, icon: Icon }) => (
+          {allNavItems.map(({ to, label, icon: Icon }) => (
             <Link
               key={to}
               to={to}
@@ -64,7 +64,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             Sprint<span className="text-primary">Flow</span>
           </h1>
           <div className="flex gap-1">
-            {navItems.map(({ to, icon: Icon }) => (
+            {allNavItems.map(({ to, icon: Icon }) => (
               <Link
                 key={to}
                 to={to}
