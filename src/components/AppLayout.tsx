@@ -13,7 +13,13 @@ const navItems = [
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { signOut, user } = useAuth();
+  const { data: isAdmin } = useIsAdmin();
   const location = useLocation();
+
+  const allNavItems = [
+    ...navItems,
+    ...(isAdmin ? [{ to: "/admin", label: "Usuários", icon: Shield }] : []),
+  ];
 
   return (
     <div className="flex min-h-screen bg-background">
