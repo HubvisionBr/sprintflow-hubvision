@@ -96,6 +96,13 @@ export default function Login() {
                 {submitting ? "Carregando..." : isSignUp ? "Criar conta" : "Entrar"}
               </Button>
             </form>
+            {!isSignUp && (
+              <div className="mt-3 text-center text-sm">
+                <Link to="/forgot-password" className="font-medium text-primary hover:underline">
+                  Esqueci minha senha
+                </Link>
+              </div>
+            )}
             <div className="mt-4 text-center text-sm text-muted-foreground">
               {isSignUp ? "Já tem conta?" : "Não tem conta?"}{" "}
               <button
