@@ -11,6 +11,7 @@ import {
   Html,
   Link,
   Preview,
+  Section,
   Text,
 } from 'npm:@react-email/components@0.0.22'
 
@@ -21,38 +22,31 @@ interface SignupEmailProps {
   confirmationUrl: string
 }
 
-export const SignupEmail = ({
-  siteName,
-  siteUrl,
-  recipient,
-  confirmationUrl,
-}: SignupEmailProps) => (
-  <Html lang="en" dir="ltr">
+export const SignupEmail = ({ siteName, siteUrl, recipient, confirmationUrl }: SignupEmailProps) => (
+  <Html lang="pt-BR" dir="ltr">
     <Head />
-    <Preview>Confirm your email for {siteName}</Preview>
+    <Preview>Confirme seu email no {siteName}</Preview>
     <Body style={main}>
       <Container style={container}>
-        <Heading style={h1}>Confirm your email</Heading>
+        <Section style={brandSection}>
+          <Text style={brand}>
+            Sprint<span style={brandAccent}>Flow</span>
+          </Text>
+        </Section>
+        <Heading style={h1}>Bem-vindo ao {siteName}!</Heading>
         <Text style={text}>
-          Thanks for signing up for{' '}
-          <Link href={siteUrl} style={link}>
-            <strong>{siteName}</strong>
-          </Link>
-          !
+          Obrigado por criar sua conta. Para começar a organizar seus sprints e roadmap, confirme seu email{' '}
+          <Link href={`mailto:${recipient}`} style={link}>{recipient}</Link>{' '}clicando no botão abaixo.
         </Text>
-        <Text style={text}>
-          Please confirm your email address (
-          <Link href={`mailto:${recipient}`} style={link}>
-            {recipient}
-          </Link>
-          ) by clicking the button below:
-        </Text>
-        <Button style={button} href={confirmationUrl}>
-          Verify Email
-        </Button>
-        <Text style={footer}>
-          If you didn't create an account, you can safely ignore this email.
-        </Text>
+        <Section style={{ textAlign: 'center', margin: '32px 0' }}>
+          <Button style={button} href={confirmationUrl}>Confirmar email</Button>
+        </Section>
+        <Text style={text}>Após a confirmação, você terá acesso completo a:</Text>
+        <Text style={listItem}>✓ Roadmap visual com Kanban e lista</Text>
+        <Text style={listItem}>✓ Gestão de sprints e itens</Text>
+        <Text style={listItem}>✓ Colaboração com sua equipe</Text>
+        <Text style={footer}>Se você não criou esta conta, pode ignorar este email com segurança.</Text>
+        <Text style={signature}>— Equipe <Link href={siteUrl} style={link}>{siteName}</Link></Text>
       </Container>
     </Body>
   </Html>
@@ -60,27 +54,15 @@ export const SignupEmail = ({
 
 export default SignupEmail
 
-const main = { backgroundColor: '#ffffff', fontFamily: 'Arial, sans-serif' }
-const container = { padding: '20px 25px' }
-const h1 = {
-  fontSize: '22px',
-  fontWeight: 'bold' as const,
-  color: '#000000',
-  margin: '0 0 20px',
-}
-const text = {
-  fontSize: '14px',
-  color: '#55575d',
-  lineHeight: '1.5',
-  margin: '0 0 25px',
-}
-const link = { color: 'inherit', textDecoration: 'underline' }
-const button = {
-  backgroundColor: '#000000',
-  color: '#ffffff',
-  fontSize: '14px',
-  borderRadius: '8px',
-  padding: '12px 20px',
-  textDecoration: 'none',
-}
-const footer = { fontSize: '12px', color: '#999999', margin: '30px 0 0' }
+const main = { backgroundColor: '#ffffff', fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', margin: 0, padding: 0 }
+const container = { maxWidth: '560px', margin: '0 auto', padding: '32px 28px' }
+const brandSection = { marginBottom: '32px' }
+const brand = { fontFamily: '"Space Grotesk", "Inter", sans-serif', fontSize: '26px', fontWeight: 'bold' as const, color: '#0f172a', margin: 0, letterSpacing: '-0.02em' }
+const brandAccent = { color: '#2563eb' }
+const h1 = { fontFamily: '"Space Grotesk", "Inter", sans-serif', fontSize: '24px', fontWeight: 'bold' as const, color: '#0f172a', margin: '0 0 16px', letterSpacing: '-0.01em' }
+const text = { fontSize: '15px', color: '#475569', lineHeight: '1.6', margin: '0 0 16px' }
+const listItem = { fontSize: '14px', color: '#334155', lineHeight: '1.6', margin: '4px 0' }
+const link = { color: '#2563eb', textDecoration: 'none', fontWeight: '600' as const }
+const button = { backgroundColor: '#2563eb', color: '#ffffff', fontSize: '15px', fontWeight: '600' as const, borderRadius: '12px', padding: '14px 28px', textDecoration: 'none', display: 'inline-block' }
+const footer = { fontSize: '13px', color: '#94a3b8', lineHeight: '1.5', margin: '32px 0 16px', paddingTop: '24px', borderTop: '1px solid #e2e8f0' }
+const signature = { fontSize: '13px', color: '#64748b', margin: '8px 0 0' }
