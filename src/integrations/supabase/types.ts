@@ -122,12 +122,40 @@ export type Database = {
         }
         Relationships: []
       }
+      projects: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          name: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          name?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       roadmap_items: {
         Row: {
           created_at: string
           description: string | null
           id: string
           priority: string
+          project_id: string | null
           status: string
           title: string
           updated_at: string
@@ -138,6 +166,7 @@ export type Database = {
           description?: string | null
           id?: string
           priority?: string
+          project_id?: string | null
           status?: string
           title: string
           updated_at?: string
@@ -148,12 +177,21 @@ export type Database = {
           description?: string | null
           id?: string
           priority?: string
+          project_id?: string | null
           status?: string
           title?: string
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "roadmap_items_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       sprint_items: {
         Row: {
@@ -197,6 +235,7 @@ export type Database = {
           end_date: string
           goal: string | null
           id: string
+          project_id: string | null
           start_date: string
           status: string
           title: string
@@ -208,6 +247,7 @@ export type Database = {
           end_date: string
           goal?: string | null
           id?: string
+          project_id?: string | null
           start_date: string
           status?: string
           title: string
@@ -219,13 +259,22 @@ export type Database = {
           end_date?: string
           goal?: string | null
           id?: string
+          project_id?: string | null
           start_date?: string
           status?: string
           title?: string
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "sprints_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       suppressed_emails: {
         Row: {
