@@ -1,143 +1,167 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Map, Zap, CheckCircle2, Clock } from "lucide-react";
-import { Link } from "react-router-dom";
-import { StatusFilter } from "@/components/StatusFilter";
-import { UserFilter } from "@/components/UserFilter";
-import { useProfileMap } from "@/hooks/useProfiles";
-
-const roadmapStatusLabels: Record<string, string> = { backlog: "Backlog", planned: "Planejado", in_progress: "Em progresso", done: "Concluído" };
-const sprintStatusLabels: Record<string, string> = { planning: "Planejamento", active: "Ativo", completed: "Concluído" };
+import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { FolderKanban, Plus, Briefcase, CalendarDays } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 export default function Dashboard() {
-  const profileMap = useProfileMap();
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [userFilter, setUserFilter] = useState("all");
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [newProject, setNewProject] = useState({ name: "", description: "" });
 
-  const { data: roadmapItems = [] } = useQuery({
-    queryKey: ["roadmap_items"],
+  const { data: projects = [], isLoading } = useQuery({
+    queryKey: ["projects"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("roadmap_items").select("*").order("created_at", { ascending: false });
+      const { data, error } = await supabase
+        .from("projects")
+        .select("*")
+        .order("created_at", { ascending: false });
       if (error) throw error;
-      return data;
+      return data || [];
     },
   });
 
-  const { data: sprints = [] } = useQuery({
-    queryKey: ["sprints"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("sprints").select("*").order("start_date", { ascending: false });
+  const createProject = useMutation({
+    mutationFn: async (data: { name: string; description: string }) => {
+      if (!user?.id) throw new Error("Usuário não autenticado");
+      const { error } = await supabase
+        .from("projects")
+        .insert({ name: data.name, description: data.description, user_id: user.id });
       if (error) throw error;
-      return data;
     },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      setDialogOpen(false);
+      setNewProject({ name: "", description: "" });
+      toast.success("Projeto criado com sucesso!");
+    },
+    onError: (e: Error) => toast.error("Erro ao criar projeto: " + e.message),
   });
-
-  const filteredRoadmap = roadmapItems.filter((i) => {
-    if (statusFilter !== "all" && i.status !== statusFilter) return false;
-    if (userFilter !== "all" && i.user_id !== userFilter) return false;
-    return true;
-  });
-
-  const filteredSprints = sprints.filter((s) => {
-    if (userFilter !== "all" && s.user_id !== userFilter) return false;
-    return true;
-  });
-
-  const stats = [
-    { label: "Itens no Roadmap", value: filteredRoadmap.length, icon: Map, color: "text-primary" },
-    { label: "Sprints", value: filteredSprints.length, icon: Zap, color: "text-accent" },
-    { label: "Concluídos", value: filteredRoadmap.filter((i) => i.status === "done").length, icon: CheckCircle2, color: "text-success" },
-    { label: "Em progresso", value: filteredRoadmap.filter((i) => i.status === "in_progress").length, icon: Clock, color: "text-warning" },
-  ];
 
   return (
     <AppLayout>
       <div className="animate-fade-in space-y-8">
+        {/* Header */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-display text-2xl font-bold text-foreground">Dashboard</h2>
-            <p className="text-muted-foreground">Visão geral de todos os projetos</p>
+            <h2 className="font-display text-3xl font-bold tracking-tight text-foreground">Projetos</h2>
+            <p className="text-muted-foreground mt-1">Gerencie seus fluxos de trabalho e equipes.</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <StatusFilter value={statusFilter} onChange={setStatusFilter} options={roadmapStatusLabels} label="Status do Roadmap" />
-            <UserFilter value={userFilter} onChange={setUserFilter} />
+
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="mr-2 h-4 w-4" /> Novo Projeto
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Criar novo projeto</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 pt-2">
+                <div className="space-y-2">
+                  <Label htmlFor="project-name">Nome do Projeto</Label>
+                  <Input
+                    id="project-name"
+                    placeholder="Ex: Lançamento Q1"
+                    value={newProject.name}
+                    onChange={(e) => setNewProject({ ...newProject, name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="project-description">Descrição (Opcional)</Label>
+                  <Textarea
+                    id="project-description"
+                    placeholder="Sobre o que é este projeto?"
+                    value={newProject.description}
+                    onChange={(e) => setNewProject({ ...newProject, description: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <Button variant="ghost" onClick={() => setDialogOpen(false)}>Cancelar</Button>
+                <Button
+                  onClick={() => createProject.mutate(newProject)}
+                  disabled={!newProject.name || createProject.isPending}
+                >
+                  {createProject.isPending ? "Criando..." : "Criar Projeto"}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        {/* Content Grid */}
+        {isLoading ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <Card key={i} className="border-border/50 shadow-sm overflow-hidden">
+                <CardHeader className="pb-4">
+                  <Skeleton className="h-6 w-3/4 mb-2" />
+                  <Skeleton className="h-4 w-full" />
+                </CardHeader>
+                <CardContent><Skeleton className="h-12 w-full" /></CardContent>
+              </Card>
+            ))}
           </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {stats.map((stat) => (
-            <Card key={stat.label}>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{stat.label}</CardTitle>
-                <stat.icon className={`h-4 w-4 ${stat.color}`} />
-              </CardHeader>
-              <CardContent>
-                <p className="font-display text-3xl font-bold">{stat.value}</p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-display text-lg">Roadmap Recente</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {filteredRoadmap.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhum item encontrado.{" "}
-                  <Link to="/roadmap" className="text-primary hover:underline">Ir para o Roadmap</Link>
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {filteredRoadmap.slice(0, 5).map((item) => (
-                    <li key={item.id} className="flex items-center justify-between rounded-lg border border-border p-3">
-                      <div className="min-w-0 flex-1">
-                        <span className="text-sm font-medium">{item.title}</span>
-                        <p className="truncate text-xs text-muted-foreground">{profileMap.get(item.user_id) ?? "—"}</p>
-                      </div>
-                      <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
-                        {roadmapStatusLabels[item.status] ?? item.status}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="font-display text-lg">Sprints</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {filteredSprints.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhum sprint encontrado.{" "}
-                  <Link to="/sprints" className="text-primary hover:underline">Ir para Sprints</Link>
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {filteredSprints.slice(0, 5).map((sprint) => (
-                    <li key={sprint.id} className="flex items-center justify-between rounded-lg border border-border p-3">
-                      <div className="min-w-0 flex-1">
-                        <span className="text-sm font-medium">{sprint.title}</span>
-                        <p className="truncate text-xs text-muted-foreground">{profileMap.get(sprint.user_id) ?? "—"}</p>
-                      </div>
-                      <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
-                        {sprintStatusLabels[sprint.status] ?? sprint.status}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        ) : projects.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-24 text-center bg-card rounded-2xl border border-dashed border-border shadow-sm">
+            <div className="h-16 w-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
+              <FolderKanban className="h-8 w-8 text-primary" />
+            </div>
+            <h3 className="text-xl font-semibold mb-2 text-foreground">Nenhum projeto ativo</h3>
+            <p className="text-muted-foreground max-w-sm mb-6 text-sm">
+              Onde a mágica acontece. Crie seu primeiro projeto para começar a organizar seu Roadmap e Sprints.
+            </p>
+            <Button onClick={() => setDialogOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" /> Iniciar um Projeto
+            </Button>
+          </div>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {projects.map((project) => (
+              <Card
+                key={project.id}
+                className="group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full"
+                onClick={() => navigate(`/roadmap?project=${project.id}`)}
+              >
+                <CardHeader className="pb-3 flex-grow">
+                  <div className="flex items-start justify-between mb-2">
+                    <div className="p-2 bg-primary/10 rounded-lg text-primary">
+                      <Briefcase className="h-5 w-5" />
+                    </div>
+                  </div>
+                  <CardTitle className="font-display text-lg leading-tight text-foreground group-hover:text-primary transition-colors">
+                    {project.name}
+                  </CardTitle>
+                  <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed">
+                    {project.description || "Nenhuma descrição fornecida para este projeto."}
+                  </p>
+                </CardHeader>
+                <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    <span>Criado em {format(new Date(project.created_at), "dd 'de' MMM", { locale: ptBR })}</span>
+                  </div>
+                </CardFooter>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
     </AppLayout>
   );
