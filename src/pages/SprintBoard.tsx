@@ -99,6 +99,7 @@ export default function SprintBoard() {
   const profileMap = useProfileMap();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<RoadmapItem | null>(null);
+  const [editingSprint, setEditingSprint] = useState<SprintRow | null>(null);
   const [newItem, setNewItem] = useState({
     title: "",
     description: "",
@@ -115,11 +116,11 @@ export default function SprintBoard() {
       if (!sprintId) return null;
       const { data, error } = await supabase
         .from("sprints")
-        .select("title")
+        .select("id, title, goal, start_date, end_date, status")
         .eq("id", sprintId)
         .single();
       if (error) throw error;
-      return data;
+      return data as SprintRow;
     },
     enabled: !!sprintId,
   });
