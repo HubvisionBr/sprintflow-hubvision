@@ -189,6 +189,27 @@ export default function SprintBoard() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] }),
   });
 
+  const updateSprintMutation = useMutation({
+    mutationFn: async (data: SprintRow) => {
+      const { error } = await supabase
+        .from("sprints")
+        .update({
+          title: data.title,
+          goal: data.goal,
+          start_date: data.start_date,
+          end_date: data.end_date,
+        })
+        .eq("id", data.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sprint", sprintId] });
+      setEditingSprint(null);
+      toast.success("Sprint atualizada!");
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   if (!sprintId || !projectId) {
     return (
       <AppLayout>
