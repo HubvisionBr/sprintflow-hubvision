@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, ArrowLeft, Clock, User, Gauge, MoreVertical } from "lucide-react";
+import { Plus, ArrowLeft, Clock, User, Gauge, MoreVertical, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -48,6 +48,15 @@ type RoadmapItem = {
   estimated_hours: number | null;
   sprint_id: string | null;
   project_id: string | null;
+};
+
+type SprintRow = {
+  id: string;
+  title: string;
+  goal: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  status: string;
 };
 
 const statusLabels: Record<string, string> = {
@@ -90,6 +99,7 @@ export default function SprintBoard() {
   const profileMap = useProfileMap();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<RoadmapItem | null>(null);
+  const [editingSprint, setEditingSprint] = useState<SprintRow | null>(null);
   const [newItem, setNewItem] = useState({
     title: "",
     description: "",
@@ -106,11 +116,11 @@ export default function SprintBoard() {
       if (!sprintId) return null;
       const { data, error } = await supabase
         .from("sprints")
-        .select("title")
+        .select("id, title, goal, start_date, end_date, status")
         .eq("id", sprintId)
         .single();
       if (error) throw error;
-      return data;
+      return data as SprintRow;
     },
     enabled: !!sprintId,
   });
@@ -177,6 +187,27 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] }),
+  });
+
+  const updateSprintMutation = useMutation({
+    mutationFn: async (data: SprintRow) => {
+      const { error } = await supabase
+        .from("sprints")
+        .update({
+          title: data.title,
+          goal: data.goal,
+          start_date: data.start_date,
+          end_date: data.end_date,
+        })
+        .eq("id", data.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sprint", sprintId] });
+      setEditingSprint(null);
+      toast.success("Sprint atualizada!");
+    },
+    onError: (e: any) => toast.error(e.message),
   });
 
   if (!sprintId || !projectId) {
@@ -246,9 +277,22 @@ export default function SprintBoard() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div>
-              <h1 className="font-display text-3xl font-bold">
-                {sprint ? sprint.title : <Skeleton className="h-8 w-48" />}
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="font-display text-3xl font-bold">
+                  {sprint ? sprint.title : <Skeleton className="h-8 w-48" />}
+                </h1>
+                {sprint && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={() => setEditingSprint(sprint)}
+                    title="Editar sprint"
+                  >
+                    <Settings2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
               <p className="text-muted-foreground mt-1">Quadro de Processo</p>
             </div>
           </div>
@@ -441,6 +485,75 @@ export default function SprintBoard() {
               </div>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sprint settings modal */}
+      <Dialog
+        open={!!editingSprint}
+        onOpenChange={(open) => !open && setEditingSprint(null)}
+      >
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Editar Sprint Atual</DialogTitle>
+          </DialogHeader>
+          {editingSprint && (
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label>Nome</Label>
+                <Input
+                  value={editingSprint.title}
+                  onChange={(e) =>
+                    setEditingSprint({ ...editingSprint, title: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Objetivo</Label>
+                <Textarea
+                  value={editingSprint.goal ?? ""}
+                  onChange={(e) =>
+                    setEditingSprint({ ...editingSprint, goal: e.target.value })
+                  }
+                  className="resize-none"
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Início</Label>
+                  <Input
+                    type="date"
+                    value={editingSprint.start_date ?? ""}
+                    onChange={(e) =>
+                      setEditingSprint({ ...editingSprint, start_date: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Fim</Label>
+                  <Input
+                    type="date"
+                    value={editingSprint.end_date ?? ""}
+                    onChange={(e) =>
+                      setEditingSprint({ ...editingSprint, end_date: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <Button variant="ghost" onClick={() => setEditingSprint(null)}>
+                  Cancelar
+                </Button>
+                <Button
+                  onClick={() => updateSprintMutation.mutate(editingSprint)}
+                  disabled={!editingSprint.title || updateSprintMutation.isPending}
+                >
+                  {updateSprintMutation.isPending ? "Salvando..." : "Salvar"}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </AppLayout>

@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { AppLayout } from "@/components/AppLayout";
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
+import { useAuth } from "@/contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +18,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,17 +39,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   FolderKanban,
   Plus,
@@ -40,86 +48,126 @@ import {
   MoreVertical,
   Pencil,
   Trash2,
+  LogOut,
+  Users,
+  Sparkles,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
+type Profile = { id: string; email: string | null };
+type ProjectMember = { user_id: string };
 type Project = {
   id: string;
   name: string;
   description: string | null;
   created_at: string;
   user_id: string;
+  project_members: ProjectMember[];
+};
+
+const initialsFromEmail = (email?: string | null) => {
+  if (!email) return "?";
+  const name = email.split("@")[0];
+  return name.slice(0, 2).toUpperCase();
 };
 
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newProject, setNewProject] = useState({ name: "", description: "" });
-
+  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
+
+  const { data: profiles = [] } = useQuery({
+    queryKey: ["profiles"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id, email");
+      if (error) throw error;
+      return (data ?? []) as Profile[];
+    },
+  });
 
   const { data: projects = [], isLoading } = useQuery({
     queryKey: ["projects"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("projects")
-        .select("*")
+        .select("*, project_members(user_id)")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as Project[];
     },
   });
 
+  const profileById = (uid: string) => profiles.find((p) => p.id === uid);
+
+  const resetCreate = () => {
+    setNewProject({ name: "", description: "" });
+    setSelectedMembers([]);
+  };
+
   const createProject = useMutation({
     mutationFn: async (data: { name: string; description: string }) => {
       if (!user?.id) throw new Error("Usuário não autenticado");
-      const { error } = await supabase
+      const { data: projData, error: projErr } = await supabase
         .from("projects")
-        .insert({ name: data.name, description: data.description, user_id: user.id });
-      if (error) throw error;
+        .insert({ name: data.name, description: data.description || null, user_id: user.id })
+        .select()
+        .single();
+      if (projErr) throw projErr;
+
+      const extras = selectedMembers.filter((id) => id !== user.id);
+      if (extras.length > 0) {
+        const rows = extras.map((uid) => ({ project_id: projData.id, user_id: uid }));
+        const { error: memErr } = await supabase.from("project_members").insert(rows);
+        if (memErr) throw memErr;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       setCreateOpen(false);
-      setNewProject({ name: "", description: "" });
-      toast.success("Projeto criado com sucesso!");
+      resetCreate();
+      toast.success("Projeto criado!");
     },
     onError: (e: Error) => toast.error("Erro ao criar projeto: " + e.message),
   });
 
   const updateProject = useMutation({
     mutationFn: async (p: Project) => {
-      const { error } = await supabase
+      if (!user?.id) throw new Error("Usuário não autenticado");
+      const { error: updErr } = await supabase
         .from("projects")
         .update({ name: p.name, description: p.description })
         .eq("id", p.id);
-      if (error) throw error;
-    },
-    onMutate: async (updated) => {
-      await queryClient.cancelQueries({ queryKey: ["projects"] });
-      const previous = queryClient.getQueryData<Project[]>(["projects"]);
-      queryClient.setQueryData<Project[]>(["projects"], (old) =>
-        (old ?? []).map((p) => (p.id === updated.id ? { ...p, ...updated } : p))
-      );
-      return { previous };
-    },
-    onError: (e: Error, _v, ctx) => {
-      if (ctx?.previous) queryClient.setQueryData(["projects"], ctx.previous);
-      toast.error("Erro ao atualizar: " + e.message);
+      if (updErr) throw updErr;
+
+      const { error: delErr } = await supabase
+        .from("project_members")
+        .delete()
+        .eq("project_id", p.id)
+        .neq("user_id", user.id);
+      if (delErr) throw delErr;
+
+      const extras = selectedMembers.filter((id) => id !== user.id);
+      if (extras.length > 0) {
+        const rows = extras.map((uid) => ({ project_id: p.id, user_id: uid }));
+        const { error: insErr } = await supabase.from("project_members").insert(rows);
+        if (insErr) throw insErr;
+      }
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
       setEditing(null);
+      setSelectedMembers([]);
       toast.success("Projeto atualizado!");
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
+    onError: (e: Error) => toast.error("Erro ao atualizar: " + e.message),
   });
 
   const deleteProject = useMutation({
@@ -130,35 +178,76 @@ export default function Dashboard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       setDeleting(null);
-      toast.success("Projeto excluído.");
+      toast.success("Projeto excluído!");
     },
     onError: (e: Error) => toast.error("Erro ao excluir: " + e.message),
   });
 
+  const toggleMember = (uid: string) =>
+    setSelectedMembers((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+
+  const handleEditClick = (project: Project) => {
+    setEditing(project);
+    const memberIds = (project.project_members ?? []).map((m) => m.user_id);
+    setSelectedMembers(memberIds.filter((id) => id !== user?.id));
+  };
+
+  const otherProfiles = profiles.filter((p) => p.id !== user?.id);
+
   return (
-    <AppLayout>
-      <div className="animate-fade-in space-y-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-h-screen bg-background flex flex-col">
+      {/* Topnav */}
+      <header className="sticky top-0 z-40 w-full border-b border-border bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/60">
+        <div className="flex h-16 items-center justify-between px-6 lg:px-10">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <span className="font-display text-lg font-bold tracking-tight">
+              SprintFlow
+            </span>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => signOut()}
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          >
+            <LogOut className="mr-2 h-4 w-4" /> Sair
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full px-6 lg:px-10 py-10 animate-fade-in">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
           <div>
-            <h2 className="font-display text-3xl font-bold tracking-tight text-foreground">
-              Projetos
-            </h2>
-            <p className="text-muted-foreground mt-1">
-              Gerencie seus fluxos de trabalho e equipes.
+            <h1 className="font-display text-3xl font-bold tracking-tight">
+              Meus Projetos
+            </h1>
+            <p className="text-muted-foreground mt-1.5 text-sm">
+              Selecione um workspace para visualizar a equipe, sprints e tarefas.
             </p>
           </div>
 
-          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+          <Dialog
+            open={createOpen}
+            onOpenChange={(o) => {
+              setCreateOpen(o);
+              if (!o) resetCreate();
+            }}
+          >
             <DialogTrigger asChild>
               <Button>
                 <Plus className="mr-2 h-4 w-4" /> Novo Projeto
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="sm:max-w-[500px]">
               <DialogHeader>
-                <DialogTitle>Criar novo projeto</DialogTitle>
+                <DialogTitle>Criar Projeto Colaborativo</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 pt-2">
+              <div className="space-y-4 py-2">
                 <div className="space-y-2">
                   <Label htmlFor="project-name">Nome do Projeto</Label>
                   <Input
@@ -171,7 +260,7 @@ export default function Dashboard() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="project-description">Descrição (Opcional)</Label>
+                  <Label htmlFor="project-description">Descrição</Label>
                   <Textarea
                     id="project-description"
                     placeholder="Sobre o que é este projeto?"
@@ -180,6 +269,33 @@ export default function Dashboard() {
                       setNewProject({ ...newProject, description: e.target.value })
                     }
                   />
+                </div>
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <Users className="h-4 w-4" /> Adicionar Equipe (Opcional)
+                  </Label>
+                  <div className="border rounded-lg p-3 max-h-44 overflow-y-auto space-y-1 bg-muted/20">
+                    {otherProfiles.length === 0 ? (
+                      <p className="text-xs text-muted-foreground py-2">
+                        Nenhum outro usuário no sistema.
+                      </p>
+                    ) : (
+                      otherProfiles.map((p) => (
+                        <label
+                          key={p.id}
+                          className="flex items-center gap-3 cursor-pointer p-2 hover:bg-secondary rounded-md transition-colors"
+                        >
+                          <Checkbox
+                            checked={selectedMembers.includes(p.id)}
+                            onCheckedChange={() => toggleMember(p.id)}
+                          />
+                          <span className="text-sm truncate flex-1 min-w-0">
+                            {p.email}
+                          </span>
+                        </label>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="flex justify-end gap-3 pt-2">
@@ -198,17 +314,9 @@ export default function Dashboard() {
         </div>
 
         {isLoading ? (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map((i) => (
-              <Card key={i} className="border-border/50 shadow-sm overflow-hidden">
-                <CardHeader className="pb-4">
-                  <Skeleton className="h-6 w-3/4 mb-2" />
-                  <Skeleton className="h-4 w-full" />
-                </CardHeader>
-                <CardContent>
-                  <Skeleton className="h-12 w-full" />
-                </CardContent>
-              </Card>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {[1, 2, 3, 4].map((i) => (
+              <Skeleton key={i} className="h-52 rounded-xl" />
             ))}
           </div>
         ) : projects.length === 0 ? (
@@ -216,164 +324,222 @@ export default function Dashboard() {
             <div className="h-16 w-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
               <FolderKanban className="h-8 w-8 text-primary" />
             </div>
-            <h3 className="text-xl font-semibold mb-2 text-foreground">
-              Nenhum projeto ativo
-            </h3>
+            <h3 className="text-xl font-semibold mb-2">Nenhum projeto encontrado</h3>
             <p className="text-muted-foreground max-w-sm mb-6 text-sm">
-              Onde a mágica acontece. Crie seu primeiro projeto para começar a
-              organizar seu Roadmap e Sprints.
+              Você ainda não criou ou foi convidado para nenhum projeto.
             </p>
             <Button onClick={() => setCreateOpen(true)}>
               <Plus className="mr-2 h-4 w-4" /> Iniciar um Projeto
             </Button>
           </div>
         ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {projects.map((project) => (
-              <Card
-                key={project.id}
-                onClick={() => navigate(`/sprints?project=${project.id}`)}
-                className="group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full"
-              >
-                <CardHeader className="pb-3 flex-grow">
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                      <Briefcase className="h-5 w-5" />
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {projects.map((project) => {
+              const members = project.project_members ?? [];
+              const visible = members.slice(0, 3);
+              const overflow = members.length - visible.length;
+              return (
+                <Card
+                  key={project.id}
+                  onClick={() => navigate(`/sprints?project=${project.id}`)}
+                  className="group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full"
+                >
+                  <CardHeader className="pb-3 flex-grow">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="p-2 bg-primary/10 rounded-lg text-primary">
+                        <Briefcase className="h-5 w-5" />
+                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          asChild
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 -mr-2 -mt-1 text-muted-foreground hover:text-foreground"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align="end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <DropdownMenuItem
+                            onSelect={(e) => {
+                              e.preventDefault();
+                              handleEditClick(project);
+                            }}
+                          >
+                            <Pencil className="mr-2 h-4 w-4" /> Editar Projeto
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-destructive focus:text-destructive"
+                            onSelect={(e) => {
+                              e.preventDefault();
+                              setDeleting(project);
+                            }}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" /> Excluir Projeto
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 -mr-2 -mt-1 text-muted-foreground hover:text-foreground"
-                        >
-                          <MoreVertical className="h-4 w-4" />
-                          <span className="sr-only">Ações do projeto</span>
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <DropdownMenuItem
-                          onSelect={(e) => {
-                            e.preventDefault();
-                            setEditing(project);
-                          }}
-                        >
-                          <Pencil className="mr-2 h-4 w-4" /> Editar Projeto
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
-                          onSelect={(e) => {
-                            e.preventDefault();
-                            setDeleting(project);
-                          }}
-                        >
-                          <Trash2 className="mr-2 h-4 w-4" /> Excluir Projeto
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                  <CardTitle className="font-display text-lg leading-tight text-foreground group-hover:text-primary transition-colors line-clamp-2 break-words">
-                    {project.name}
-                  </CardTitle>
-                  <p className="text-sm text-muted-foreground mt-2 line-clamp-3 leading-relaxed break-words">
-                    {project.description || "Nenhuma descrição fornecida para este projeto."}
-                  </p>
-                </CardHeader>
-                <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    <span>
-                      Criado em{" "}
-                      {format(new Date(project.created_at), "dd 'de' MMM", {
-                        locale: ptBR,
+                    <CardTitle className="font-display text-lg leading-tight group-hover:text-primary transition-colors line-clamp-2 break-words">
+                      {project.name}
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed break-words">
+                      {project.description || "Sem descrição."}
+                    </p>
+                  </CardHeader>
+                  <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <CalendarDays className="h-3.5 w-3.5" />
+                      <span>
+                        {format(new Date(project.created_at), "dd MMM, yyyy", {
+                          locale: ptBR,
+                        })}
+                      </span>
+                    </div>
+                    <div className="flex items-center -space-x-2 overflow-hidden">
+                      {visible.map((m) => {
+                        const profile = profileById(m.user_id);
+                        return (
+                          <div
+                            key={m.user_id}
+                            title={profile?.email ?? "Membro"}
+                            className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-primary/15 items-center justify-center text-[10px] font-semibold text-primary"
+                          >
+                            {initialsFromEmail(profile?.email)}
+                          </div>
+                        );
                       })}
-                    </span>
-                  </div>
-                </CardFooter>
-              </Card>
-            ))}
+                      {overflow > 0 && (
+                        <div className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-muted items-center justify-center text-[10px] font-semibold text-muted-foreground">
+                          +{overflow}
+                        </div>
+                      )}
+                    </div>
+                  </CardFooter>
+                </Card>
+              );
+            })}
           </div>
         )}
-      </div>
 
-      {/* Edit Dialog */}
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Editar projeto</DialogTitle>
-          </DialogHeader>
-          {editing && (
-            <>
-              <div className="space-y-4 pt-2">
-                <div className="space-y-2">
-                  <Label htmlFor="edit-name">Nome do Projeto</Label>
-                  <Input
-                    id="edit-name"
-                    value={editing.name}
-                    onChange={(e) =>
-                      setEditing({ ...editing, name: e.target.value })
-                    }
-                  />
+        {/* Edit Dialog */}
+        <Dialog
+          open={!!editing}
+          onOpenChange={(o) => {
+            if (!o) {
+              setEditing(null);
+              setSelectedMembers([]);
+            }
+          }}
+        >
+          <DialogContent className="sm:max-w-[500px]">
+            <DialogHeader>
+              <DialogTitle>Editar Projeto</DialogTitle>
+            </DialogHeader>
+            {editing && (
+              <>
+                <div className="space-y-4 py-2">
+                  <div className="space-y-2">
+                    <Label>Nome do Projeto</Label>
+                    <Input
+                      value={editing.name}
+                      onChange={(e) =>
+                        setEditing({ ...editing, name: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Descrição</Label>
+                    <Textarea
+                      value={editing.description ?? ""}
+                      onChange={(e) =>
+                        setEditing({ ...editing, description: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-2">
+                      <Users className="h-4 w-4" /> Gerenciar Equipe
+                    </Label>
+                    <div className="border rounded-lg p-3 max-h-44 overflow-y-auto space-y-1 bg-muted/20">
+                      {otherProfiles.length === 0 ? (
+                        <p className="text-xs text-muted-foreground py-2">
+                          Nenhum outro usuário no sistema.
+                        </p>
+                      ) : (
+                        otherProfiles.map((p) => (
+                          <label
+                            key={p.id}
+                            className="flex items-center gap-3 cursor-pointer p-2 hover:bg-secondary rounded-md transition-colors"
+                          >
+                            <Checkbox
+                              checked={selectedMembers.includes(p.id)}
+                              onCheckedChange={() => toggleMember(p.id)}
+                            />
+                            <span className="text-sm truncate flex-1 min-w-0">
+                              {p.email}
+                            </span>
+                          </label>
+                        ))
+                      )}
+                    </div>
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-description">Descrição</Label>
-                  <Textarea
-                    id="edit-description"
-                    value={editing.description ?? ""}
-                    onChange={(e) =>
-                      setEditing({ ...editing, description: e.target.value })
-                    }
-                  />
+                <div className="flex justify-end gap-3 pt-2">
+                  <Button variant="ghost" onClick={() => setEditing(null)}>
+                    Cancelar
+                  </Button>
+                  <Button
+                    onClick={() => updateProject.mutate(editing)}
+                    disabled={!editing.name || updateProject.isPending}
+                  >
+                    {updateProject.isPending ? "Salvando..." : "Salvar Alterações"}
+                  </Button>
                 </div>
-              </div>
-              <div className="flex justify-end gap-3 pt-2">
-                <Button variant="ghost" onClick={() => setEditing(null)}>
-                  Cancelar
-                </Button>
-                <Button
-                  onClick={() => updateProject.mutate(editing)}
-                  disabled={!editing.name || updateProject.isPending}
-                >
-                  {updateProject.isPending ? "Salvando..." : "Salvar Alterações"}
-                </Button>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
 
-      {/* Delete Confirmation */}
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive">
-              Excluir projeto permanentemente?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Esta ação <strong>não pode ser desfeita</strong>. Todas as sprints e
-              tarefas vinculadas a{" "}
-              <strong>“{deleting?.name}”</strong> serão removidas em cascata.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={(e) => {
-                e.preventDefault();
-                if (deleting) deleteProject.mutate(deleting.id);
-              }}
-              disabled={deleteProject.isPending}
-            >
-              {deleteProject.isPending ? "Excluindo..." : "Sim, excluir tudo"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </AppLayout>
+        {/* Delete Confirmation */}
+        <AlertDialog
+          open={!!deleting}
+          onOpenChange={(o) => !o && setDeleting(null)}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-destructive">
+                Excluir projeto permanentemente?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Esta ação <strong>não pode ser desfeita</strong>. Todas as sprints e
+                tarefas vinculadas a <strong>“{deleting?.name}”</strong> serão
+                removidas em cascata.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={(e) => {
+                  e.preventDefault();
+                  if (deleting) deleteProject.mutate(deleting.id);
+                }}
+                disabled={deleteProject.isPending}
+              >
+                {deleteProject.isPending ? "Excluindo..." : "Sim, excluir tudo"}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </main>
+    </div>
   );
 }
