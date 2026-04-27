@@ -1,0 +1,1 @@
+TRUNCATE TABLE public.roadmap_items, public.sprint_items, public.sprints, public.projects RESTART IDENTITY CASCADE;
