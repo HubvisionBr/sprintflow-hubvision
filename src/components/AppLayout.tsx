@@ -6,9 +6,9 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/roadmap", label: "Roadmap", icon: Map },
-  { to: "/sprints", label: "Sprints", icon: Zap },
+  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, contextual: false },
+  { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true },
+  { to: "/sprints", label: "Sprints", icon: Zap, contextual: true },
 ];
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
@@ -16,9 +16,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { data: isAdmin } = useIsAdmin();
   const location = useLocation();
 
+  const projectId = new URLSearchParams(location.search).get("project");
+
+  const buildHref = (to: string, contextual: boolean) =>
+    contextual && projectId ? `${to}?project=${projectId}` : to;
+
   const allNavItems = [
     ...navItems,
-    ...(isAdmin ? [{ to: "/admin", label: "Usuários", icon: Shield }] : []),
+    ...(isAdmin ? [{ to: "/admin", label: "Usuários", icon: Shield, contextual: false }] : []),
   ];
 
   return (
@@ -31,10 +36,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex flex-1 flex-col gap-1">
-          {allNavItems.map(({ to, label, icon: Icon }) => (
+          {allNavItems.map(({ to, label, icon: Icon, contextual }) => (
             <Link
               key={to}
-              to={to}
+              to={buildHref(to, contextual)}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
                 location.pathname === to
@@ -64,10 +69,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             Sprint<span className="text-primary">Flow</span>
           </h1>
           <div className="flex gap-1">
-            {allNavItems.map(({ to, icon: Icon }) => (
+            {allNavItems.map(({ to, icon: Icon, contextual }) => (
               <Link
                 key={to}
-                to={to}
+                to={buildHref(to, contextual)}
                 className={cn(
                   "rounded-lg p-2 transition-colors",
                   location.pathname === to ? "bg-primary/10 text-primary" : "text-muted-foreground"

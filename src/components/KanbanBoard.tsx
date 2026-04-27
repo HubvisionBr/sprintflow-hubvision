@@ -10,6 +10,7 @@ export interface KanbanItem {
   badge?: { label: string; className?: string };
   userId: string;
   actions?: React.ReactNode;
+  onClick?: () => void;
 }
 
 interface KanbanColumn {
@@ -69,10 +70,12 @@ export function KanbanBoard({ columns, items, getItemStatus, onStatusChange, cur
                             ref={provided.innerRef}
                             {...provided.draggableProps}
                             {...provided.dragHandleProps}
+                            onClick={item.onClick}
                             className={cn(
                               "p-3 transition-shadow",
                               snapshot.isDragging && "shadow-lg ring-2 ring-primary/20",
-                              !isDraggable && "opacity-70 cursor-default"
+                              !isDraggable && "opacity-70 cursor-default",
+                              item.onClick && "cursor-pointer hover:shadow-md"
                             )}
                           >
                             <div className="flex items-start justify-between gap-2">

@@ -232,7 +232,7 @@ export default function Dashboard() {
             {projects.map((project) => (
               <Card
                 key={project.id}
-                onClick={() => navigate(`/project/${project.id}`)}
+                onClick={() => navigate(`/sprints?project=${project.id}`)}
                 className="group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full"
               >
                 <CardHeader className="pb-3 flex-grow">
