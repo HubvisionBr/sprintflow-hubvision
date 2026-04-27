@@ -151,33 +151,51 @@ export type Database = {
       }
       roadmap_items: {
         Row: {
+          assignee_id: string | null
           created_at: string
           description: string | null
+          difficulty_level: string | null
+          due_date: string | null
+          estimated_hours: number | null
           id: string
           priority: string
           project_id: string | null
+          sprint_id: string | null
+          start_date: string | null
           status: string
           title: string
           updated_at: string
           user_id: string
         }
         Insert: {
+          assignee_id?: string | null
           created_at?: string
           description?: string | null
+          difficulty_level?: string | null
+          due_date?: string | null
+          estimated_hours?: number | null
           id?: string
           priority?: string
           project_id?: string | null
+          sprint_id?: string | null
+          start_date?: string | null
           status?: string
           title: string
           updated_at?: string
           user_id: string
         }
         Update: {
+          assignee_id?: string | null
           created_at?: string
           description?: string | null
+          difficulty_level?: string | null
+          due_date?: string | null
+          estimated_hours?: number | null
           id?: string
           priority?: string
           project_id?: string | null
+          sprint_id?: string | null
+          start_date?: string | null
           status?: string
           title?: string
           updated_at?: string
@@ -185,10 +203,24 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "roadmap_items_assignee_id_fkey"
+            columns: ["assignee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "roadmap_items_project_id_fkey"
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roadmap_items_sprint_id_fkey"
+            columns: ["sprint_id"]
+            isOneToOne: false
+            referencedRelation: "sprints"
             referencedColumns: ["id"]
           },
         ]
@@ -233,6 +265,7 @@ export type Database = {
         Row: {
           created_at: string
           end_date: string
+          finished_at: string | null
           goal: string | null
           id: string
           project_id: string | null
@@ -245,6 +278,7 @@ export type Database = {
         Insert: {
           created_at?: string
           end_date: string
+          finished_at?: string | null
           goal?: string | null
           id?: string
           project_id?: string | null
@@ -257,6 +291,7 @@ export type Database = {
         Update: {
           created_at?: string
           end_date?: string
+          finished_at?: string | null
           goal?: string | null
           id?: string
           project_id?: string | null
