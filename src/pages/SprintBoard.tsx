@@ -50,6 +50,15 @@ type RoadmapItem = {
   project_id: string | null;
 };
 
+type SprintRow = {
+  id: string;
+  title: string;
+  goal: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  status: string;
+};
+
 const statusLabels: Record<string, string> = {
   backlog: "A Fazer",
   in_progress: "Em Progresso",
