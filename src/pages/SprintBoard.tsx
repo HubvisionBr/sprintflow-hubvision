@@ -487,6 +487,75 @@ export default function SprintBoard() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Sprint settings modal */}
+      <Dialog
+        open={!!editingSprint}
+        onOpenChange={(open) => !open && setEditingSprint(null)}
+      >
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Editar Sprint Atual</DialogTitle>
+          </DialogHeader>
+          {editingSprint && (
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label>Nome</Label>
+                <Input
+                  value={editingSprint.title}
+                  onChange={(e) =>
+                    setEditingSprint({ ...editingSprint, title: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Objetivo</Label>
+                <Textarea
+                  value={editingSprint.goal ?? ""}
+                  onChange={(e) =>
+                    setEditingSprint({ ...editingSprint, goal: e.target.value })
+                  }
+                  className="resize-none"
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Início</Label>
+                  <Input
+                    type="date"
+                    value={editingSprint.start_date ?? ""}
+                    onChange={(e) =>
+                      setEditingSprint({ ...editingSprint, start_date: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Fim</Label>
+                  <Input
+                    type="date"
+                    value={editingSprint.end_date ?? ""}
+                    onChange={(e) =>
+                      setEditingSprint({ ...editingSprint, end_date: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <Button variant="ghost" onClick={() => setEditingSprint(null)}>
+                  Cancelar
+                </Button>
+                <Button
+                  onClick={() => updateSprintMutation.mutate(editingSprint)}
+                  disabled={!editingSprint.title || updateSprintMutation.isPending}
+                >
+                  {updateSprintMutation.isPending ? "Salvando..." : "Salvar"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </AppLayout>
   );
 }
