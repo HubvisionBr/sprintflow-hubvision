@@ -277,9 +277,22 @@ export default function SprintBoard() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div>
-              <h1 className="font-display text-3xl font-bold">
-                {sprint ? sprint.title : <Skeleton className="h-8 w-48" />}
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="font-display text-3xl font-bold">
+                  {sprint ? sprint.title : <Skeleton className="h-8 w-48" />}
+                </h1>
+                {sprint && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={() => setEditingSprint(sprint)}
+                    title="Editar sprint"
+                  >
+                    <Settings2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
               <p className="text-muted-foreground mt-1">Quadro de Processo</p>
             </div>
           </div>
