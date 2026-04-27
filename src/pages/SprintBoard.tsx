@@ -12,6 +12,14 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -23,45 +31,26 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, ArrowLeft, Clock, User, Gauge, MoreVertical, Settings2 } from "lucide-react";
+import {
+  Plus,
+  ArrowLeft,
+  Clock,
+  User,
+  Gauge,
+  MoreVertical,
+  Pencil,
+  Trash2,
+  CheckCircle2,
+  Settings2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { useProfileMap } from "@/hooks/useProfiles";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-
-type RoadmapItem = {
-  id: string;
-  title: string;
-  description: string | null;
-  status: string;
-  priority: string;
-  user_id: string;
-  assignee_id: string | null;
-  difficulty_level: string | null;
-  estimated_hours: number | null;
-  sprint_id: string | null;
-  project_id: string | null;
-};
-
-type SprintRow = {
-  id: string;
-  title: string;
-  goal: string | null;
-  start_date: string | null;
-  end_date: string | null;
-  status: string;
-};
 
 const statusLabels: Record<string, string> = {
   backlog: "A Fazer",
-  in_progress: "Em Progresso",
+  in_progress: "Fazendo",
+  testing: "Testando",
   done: "Concluído",
 };
 const priorityLabels: Record<string, string> = {
@@ -73,7 +62,7 @@ const priorityLabels: Record<string, string> = {
 const priorityColors: Record<string, string> = {
   low: "bg-secondary text-secondary-foreground",
   medium: "bg-primary/10 text-primary",
-  high: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
+  high: "bg-warning/10 text-warning",
   critical: "bg-destructive/10 text-destructive",
 };
 const difficultyLabels: Record<string, string> = {
@@ -81,11 +70,11 @@ const difficultyLabels: Record<string, string> = {
   medium: "Médio",
   hard: "Difícil",
 };
-
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
-  { key: "in_progress", label: "Em Progresso", colorClass: "bg-orange-500" },
-  { key: "done", label: "Concluído", colorClass: "bg-green-500" },
+  { key: "in_progress", label: "Fazendo", colorClass: "bg-blue-500" },
+  { key: "testing", label: "Testando", colorClass: "bg-warning" },
+  { key: "done", label: "Concluído", colorClass: "bg-success" },
 ];
 
 export default function SprintBoard() {
@@ -98,8 +87,9 @@ export default function SprintBoard() {
 
   const profileMap = useProfileMap();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<RoadmapItem | null>(null);
-  const [editingSprint, setEditingSprint] = useState<SprintRow | null>(null);
+  const [selectedTask, setSelectedTask] = useState<any>(null);
+  const [editingTask, setEditingTask] = useState<any>(null);
+  const [editingSprint, setEditingSprint] = useState<any>(null);
   const [newItem, setNewItem] = useState({
     title: "",
     description: "",
@@ -114,13 +104,8 @@ export default function SprintBoard() {
     queryKey: ["sprint", sprintId],
     queryFn: async () => {
       if (!sprintId) return null;
-      const { data, error } = await supabase
-        .from("sprints")
-        .select("id, title, goal, start_date, end_date, status")
-        .eq("id", sprintId)
-        .single();
-      if (error) throw error;
-      return data as SprintRow;
+      const { data } = await supabase.from("sprints").select("*").eq("id", sprintId).single();
+      return data;
     },
     enabled: !!sprintId,
   });
@@ -136,22 +121,21 @@ export default function SprintBoard() {
   const { data: items = [], isLoading } = useQuery({
     queryKey: ["roadmap_items", sprintId],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from("roadmap_items")
         .select("*")
-        .eq("sprint_id", sprintId)
+        .eq("sprint_id", sprintId!)
         .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as RoadmapItem[];
+      return data || [];
     },
     enabled: !!sprintId,
   });
 
   const createMutation = useMutation({
-    mutationFn: async (data: typeof newItem) => {
-      const payload = {
+    mutationFn: async (data: any) => {
+      const { error } = await supabase.from("roadmap_items").insert({
         title: data.title,
-        description: data.description || null,
+        description: data.description,
         status: data.status,
         priority: data.priority,
         difficulty_level: data.difficulty_level,
@@ -160,13 +144,13 @@ export default function SprintBoard() {
         user_id: user!.id,
         assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
         estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
-      };
-      const { error } = await supabase.from("roadmap_items").insert(payload as any);
+      });
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
       setDialogOpen(false);
+      toast.success("Tarefa adicionada!");
       setNewItem({
         title: "",
         description: "",
@@ -176,9 +160,31 @@ export default function SprintBoard() {
         estimated_hours: "",
         assignee_id: "none",
       });
-      toast.success("Tarefa adicionada à Sprint!");
     },
-    onError: (e: any) => toast.error(e.message),
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, ...data }: any) => {
+      const { error } = await supabase
+        .from("roadmap_items")
+        .update({
+          title: data.title,
+          description: data.description,
+          priority: data.priority,
+          difficulty_level: data.difficulty_level,
+          assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
+          estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
+        })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      setEditingTask(null);
+      toast.success("Tarefa atualizada!");
+    },
+    onError: (err: any) => toast.error(err.message),
   });
 
   const handleStatusChange = useMutation({
@@ -187,10 +193,23 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] }),
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("roadmap_items").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      toast.success("Tarefa excluída!");
+    },
+    onError: (err: any) => toast.error(err.message),
   });
 
   const updateSprintMutation = useMutation({
-    mutationFn: async (data: SprintRow) => {
+    mutationFn: async (data: any) => {
       const { error } = await supabase
         .from("sprints")
         .update({
@@ -207,93 +226,121 @@ export default function SprintBoard() {
       setEditingSprint(null);
       toast.success("Sprint atualizada!");
     },
-    onError: (e: any) => toast.error(e.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
   if (!sprintId || !projectId) {
     return (
       <AppLayout>
-        <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
-          <h2 className="text-xl font-semibold mb-2">Contexto inválido</h2>
-          <p className="text-muted-foreground mb-4">Selecione uma sprint para abrir o quadro.</p>
-          <Button onClick={() => navigate("/dashboard")}>
-            <ArrowLeft className="mr-2 h-4 w-4" /> Voltar ao Dashboard
-          </Button>
-        </div>
+        <div className="p-8">Dados inválidos. Volte ao Dashboard.</div>
       </AppLayout>
     );
   }
 
-  const kanbanItems: KanbanItem[] = items.map((item) => ({
-    id: item.id,
-    title: item.title,
-    subtitle: item.assignee_id ? profileMap.get(item.assignee_id) : "Sem responsável",
-    badge: {
-      label: priorityLabels[item.priority] ?? item.priority,
-      className: priorityColors[item.priority],
-    },
-    userId: item.user_id,
-    onClick: () => setSelectedTask(item),
-    actions: (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-md hover:bg-muted"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <MoreVertical className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-          <DropdownMenuLabel>Mover para</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {kanbanColumns
-            .filter((c) => c.key !== item.status)
-            .map((c) => (
-              <DropdownMenuItem
-                key={c.key}
-                onClick={() => handleStatusChange.mutate({ id: item.id, status: c.key })}
-              >
-                {c.label}
+  const kanbanItems: KanbanItem[] = items.map((item) => {
+    const isCreator = user?.id === item.user_id;
+    return {
+      id: item.id,
+      title: item.title,
+      subtitle: item.assignee_id ? profileMap.get(item.assignee_id) : "Sem responsável",
+      badge: {
+        label: priorityLabels[item.priority],
+        className: priorityColors[item.priority],
+      },
+      userId: item.user_id,
+      onClick: () => setSelectedTask(item),
+      actions: (
+        <div onClick={(e) => e.stopPropagation()}>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-7 w-7">
+                <MoreVertical className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48 bg-popover z-50">
+              <DropdownMenuLabel>Mover para</DropdownMenuLabel>
+              {item.status !== "backlog" && (
+                <DropdownMenuItem
+                  onClick={() => handleStatusChange.mutate({ id: item.id, status: "backlog" })}
+                >
+                  A Fazer
+                </DropdownMenuItem>
+              )}
+              {item.status !== "in_progress" && (
+                <DropdownMenuItem
+                  onClick={() => handleStatusChange.mutate({ id: item.id, status: "in_progress" })}
+                >
+                  Fazendo
+                </DropdownMenuItem>
+              )}
+              {item.status !== "testing" && (
+                <DropdownMenuItem
+                  onClick={() => handleStatusChange.mutate({ id: item.id, status: "testing" })}
+                >
+                  Testando
+                </DropdownMenuItem>
+              )}
+              {item.status !== "done" && (
+                <DropdownMenuItem
+                  onSelect={(e) => {
+                    if (!isCreator) {
+                      e.preventDefault();
+                      toast.error("Apenas o criador da tarefa pode concluí-la.");
+                      return;
+                    }
+                    handleStatusChange.mutate({ id: item.id, status: "done" });
+                  }}
+                  className={!isCreator ? "opacity-50" : ""}
+                >
+                  <CheckCircle2 className="mr-2 h-4 w-4" /> Concluído
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setEditingTask(item)}>
+                <Pencil className="mr-2 h-4 w-4" /> Editar Tarefa
               </DropdownMenuItem>
-            ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ),
-  }));
+              <DropdownMenuItem
+                onClick={() => deleteMutation.mutate(item.id)}
+                className="text-destructive focus:text-destructive"
+              >
+                <Trash2 className="mr-2 h-4 w-4" /> Excluir
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ),
+    };
+  });
 
   return (
     <AppLayout>
-      <div className="flex flex-col h-full space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3">
+      <div className="flex h-full flex-col p-6 gap-6">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigate(`/sprints?project=${projectId}`)}
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-4 w-4" />
             </Button>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-display text-3xl font-bold">
-                  {sprint ? sprint.title : <Skeleton className="h-8 w-48" />}
+                <h1 className="text-2xl font-bold truncate">
+                  {sprint ? sprint.title : <Skeleton className="h-6 w-40" />}
                 </h1>
                 {sprint && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    className="h-7 w-7"
                     onClick={() => setEditingSprint(sprint)}
-                    title="Editar sprint"
                   >
                     <Settings2 className="h-4 w-4" />
                   </Button>
                 )}
               </div>
-              <p className="text-muted-foreground mt-1">Quadro de Processo</p>
+              <p className="text-sm text-muted-foreground">Quadro de Processo</p>
             </div>
           </div>
 
@@ -307,7 +354,7 @@ export default function SprintBoard() {
               <DialogHeader>
                 <DialogTitle>Tarefa da Sprint</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="grid gap-4 py-4">
                 <div className="space-y-2">
                   <Label>Título</Label>
                   <Input
@@ -335,7 +382,7 @@ export default function SprintBoard() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Não atribuído</SelectItem>
-                        {profiles.map((p) => (
+                        {profiles.map((p: any) => (
                           <SelectItem key={p.id} value={p.id}>
                             {p.email}
                           </SelectItem>
@@ -344,14 +391,15 @@ export default function SprintBoard() {
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label>Tempo Estimado (Horas)</Label>
+                    <Label>Tempo (Horas)</Label>
                     <Input
                       type="number"
                       min="0"
                       step="0.5"
                       value={newItem.estimated_hours}
-                      onChange={(e) => setNewItem({ ...newItem, estimated_hours: e.target.value })}
-                      placeholder="Ex: 4.5"
+                      onChange={(e) =>
+                        setNewItem({ ...newItem, estimated_hours: e.target.value })
+                      }
                     />
                   </div>
                 </div>
@@ -410,32 +458,31 @@ export default function SprintBoard() {
         </div>
 
         <div className="flex-grow min-h-0">
-          {isLoading ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-96 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : items.length > 0 ? (
+          {!isLoading && items.length > 0 ? (
             <KanbanBoard
               columns={kanbanColumns}
               items={kanbanItems}
-              getItemStatus={(item) => items.find((i) => i.id === item.id)?.status ?? "backlog"}
-              onStatusChange={(id, status) => handleStatusChange.mutate({ id, status })}
+              getItemStatus={(item) =>
+                items.find((i) => i.id === item.id)?.status ?? "backlog"
+              }
+              onStatusChange={() => {}}
               currentUserId={user?.id}
             />
+          ) : isLoading ? (
+            <div className="p-8 text-center">Carregando...</div>
           ) : (
-            <div className="flex h-full min-h-[40vh] items-center justify-center border-dashed border-2 rounded-xl">
+            <div className="flex h-full items-center justify-center border-dashed border-2 rounded-xl">
               <p className="text-muted-foreground">O quadro da sprint está limpo.</p>
             </div>
           )}
         </div>
       </div>
 
+      {/* Detalhes */}
       <Dialog open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>
-        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
+        <DialogContent className="sm:max-w-[500px] overflow-hidden">
+          <DialogHeader>
+            <div className="flex items-center gap-2 mb-2">
               <span
                 className={`px-2 py-0.5 text-xs rounded-full ${
                   selectedTask ? priorityColors[selectedTask.priority] : ""
@@ -447,38 +494,37 @@ export default function SprintBoard() {
                 {selectedTask ? statusLabels[selectedTask.status] : ""}
               </span>
             </div>
-            <DialogTitle className="text-2xl break-words leading-tight">{selectedTask?.title}</DialogTitle>
+            <DialogTitle className="text-xl leading-tight break-words pr-6">
+              {selectedTask?.title}
+            </DialogTitle>
           </DialogHeader>
-          <div className="space-y-6 py-4">
+          <div className="space-y-4 py-2">
             <div>
-              <h4 className="text-sm font-semibold text-muted-foreground mb-2">Descrição</h4>
-              <p className="text-sm bg-muted/30 p-3 rounded-lg border whitespace-pre-wrap break-words">
-                {selectedTask?.description || "Nenhuma descrição detalhada."}
+              <h4 className="text-sm font-semibold text-muted-foreground mb-1.5">Descrição</h4>
+              <p className="text-sm bg-muted/20 p-3 rounded-lg border border-border/50 max-h-40 overflow-y-auto whitespace-pre-wrap break-words">
+                {selectedTask?.description || "Nenhuma descrição."}
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-              <div className="flex flex-col gap-1 min-w-0">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  <User className="h-3.5 w-3.5" /> Responsável
-                </span>
-                <span className="font-medium truncate" title={selectedTask?.assignee_id ? profileMap.get(selectedTask.assignee_id) : "Nenhum"}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-secondary/10 p-3 rounded-lg border border-border/50">
+              <div className="flex items-center gap-2 overflow-hidden">
+                <User className="h-4 w-4 shrink-0 text-primary/70" />
+                <span className="text-muted-foreground shrink-0">Resp:</span>
+                <span className="font-medium truncate">
                   {selectedTask?.assignee_id ? profileMap.get(selectedTask.assignee_id) : "Nenhum"}
                 </span>
               </div>
-              <div className="flex flex-col gap-1 min-w-0">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  <Gauge className="h-3.5 w-3.5" /> Dificuldade
-                </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <Gauge className="h-4 w-4 text-primary/70" />
+                <span className="text-muted-foreground">Dificuldade:</span>
                 <span className="font-medium">
                   {selectedTask?.difficulty_level
                     ? difficultyLabels[selectedTask.difficulty_level]
                     : "—"}
                 </span>
               </div>
-              <div className="flex flex-col gap-1 min-w-0">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  <Clock className="h-3.5 w-3.5" /> Estimativa
-                </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <Clock className="h-4 w-4 text-primary/70" />
+                <span className="text-muted-foreground">Tempo:</span>
                 <span className="font-medium">
                   {selectedTask?.estimated_hours ? `${selectedTask.estimated_hours}h` : "—"}
                 </span>
@@ -488,14 +534,120 @@ export default function SprintBoard() {
         </DialogContent>
       </Dialog>
 
-      {/* Sprint settings modal */}
-      <Dialog
-        open={!!editingSprint}
-        onOpenChange={(open) => !open && setEditingSprint(null)}
-      >
-        <DialogContent className="sm:max-w-[480px]">
+      {/* Editar Tarefa */}
+      <Dialog open={!!editingTask} onOpenChange={(open) => !open && setEditingTask(null)}>
+        <DialogContent className="sm:max-w-[600px]">
           <DialogHeader>
-            <DialogTitle>Editar Sprint Atual</DialogTitle>
+            <DialogTitle>Editar Tarefa</DialogTitle>
+          </DialogHeader>
+          {editingTask && (
+            <div className="grid gap-4 py-4">
+              <div className="space-y-2">
+                <Label>Título</Label>
+                <Input
+                  value={editingTask.title}
+                  onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Descrição</Label>
+                <Textarea
+                  value={editingTask.description || ""}
+                  onChange={(e) =>
+                    setEditingTask({ ...editingTask, description: e.target.value })
+                  }
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Responsável</Label>
+                  <Select
+                    value={editingTask.assignee_id || "none"}
+                    onValueChange={(v) => setEditingTask({ ...editingTask, assignee_id: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Não atribuído</SelectItem>
+                      {profiles.map((p: any) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Tempo (Horas)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={editingTask.estimated_hours || ""}
+                    onChange={(e) =>
+                      setEditingTask({ ...editingTask, estimated_hours: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Prioridade</Label>
+                  <Select
+                    value={editingTask.priority}
+                    onValueChange={(v) => setEditingTask({ ...editingTask, priority: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(priorityLabels).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Dificuldade</Label>
+                  <Select
+                    value={editingTask.difficulty_level || "medium"}
+                    onValueChange={(v) =>
+                      setEditingTask({ ...editingTask, difficulty_level: v })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(difficultyLabels).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <Button variant="ghost" onClick={() => setEditingTask(null)}>
+                  Cancelar
+                </Button>
+                <Button onClick={() => updateMutation.mutate(editingTask)}>Salvar</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Editar Sprint */}
+      <Dialog open={!!editingSprint} onOpenChange={(open) => !open && setEditingSprint(null)}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Editar Sprint</DialogTitle>
           </DialogHeader>
           {editingSprint && (
             <div className="space-y-4 py-4">
@@ -511,12 +663,11 @@ export default function SprintBoard() {
               <div className="space-y-2">
                 <Label>Objetivo</Label>
                 <Textarea
-                  value={editingSprint.goal ?? ""}
+                  value={editingSprint.goal || ""}
                   onChange={(e) =>
                     setEditingSprint({ ...editingSprint, goal: e.target.value })
                   }
                   className="resize-none"
-                  rows={3}
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -524,7 +675,7 @@ export default function SprintBoard() {
                   <Label>Início</Label>
                   <Input
                     type="date"
-                    value={editingSprint.start_date ?? ""}
+                    value={editingSprint.start_date || ""}
                     onChange={(e) =>
                       setEditingSprint({ ...editingSprint, start_date: e.target.value })
                     }
@@ -534,22 +685,19 @@ export default function SprintBoard() {
                   <Label>Fim</Label>
                   <Input
                     type="date"
-                    value={editingSprint.end_date ?? ""}
+                    value={editingSprint.end_date || ""}
                     onChange={(e) =>
                       setEditingSprint({ ...editingSprint, end_date: e.target.value })
                     }
                   />
                 </div>
               </div>
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end gap-3">
                 <Button variant="ghost" onClick={() => setEditingSprint(null)}>
                   Cancelar
                 </Button>
-                <Button
-                  onClick={() => updateSprintMutation.mutate(editingSprint)}
-                  disabled={!editingSprint.title || updateSprintMutation.isPending}
-                >
-                  {updateSprintMutation.isPending ? "Salvando..." : "Salvar"}
+                <Button onClick={() => updateSprintMutation.mutate(editingSprint)}>
+                  Salvar
                 </Button>
               </div>
             </div>

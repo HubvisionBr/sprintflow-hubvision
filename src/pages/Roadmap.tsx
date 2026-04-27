@@ -5,38 +5,69 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ArrowLeft, Clock, User, Gauge, MoreVertical } from "lucide-react";
-import { toast } from "sonner";
-import { KanbanBoard } from "@/components/KanbanBoard";
-import { useProfileMap } from "@/hooks/useProfiles";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Plus,
+  ArrowLeft,
+  MoreVertical,
+  Pencil,
+  Trash2,
+  Clock,
+  User,
+  Gauge,
+} from "lucide-react";
+import { toast } from "sonner";
+import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
+import { useProfileMap } from "@/hooks/useProfiles";
 
-const statusLabels: Record<string, string> = { backlog: "A Fazer", planned: "Planejado", in_progress: "Em Progresso", done: "Concluído" };
-const priorityLabels: Record<string, string> = { low: "Baixa", medium: "Média", high: "Alta", critical: "Crítica" };
+const statusLabels: Record<string, string> = {
+  backlog: "A Fazer",
+  in_progress: "Fazendo",
+  testing: "Testando",
+  done: "Concluído",
+};
+const priorityLabels: Record<string, string> = {
+  low: "Baixa",
+  medium: "Média",
+  high: "Alta",
+  critical: "Crítica",
+};
 const priorityColors: Record<string, string> = {
   low: "bg-secondary text-secondary-foreground",
   medium: "bg-primary/10 text-primary",
   high: "bg-warning/10 text-warning",
   critical: "bg-destructive/10 text-destructive",
 };
-const difficultyLabels: Record<string, string> = { easy: "Fácil", medium: "Médio", hard: "Difícil" };
-
+const difficultyLabels: Record<string, string> = {
+  easy: "Fácil",
+  medium: "Médio",
+  hard: "Difícil",
+};
 const kanbanColumns = [
-  { key: "backlog", label: "Backlog", colorClass: "bg-muted-foreground" },
-  { key: "planned", label: "Planejado", colorClass: "bg-primary" },
-  { key: "in_progress", label: "Em Progresso", colorClass: "bg-warning" },
+  { key: "backlog", label: "Backlog do Projeto", colorClass: "bg-muted-foreground" },
+  { key: "done", label: "Histórico de Concluídas", colorClass: "bg-success" },
 ];
 
 export default function Roadmap() {
@@ -48,7 +79,8 @@ export default function Roadmap() {
   const profileMap = useProfileMap();
 
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<any | null>(null);
+  const [selectedTask, setSelectedTask] = useState<any>(null);
+  const [editingTask, setEditingTask] = useState<any>(null);
   const [newItem, setNewItem] = useState({
     title: "",
     description: "",
@@ -64,16 +96,24 @@ export default function Roadmap() {
     queryKey: ["project", projectId],
     queryFn: async () => {
       if (!projectId) return null;
-      const { data } = await supabase.from("projects").select("name").eq("id", projectId).single();
+      const { data } = await supabase
+        .from("projects")
+        .select("name")
+        .eq("id", projectId)
+        .single();
       return data;
     },
     enabled: !!projectId,
   });
 
   const { data: sprints = [] } = useQuery({
-    queryKey: ["sprints", projectId, "active"],
+    queryKey: ["sprints", projectId],
     queryFn: async () => {
-      const { data } = await supabase.from("sprints").select("id, title").eq("project_id", projectId!).neq("status", "completed");
+      const { data } = await supabase
+        .from("sprints")
+        .select("id, title")
+        .eq("project_id", projectId!)
+        .neq("status", "completed");
       return data || [];
     },
     enabled: !!projectId,
@@ -87,15 +127,14 @@ export default function Roadmap() {
     },
   });
 
-  // BACKLOG: somente tarefas sem sprint
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ["roadmap_items", projectId, "backlog"],
+    queryKey: ["roadmap_items", projectId],
     queryFn: async () => {
       const { data } = await supabase
         .from("roadmap_items")
         .select("*")
         .eq("project_id", projectId!)
-        .is("sprint_id", null)
+        .or("sprint_id.is.null,status.eq.done")
         .order("created_at", { ascending: false });
       return data || [];
     },
@@ -103,8 +142,8 @@ export default function Roadmap() {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (data: typeof newItem) => {
-      const payload = {
+    mutationFn: async (data: any) => {
+      const { error } = await supabase.from("roadmap_items").insert({
         title: data.title,
         description: data.description,
         status: data.status,
@@ -115,182 +154,296 @@ export default function Roadmap() {
         sprint_id: data.sprint_id === "none" ? null : data.sprint_id,
         assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
         estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
-      };
-      const { error } = await supabase.from("roadmap_items").insert(payload);
+      });
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items"] });
       setDialogOpen(false);
       toast.success("Tarefa criada!");
-      setNewItem({ title: "", description: "", status: "backlog", priority: "medium", difficulty_level: "medium", estimated_hours: "", sprint_id: "none", assignee_id: "none" });
+      setNewItem({
+        title: "",
+        description: "",
+        status: "backlog",
+        priority: "medium",
+        difficulty_level: "medium",
+        estimated_hours: "",
+        sprint_id: "none",
+        assignee_id: "none",
+      });
     },
-    onError: (e: any) => toast.error(e.message),
+    onError: (err: any) => toast.error(err.message),
   });
 
-  const handleStatusChange = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const { error } = await supabase.from("roadmap_items").update({ status }).eq("id", id);
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, ...data }: any) => {
+      const { error } = await supabase
+        .from("roadmap_items")
+        .update({
+          title: data.title,
+          description: data.description,
+          priority: data.priority,
+          difficulty_level: data.difficulty_level,
+          sprint_id: data.sprint_id === "none" ? null : data.sprint_id,
+          assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
+          estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
+        })
+        .eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadmap_items"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items"] });
+      setEditingTask(null);
+      toast.success("Tarefa atualizada!");
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("roadmap_items").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items"] });
+      toast.success("Tarefa excluída!");
+    },
+    onError: (err: any) => toast.error(err.message),
   });
 
   if (!projectId) {
     return (
       <AppLayout>
-        <div className="flex flex-col items-center justify-center h-[60vh] text-center">
-          <h2 className="text-xl font-semibold">Nenhum projeto selecionado</h2>
-          <p className="text-muted-foreground mt-2">Escolha um projeto no Dashboard para ver o backlog.</p>
-          <Button onClick={() => navigate("/dashboard")} className="mt-4">Voltar ao Dashboard</Button>
+        <div className="p-8 text-center">
+          <p>Nenhum projeto selecionado</p>
+          <Button onClick={() => navigate("/dashboard")} className="mt-4">
+            Voltar
+          </Button>
         </div>
       </AppLayout>
     );
   }
 
-  const kanbanItems = items.map((item: any) => ({
+  const kanbanItems: KanbanItem[] = items.map((item) => ({
     id: item.id,
     title: item.title,
     subtitle: item.assignee_id ? profileMap.get(item.assignee_id) : "Sem responsável",
-    badge: { label: priorityLabels[item.priority], className: priorityColors[item.priority] },
+    badge: {
+      label: priorityLabels[item.priority],
+      className: priorityColors[item.priority],
+    },
     userId: item.user_id,
     onClick: () => setSelectedTask(item),
     actions: (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-md hover:bg-muted"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <MoreVertical className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-          <DropdownMenuLabel>Mover para</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {kanbanColumns
-            .filter((c) => c.key !== item.status)
-            .map((c) => (
-              <DropdownMenuItem
-                key={c.key}
-                onClick={() => handleStatusChange.mutate({ id: item.id, status: c.key })}
-              >
-                {c.label}
-              </DropdownMenuItem>
-            ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div onClick={(e) => e.stopPropagation()}>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-7 w-7">
+              <MoreVertical className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-44 bg-popover z-50">
+            <DropdownMenuItem onClick={() => setEditingTask(item)}>
+              <Pencil className="mr-2 h-4 w-4" /> Editar Tarefa
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => deleteMutation.mutate(item.id)}
+              className="text-destructive focus:text-destructive"
+            >
+              <Trash2 className="mr-2 h-4 w-4" /> Excluir
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     ),
   }));
 
   return (
     <AppLayout>
-      <div className="flex flex-col h-full gap-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex h-full flex-col p-6 gap-6">
+        <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Button variant="ghost" size="icon" onClick={() => navigate("/dashboard")}>
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-4 w-4" />
             </Button>
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold truncate">{project?.name || "Projeto"}</h1>
-              <p className="text-sm text-muted-foreground">Roadmap (Backlog de tarefas sem Sprint)</p>
+              <h1 className="text-2xl font-bold truncate">{project?.name || "Roadmap"}</h1>
+              <p className="text-sm text-muted-foreground">Roadmap Geral do Projeto</p>
             </div>
           </div>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
             <DialogTrigger asChild>
-              <Button><Plus className="h-4 w-4 mr-2" /> Nova Tarefa</Button>
+              <Button>
+                <Plus className="mr-2 h-4 w-4" /> Nova Tarefa
+              </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-[600px]">
-              <DialogHeader><DialogTitle>Nova Tarefa</DialogTitle></DialogHeader>
-              <div className="space-y-4 py-2">
+              <DialogHeader>
+                <DialogTitle>Nova Tarefa</DialogTitle>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
                 <div className="space-y-2">
                   <Label>Título</Label>
-                  <Input value={newItem.title} onChange={(e) => setNewItem({ ...newItem, title: e.target.value })} />
+                  <Input
+                    value={newItem.title}
+                    onChange={(e) => setNewItem({ ...newItem, title: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Descrição</Label>
-                  <Textarea value={newItem.description} onChange={(e) => setNewItem({ ...newItem, description: e.target.value })} rows={3} />
+                  <Textarea
+                    value={newItem.description}
+                    onChange={(e) =>
+                      setNewItem({ ...newItem, description: e.target.value })
+                    }
+                    rows={3}
+                  />
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Enviar para Sprint?</Label>
-                    <Select value={newItem.sprint_id} onValueChange={(v) => setNewItem({ ...newItem, sprint_id: v })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                    <Select
+                      value={newItem.sprint_id}
+                      onValueChange={(v) => setNewItem({ ...newItem, sprint_id: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Manter no Backlog</SelectItem>
-                        {sprints.map((s: any) => <SelectItem key={s.id} value={s.id}>{s.title}</SelectItem>)}
+                        {sprints.map((s: any) => (
+                          <SelectItem key={s.id} value={s.id}>
+                            {s.title}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
                     <Label>Responsável</Label>
-                    <Select value={newItem.assignee_id} onValueChange={(v) => setNewItem({ ...newItem, assignee_id: v })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                    <Select
+                      value={newItem.assignee_id}
+                      onValueChange={(v) => setNewItem({ ...newItem, assignee_id: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Não atribuído</SelectItem>
-                        {profiles.map((p: any) => <SelectItem key={p.id} value={p.id}>{p.email}</SelectItem>)}
+                        {profiles.map((p: any) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.email}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-3 gap-4">
                   <div className="space-y-2">
                     <Label>Prioridade</Label>
-                    <Select value={newItem.priority} onValueChange={(v) => setNewItem({ ...newItem, priority: v })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>{Object.entries(priorityLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+                    <Select
+                      value={newItem.priority}
+                      onValueChange={(v) => setNewItem({ ...newItem, priority: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(priorityLabels).map(([k, v]) => (
+                          <SelectItem key={k} value={k}>
+                            {v}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
                     <Label>Dificuldade</Label>
-                    <Select value={newItem.difficulty_level} onValueChange={(v) => setNewItem({ ...newItem, difficulty_level: v })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>{Object.entries(difficultyLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
+                    <Select
+                      value={newItem.difficulty_level}
+                      onValueChange={(v) =>
+                        setNewItem({ ...newItem, difficulty_level: v })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(difficultyLabels).map(([k, v]) => (
+                          <SelectItem key={k} value={k}>
+                            {v}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label>Estimativa (h)</Label>
-                    <Input type="number" value={newItem.estimated_hours} onChange={(e) => setNewItem({ ...newItem, estimated_hours: e.target.value })} />
+                    <Label>Estimativa (Horas)</Label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={newItem.estimated_hours}
+                      onChange={(e) =>
+                        setNewItem({ ...newItem, estimated_hours: e.target.value })
+                      }
+                    />
                   </div>
                 </div>
               </div>
               <div className="flex justify-end gap-3">
-                <Button variant="ghost" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-                <Button onClick={() => createMutation.mutate(newItem)} disabled={!newItem.title}>Salvar</Button>
+                <Button variant="ghost" onClick={() => setDialogOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  onClick={() => createMutation.mutate(newItem)}
+                  disabled={!newItem.title}
+                >
+                  Salvar
+                </Button>
               </div>
             </DialogContent>
           </Dialog>
         </div>
 
         <div className="flex-grow min-h-0">
-          {isLoading ? (
-            <div className="text-muted-foreground">Carregando...</div>
-          ) : (
+          {!isLoading ? (
             <KanbanBoard
               columns={kanbanColumns}
               items={kanbanItems}
-              getItemStatus={(item) => items.find((i: any) => i.id === item.id)?.status ?? "backlog"}
-              onStatusChange={(id, status) => handleStatusChange.mutate({ id, status })}
+              getItemStatus={(item) => {
+                const original = items.find((i) => i.id === item.id);
+                return original?.status === "done" ? "done" : "backlog";
+              }}
+              onStatusChange={() => {}}
               currentUserId={user?.id}
             />
+          ) : (
+            <div className="p-8 text-center">Carregando...</div>
           )}
         </div>
       </div>
 
+      {/* Detalhes */}
       <Dialog open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>
         <DialogContent className="sm:max-w-[500px] overflow-hidden">
           <DialogHeader>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className={`px-2 py-0.5 text-xs rounded-full ${selectedTask ? priorityColors[selectedTask.priority] : ''}`}>
-                {selectedTask ? priorityLabels[selectedTask.priority] : ''}
+            <div className="flex items-center gap-2 mb-2">
+              <span
+                className={`px-2 py-0.5 text-xs rounded-full ${
+                  selectedTask ? priorityColors[selectedTask.priority] : ""
+                }`}
+              >
+                {selectedTask ? priorityLabels[selectedTask.priority] : ""}
               </span>
               <span className="px-2 py-0.5 text-xs rounded-full bg-secondary text-secondary-foreground">
-                {selectedTask ? statusLabels[selectedTask.status] : ''}
+                {selectedTask ? statusLabels[selectedTask.status] : ""}
               </span>
             </div>
-            <DialogTitle className="text-xl leading-tight break-words pr-6">{selectedTask?.title}</DialogTitle>
+            <DialogTitle className="text-xl leading-tight break-words pr-6">
+              {selectedTask?.title}
+            </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
@@ -299,26 +452,162 @@ export default function Roadmap() {
                 {selectedTask?.description || "Nenhuma descrição."}
               </p>
             </div>
-            <div className="grid grid-cols-1 gap-3 text-sm bg-secondary/10 p-3 rounded-lg border border-border/50">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm bg-secondary/10 p-3 rounded-lg border border-border/50">
+              <div className="flex items-center gap-2 overflow-hidden">
                 <User className="h-4 w-4 shrink-0 text-primary/70" />
                 <span className="text-muted-foreground shrink-0">Resp:</span>
-                <span className="font-medium truncate" title={selectedTask?.assignee_id ? profileMap.get(selectedTask.assignee_id) : 'Nenhum'}>
-                  {selectedTask?.assignee_id ? profileMap.get(selectedTask.assignee_id) : 'Nenhum'}
+                <span className="font-medium truncate">
+                  {selectedTask?.assignee_id ? profileMap.get(selectedTask.assignee_id) : "Nenhum"}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Gauge className="h-4 w-4 shrink-0 text-primary/70" />
-                <span className="text-muted-foreground shrink-0">Dificuldade:</span>
-                <span className="font-medium">{selectedTask?.difficulty_level ? difficultyLabels[selectedTask.difficulty_level] : '—'}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <Gauge className="h-4 w-4 text-primary/70" />
+                <span className="text-muted-foreground">Dificuldade:</span>
+                <span className="font-medium">
+                  {selectedTask?.difficulty_level
+                    ? difficultyLabels[selectedTask.difficulty_level]
+                    : "—"}
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 shrink-0 text-primary/70" />
-                <span className="text-muted-foreground shrink-0">Estimativa:</span>
-                <span className="font-medium">{selectedTask?.estimated_hours ? `${selectedTask.estimated_hours}h` : '—'}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <Clock className="h-4 w-4 text-primary/70" />
+                <span className="text-muted-foreground">Tempo:</span>
+                <span className="font-medium">
+                  {selectedTask?.estimated_hours ? `${selectedTask.estimated_hours}h` : "—"}
+                </span>
               </div>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Editar */}
+      <Dialog open={!!editingTask} onOpenChange={(open) => !open && setEditingTask(null)}>
+        <DialogContent className="sm:max-w-[600px]">
+          <DialogHeader>
+            <DialogTitle>Editar Tarefa</DialogTitle>
+          </DialogHeader>
+          {editingTask && (
+            <div className="grid gap-4 py-4">
+              <div className="space-y-2">
+                <Label>Título</Label>
+                <Input
+                  value={editingTask.title}
+                  onChange={(e) => setEditingTask({ ...editingTask, title: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Descrição</Label>
+                <Textarea
+                  value={editingTask.description || ""}
+                  onChange={(e) =>
+                    setEditingTask({ ...editingTask, description: e.target.value })
+                  }
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Sprint (Mover)</Label>
+                  <Select
+                    value={editingTask.sprint_id || "none"}
+                    onValueChange={(v) => setEditingTask({ ...editingTask, sprint_id: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Backlog (Sem Sprint)</SelectItem>
+                      {sprints.map((s: any) => (
+                        <SelectItem key={s.id} value={s.id}>
+                          {s.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Responsável</Label>
+                  <Select
+                    value={editingTask.assignee_id || "none"}
+                    onValueChange={(v) => setEditingTask({ ...editingTask, assignee_id: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Não atribuído</SelectItem>
+                      {profiles.map((p: any) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label>Prioridade</Label>
+                  <Select
+                    value={editingTask.priority}
+                    onValueChange={(v) => setEditingTask({ ...editingTask, priority: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(priorityLabels).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Dificuldade</Label>
+                  <Select
+                    value={editingTask.difficulty_level || "medium"}
+                    onValueChange={(v) =>
+                      setEditingTask({ ...editingTask, difficulty_level: v })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(difficultyLabels).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Tempo (Horas)</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={editingTask.estimated_hours || ""}
+                    onChange={(e) =>
+                      setEditingTask({ ...editingTask, estimated_hours: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <Button variant="ghost" onClick={() => setEditingTask(null)}>
+                  Cancelar
+                </Button>
+                <Button onClick={() => updateMutation.mutate(editingTask)}>
+                  Salvar Alterações
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </AppLayout>
