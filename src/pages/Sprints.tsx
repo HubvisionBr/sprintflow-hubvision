@@ -237,8 +237,8 @@ export default function Sprints() {
                 }`}
               >
                 <CardHeader className="pb-3">
-                  <div className="flex justify-between items-start">
-                    <CardTitle className="text-xl">{sprint.title}</CardTitle>
+                  <div className="flex justify-between items-start gap-2">
+                    <CardTitle className="text-xl line-clamp-2 break-words min-w-0 flex-1">{sprint.title}</CardTitle>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="-mr-2 -mt-2">
@@ -272,17 +272,19 @@ export default function Sprints() {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
-                  <p className="text-sm text-muted-foreground line-clamp-2 mt-1">
+                  <p className="text-sm text-muted-foreground line-clamp-2 mt-1 break-words">
                     {sprint.goal || "Sem objetivo."}
                   </p>
                 </CardHeader>
                 <CardContent className="flex-grow">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground bg-secondary/50 p-2 rounded-md w-fit">
-                    <Calendar className="h-3.5 w-3.5" />
-                    {sprint.start_date ? format(new Date(sprint.start_date), "dd/MM", { locale: ptBR }) : "-"} até{" "}
-                    {sprint.end_date ? format(new Date(sprint.end_date), "dd/MM", { locale: ptBR }) : "-"}
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground bg-secondary/50 px-2 py-1.5 rounded-md w-fit max-w-full">
+                    <Calendar className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      {sprint.start_date ? format(new Date(sprint.start_date), "dd/MM", { locale: ptBR }) : "-"} até{" "}
+                      {sprint.end_date ? format(new Date(sprint.end_date), "dd/MM", { locale: ptBR }) : "-"}
+                    </span>
                     {sprint.status === "completed" && (
-                      <span className="ml-2 font-medium">(Concluída)</span>
+                      <span className="font-medium">(Concluída)</span>
                     )}
                   </div>
                 </CardContent>

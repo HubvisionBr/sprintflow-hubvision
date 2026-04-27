@@ -276,10 +276,10 @@ export default function Dashboard() {
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
-                  <CardTitle className="font-display text-lg leading-tight text-foreground group-hover:text-primary transition-colors">
+                  <CardTitle className="font-display text-lg leading-tight text-foreground group-hover:text-primary transition-colors line-clamp-2 break-words">
                     {project.name}
                   </CardTitle>
-                  <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed">
+                  <p className="text-sm text-muted-foreground mt-2 line-clamp-3 leading-relaxed break-words">
                     {project.description || "Nenhuma descrição fornecida para este projeto."}
                   </p>
                 </CardHeader>
