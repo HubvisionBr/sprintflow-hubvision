@@ -11,6 +11,7 @@ import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import Roadmap from "./pages/Roadmap";
 import Sprints from "./pages/Sprints";
+import SprintBoard from "./pages/SprintBoard";
 import ProjectDetails from "./pages/ProjectDetails";
 import AdminPanel from "./pages/AdminPanel";
 import NotFound from "./pages/NotFound";
