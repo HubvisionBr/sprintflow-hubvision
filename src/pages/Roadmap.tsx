@@ -308,9 +308,9 @@ export default function Roadmap() {
 
       {/* Modal de Detalhes da Tarefa */}
       <Dialog open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <div className="flex items-center gap-2 mb-2">
+        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
               {selectedTask && (
                 <>
                   <span className={`px-2 py-0.5 text-xs rounded-full ${priorityColors[selectedTask.priority]}`}>
@@ -322,33 +322,36 @@ export default function Roadmap() {
                 </>
               )}
             </div>
-            <DialogTitle className="text-2xl font-display">{selectedTask?.title}</DialogTitle>
+            <DialogTitle className="text-2xl font-display break-words leading-tight">{selectedTask?.title}</DialogTitle>
           </DialogHeader>
           <div className="space-y-6 py-2">
             <div>
               <h4 className="text-sm font-semibold text-muted-foreground mb-2">Descrição</h4>
-              <p className="text-sm bg-muted/30 p-3 rounded-lg border whitespace-pre-wrap">
+              <p className="text-sm bg-muted/30 p-3 rounded-lg border whitespace-pre-wrap break-words">
                 {selectedTask?.description || "Nenhuma descrição detalhada fornecida."}
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-              <div className="flex items-center gap-2">
-                <User className="h-4 w-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Responsável:</span>
-                <span className="font-medium">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <User className="h-3.5 w-3.5" /> Responsável
+                </span>
+                <span className="font-medium truncate" title={selectedTask?.assignee_id ? profileMap.get(selectedTask.assignee_id) ?? "—" : "Não atribuído"}>
                   {selectedTask?.assignee_id ? profileMap.get(selectedTask.assignee_id) ?? "—" : "Não atribuído"}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Gauge className="h-4 w-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Dificuldade:</span>
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <Gauge className="h-3.5 w-3.5" /> Dificuldade
+                </span>
                 <span className="font-medium">
                   {selectedTask?.difficulty_level ? difficultyLabels[selectedTask.difficulty_level] : "—"}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <Clock className="h-4 w-4 text-muted-foreground" />
-                <span className="text-muted-foreground">Estimativa:</span>
+              <div className="flex flex-col gap-1 min-w-0">
+                <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <Clock className="h-3.5 w-3.5" /> Estimativa
+                </span>
                 <span className="font-medium">
                   {selectedTask?.estimated_hours ? `${selectedTask.estimated_hours}h` : "—"}
                 </span>

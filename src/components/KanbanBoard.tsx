@@ -80,13 +80,13 @@ export function KanbanBoard({ columns, items, getItemStatus, onStatusChange, cur
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium leading-tight">{item.title}</p>
+                                <p className="text-sm font-medium leading-tight line-clamp-2 break-words">{item.title}</p>
                                 {item.subtitle && (
-                                  <p className="mt-1 text-xs text-muted-foreground">{item.subtitle}</p>
+                                  <p className="mt-1 text-xs text-muted-foreground truncate" title={item.subtitle}>{item.subtitle}</p>
                                 )}
                               </div>
                               {item.badge && (
-                                <Badge variant="outline" className={cn("shrink-0 text-[10px]", item.badge.className)}>
+                                <Badge variant="outline" className={cn("shrink-0 text-[10px] max-w-[80px] truncate", item.badge.className)}>
                                   {item.badge.label}
                                 </Badge>
                               )}
