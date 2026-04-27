@@ -10,10 +10,18 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ArrowLeft, Clock, User, Gauge } from "lucide-react";
+import { Plus, ArrowLeft, Clock, User, Gauge, MoreVertical } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { useProfileMap } from "@/hooks/useProfiles";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const statusLabels: Record<string, string> = { backlog: "A Fazer", planned: "Planejado", in_progress: "Em Progresso", done: "Concluído" };
 const priorityLabels: Record<string, string> = { low: "Baixa", medium: "Média", high: "Alta", critical: "Crítica" };
@@ -147,6 +155,34 @@ export default function Roadmap() {
     badge: { label: priorityLabels[item.priority], className: priorityColors[item.priority] },
     userId: item.user_id,
     onClick: () => setSelectedTask(item),
+    actions: (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 rounded-md hover:bg-muted"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+          <DropdownMenuLabel>Mover para</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {kanbanColumns
+            .filter((c) => c.key !== item.status)
+            .map((c) => (
+              <DropdownMenuItem
+                key={c.key}
+                onClick={() => handleStatusChange.mutate({ id: item.id, status: c.key })}
+              >
+                {c.label}
+              </DropdownMenuItem>
+            ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ),
   }));
 
   return (
