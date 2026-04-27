@@ -1,6 +1,3 @@
-import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 export interface KanbanItem {
@@ -13,97 +10,84 @@ export interface KanbanItem {
   onClick?: () => void;
 }
 
-interface KanbanColumn {
+export type KanbanColumn = {
   key: string;
   label: string;
   colorClass?: string;
-}
+};
 
 interface KanbanBoardProps {
   columns: KanbanColumn[];
   items: KanbanItem[];
   getItemStatus: (item: KanbanItem) => string;
-  onStatusChange: (itemId: string, newStatus: string) => void;
+  onStatusChange: (id: string, status: string) => void;
   currentUserId?: string;
 }
 
-export function KanbanBoard({ columns, items, getItemStatus, onStatusChange, currentUserId }: KanbanBoardProps) {
-  const handleDragEnd = (result: DropResult) => {
-    if (!result.destination) return;
-    const newStatus = result.destination.droppableId;
-    const itemId = result.draggableId;
-    const item = items.find((i) => i.id === itemId);
-    if (!item) return;
-    if (currentUserId && item.userId !== currentUserId) return;
-    if (getItemStatus(item) === newStatus) return;
-    onStatusChange(itemId, newStatus);
-  };
-
-  const columnItems = (key: string) => items.filter((i) => getItemStatus(i) === key);
-
+export function KanbanBoard({ columns, items, getItemStatus }: KanbanBoardProps) {
   return (
-    <DragDropContext onDragEnd={handleDragEnd}>
-      <div className="grid auto-cols-fr grid-flow-col gap-4 overflow-x-auto pb-2">
-        {columns.map((col) => (
-          <div key={col.key} className="min-w-[240px]">
-            <div className="mb-3 flex items-center gap-2">
-              <div className={cn("h-2.5 w-2.5 rounded-full", col.colorClass ?? "bg-muted-foreground")} />
-              <h4 className="text-sm font-semibold text-foreground">{col.label}</h4>
-              <span className="ml-auto text-xs text-muted-foreground">{columnItems(col.key).length}</span>
+    <div className="flex h-full gap-4 overflow-x-auto pb-4">
+      {columns.map((col) => {
+        const colItems = items.filter((item) => getItemStatus(item) === col.key);
+        return (
+          <div
+            key={col.key}
+            className="flex w-80 shrink-0 flex-col rounded-xl bg-muted/30 p-4 border border-border/50"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className={cn("h-3 w-3 rounded-full shrink-0", col.colorClass ?? "bg-muted-foreground")} />
+                <h3 className="font-semibold text-foreground truncate">{col.label}</h3>
+              </div>
+              <span className="shrink-0 text-xs font-medium text-muted-foreground bg-background px-2 py-0.5 rounded-full border shadow-sm">
+                {colItems.length}
+              </span>
             </div>
-            <Droppable droppableId={col.key}>
-              {(provided, snapshot) => (
+
+            <div className="flex flex-col gap-3 overflow-y-auto min-h-[150px]">
+              {colItems.map((item) => (
                 <div
-                  ref={provided.innerRef}
-                  {...provided.droppableProps}
+                  key={item.id}
+                  onClick={item.onClick}
                   className={cn(
-                    "min-h-[120px] space-y-2 rounded-xl border border-dashed border-border p-2 transition-colors",
-                    snapshot.isDraggingOver && "border-primary/50 bg-primary/5"
+                    "group relative rounded-lg border bg-card p-3 shadow-sm transition-all",
+                    item.onClick && "cursor-pointer hover:shadow hover:-translate-y-0.5"
                   )}
                 >
-                  {columnItems(col.key).map((item, index) => {
-                    const isDraggable = !currentUserId || item.userId === currentUserId;
-                    return (
-                      <Draggable key={item.id} draggableId={item.id} index={index} isDragDisabled={!isDraggable}>
-                        {(provided, snapshot) => (
-                          <Card
-                            ref={provided.innerRef}
-                            {...provided.draggableProps}
-                            {...provided.dragHandleProps}
-                            onClick={item.onClick}
-                            className={cn(
-                              "p-3 transition-shadow",
-                              snapshot.isDragging && "shadow-lg ring-2 ring-primary/20",
-                              !isDraggable && "opacity-70 cursor-default",
-                              item.onClick && "cursor-pointer hover:shadow-md"
-                            )}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium leading-tight line-clamp-2 break-words">{item.title}</p>
-                                {item.subtitle && (
-                                  <p className="mt-1 text-xs text-muted-foreground truncate" title={item.subtitle}>{item.subtitle}</p>
-                                )}
-                              </div>
-                              {item.badge && (
-                                <Badge variant="outline" className={cn("shrink-0 text-[10px] max-w-[80px] truncate", item.badge.className)}>
-                                  {item.badge.label}
-                                </Badge>
-                              )}
-                            </div>
-                            {item.actions && <div className="mt-2 flex justify-end gap-1">{item.actions}</div>}
-                          </Card>
+                  <div className="mb-2 pr-6">
+                    <p className="text-sm font-medium leading-snug break-words line-clamp-3">
+                      {item.title}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-3">
+                    <p
+                      className="text-xs text-muted-foreground truncate flex-1 min-w-0"
+                      title={item.subtitle}
+                    >
+                      {item.subtitle}
+                    </p>
+                    {item.badge && (
+                      <span
+                        className={cn(
+                          "shrink-0 px-2 py-0.5 text-[10px] rounded-full whitespace-nowrap",
+                          item.badge.className
                         )}
-                      </Draggable>
-                    );
-                  })}
-                  {provided.placeholder}
+                      >
+                        {item.badge.label}
+                      </span>
+                    )}
+                  </div>
+                  {item.actions && (
+                    <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-background/90 backdrop-blur rounded shadow-sm flex items-center p-0.5">
+                      {item.actions}
+                    </div>
+                  )}
                 </div>
-              )}
-            </Droppable>
+              ))}
+            </div>
           </div>
-        ))}
-      </div>
-    </DragDropContext>
+        );
+      })}
+    </div>
   );
 }
