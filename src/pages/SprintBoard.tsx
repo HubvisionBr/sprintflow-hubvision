@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, ArrowLeft, Clock, User, Gauge, MoreVertical } from "lucide-react";
+import { Plus, ArrowLeft, Clock, User, Gauge, MoreVertical, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { useProfileMap } from "@/hooks/useProfiles";
