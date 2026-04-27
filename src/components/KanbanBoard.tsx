@@ -78,7 +78,10 @@ export function KanbanBoard({ columns, items, getItemStatus }: KanbanBoardProps)
                     )}
                   </div>
                   {item.actions && (
-                    <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-background/90 backdrop-blur rounded shadow-sm flex items-center p-0.5">
+                    <div
+                      className="absolute top-1.5 right-1.5 flex items-center"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       {item.actions}
                     </div>
                   )}
