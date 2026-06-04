@@ -5,6 +5,7 @@ export interface KanbanItem {
   title: string;
   subtitle?: string;
   badge?: { label: string; className?: string };
+  tag?: { label: string; className?: string };
   userId: string;
   actions?: React.ReactNode;
   onClick?: () => void;
