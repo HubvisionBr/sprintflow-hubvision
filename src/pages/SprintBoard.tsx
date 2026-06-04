@@ -42,10 +42,16 @@ import {
   Trash2,
   CheckCircle2,
   Settings2,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { useProfileMap } from "@/hooks/useProfiles";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 
 const statusLabels: Record<string, string> = {
   backlog: "A Fazer",
@@ -476,6 +482,66 @@ export default function SprintBoard() {
             </div>
           )}
         </div>
+
+        {/* Backlog: tarefas concluídas nesta sprint */}
+        <Collapsible defaultOpen className="rounded-xl border bg-card">
+          <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 group">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-success" />
+              <h3 className="font-semibold text-sm">Backlog da Sprint — Tarefas Concluídas</h3>
+              <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                {items.filter((i) => i.status === "done").length}
+              </span>
+            </div>
+            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="border-t divide-y">
+              {items.filter((i) => i.status === "done").length === 0 ? (
+                <div className="p-4 text-sm text-muted-foreground text-center">
+                  Nenhuma tarefa concluída ainda.
+                </div>
+              ) : (
+                items
+                  .filter((i) => i.status === "done")
+                  .map((item) => (
+                    <div
+                      key={item.id}
+                      onClick={() => setSelectedTask(item)}
+                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium truncate">{item.title}</p>
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
+                          <span className="flex items-center gap-1">
+                            <User className="h-3 w-3" />
+                            {item.assignee_id ? profileMap.get(item.assignee_id) : "Sem responsável"}
+                          </span>
+                          {item.estimated_hours && (
+                            <span className="flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {item.estimated_hours}h
+                            </span>
+                          )}
+                          {item.difficulty_level && (
+                            <span className="flex items-center gap-1">
+                              <Gauge className="h-3 w-3" />
+                              {difficultyLabels[item.difficulty_level]}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 text-[10px] rounded-full ${priorityColors[item.priority]}`}
+                      >
+                        {priorityLabels[item.priority]}
+                      </span>
+                    </div>
+                  ))
+              )}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
 
       {/* Detalhes */}
