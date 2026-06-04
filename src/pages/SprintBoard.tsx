@@ -590,6 +590,11 @@ export default function SprintBoard() {
               <span className="px-2 py-0.5 text-xs rounded-full bg-secondary text-secondary-foreground">
                 {selectedTask ? statusLabels[selectedTask.status] : ""}
               </span>
+              {selectedTask?.task_type && (
+                <span className={`px-2 py-0.5 text-xs font-bold rounded ${taskTypeColors[selectedTask.task_type]}`}>
+                  {selectedTask.task_type}
+                </span>
+              )}
             </div>
             <DialogTitle className="text-xl leading-tight break-words pr-6">
               {selectedTask?.title}
