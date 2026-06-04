@@ -76,6 +76,13 @@ const difficultyLabels: Record<string, string> = {
   medium: "Médio",
   hard: "Difícil",
 };
+const taskTypes = ["BE", "FE", "DB", "N8N"] as const;
+const taskTypeColors: Record<string, string> = {
+  BE: "bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30",
+  FE: "bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30",
+  DB: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30",
+  N8N: "bg-pink-500/15 text-pink-600 dark:text-pink-400 border border-pink-500/30",
+};
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
   { key: "in_progress", label: "Fazendo", colorClass: "bg-blue-500" },
@@ -104,6 +111,7 @@ export default function SprintBoard() {
     difficulty_level: "medium",
     estimated_hours: "",
     assignee_id: "none",
+    task_type: "none",
   });
 
   const { data: sprint } = useQuery({
@@ -145,6 +153,7 @@ export default function SprintBoard() {
         status: data.status,
         priority: data.priority,
         difficulty_level: data.difficulty_level,
+        task_type: data.task_type === "none" ? null : data.task_type,
         project_id: projectId,
         sprint_id: sprintId,
         user_id: user!.id,
@@ -165,6 +174,7 @@ export default function SprintBoard() {
         difficulty_level: "medium",
         estimated_hours: "",
         assignee_id: "none",
+        task_type: "none",
       });
     },
     onError: (err: any) => toast.error(err.message),
@@ -179,6 +189,7 @@ export default function SprintBoard() {
           description: data.description,
           priority: data.priority,
           difficulty_level: data.difficulty_level,
+          task_type: !data.task_type || data.task_type === "none" ? null : data.task_type,
           assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
           estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
         })
@@ -253,6 +264,9 @@ export default function SprintBoard() {
         label: priorityLabels[item.priority],
         className: priorityColors[item.priority],
       },
+      tag: item.task_type
+        ? { label: item.task_type, className: taskTypeColors[item.task_type] }
+        : undefined,
       userId: item.user_id,
       onClick: () => setSelectedTask(item),
       actions: (
@@ -447,6 +461,23 @@ export default function SprintBoard() {
                     </Select>
                   </div>
                 </div>
+                <div className="space-y-2">
+                  <Label>Categoria</Label>
+                  <Select
+                    value={newItem.task_type}
+                    onValueChange={(v) => setNewItem({ ...newItem, task_type: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Sem categoria</SelectItem>
+                      {taskTypes.map((t) => (
+                        <SelectItem key={t} value={t}>{t}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="flex justify-end gap-3">
                 <Button variant="ghost" onClick={() => setDialogOpen(false)}>
@@ -511,7 +542,14 @@ export default function SprintBoard() {
                       className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 cursor-pointer"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium truncate">{item.title}</p>
+                        <div className="flex items-center gap-2">
+                          {item.task_type && (
+                            <span className={`shrink-0 px-1.5 py-0.5 text-[10px] font-bold rounded ${taskTypeColors[item.task_type]}`}>
+                              {item.task_type}
+                            </span>
+                          )}
+                          <p className="text-sm font-medium truncate">{item.title}</p>
+                        </div>
                         <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
                           <span className="flex items-center gap-1">
                             <User className="h-3 w-3" />
@@ -559,6 +597,11 @@ export default function SprintBoard() {
               <span className="px-2 py-0.5 text-xs rounded-full bg-secondary text-secondary-foreground">
                 {selectedTask ? statusLabels[selectedTask.status] : ""}
               </span>
+              {selectedTask?.task_type && (
+                <span className={`px-2 py-0.5 text-xs font-bold rounded ${taskTypeColors[selectedTask.task_type]}`}>
+                  {selectedTask.task_type}
+                </span>
+              )}
             </div>
             <DialogTitle className="text-xl leading-tight break-words pr-6">
               {selectedTask?.title}
@@ -697,6 +740,23 @@ export default function SprintBoard() {
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Categoria</Label>
+                <Select
+                  value={editingTask.task_type || "none"}
+                  onValueChange={(v) => setEditingTask({ ...editingTask, task_type: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sem categoria</SelectItem>
+                    {taskTypes.map((t) => (
+                      <SelectItem key={t} value={t}>{t}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex justify-end gap-3 pt-2">
                 <Button variant="ghost" onClick={() => setEditingTask(null)}>
