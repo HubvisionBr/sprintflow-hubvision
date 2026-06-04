@@ -243,6 +243,9 @@ export default function Roadmap() {
       label: priorityLabels[item.priority],
       className: priorityColors[item.priority],
     },
+    tag: item.task_type
+      ? { label: item.task_type, className: taskTypeColors[item.task_type] }
+      : undefined,
     userId: item.user_id,
     onClick: () => setSelectedTask(item),
     actions: (
