@@ -76,6 +76,13 @@ const difficultyLabels: Record<string, string> = {
   medium: "Médio",
   hard: "Difícil",
 };
+const taskTypes = ["BE", "FE", "DB", "N8N"] as const;
+const taskTypeColors: Record<string, string> = {
+  BE: "bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30",
+  FE: "bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30",
+  DB: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30",
+  N8N: "bg-pink-500/15 text-pink-600 dark:text-pink-400 border border-pink-500/30",
+};
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
   { key: "in_progress", label: "Fazendo", colorClass: "bg-blue-500" },
