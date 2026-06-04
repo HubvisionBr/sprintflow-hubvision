@@ -111,6 +111,7 @@ export default function SprintBoard() {
     difficulty_level: "medium",
     estimated_hours: "",
     assignee_id: "none",
+    task_type: "none",
   });
 
   const { data: sprint } = useQuery({
