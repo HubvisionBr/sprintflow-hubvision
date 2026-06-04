@@ -189,6 +189,7 @@ export default function SprintBoard() {
           description: data.description,
           priority: data.priority,
           difficulty_level: data.difficulty_level,
+          task_type: !data.task_type || data.task_type === "none" ? null : data.task_type,
           assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
           estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
         })
