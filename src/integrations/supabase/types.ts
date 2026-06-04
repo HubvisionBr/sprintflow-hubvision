@@ -189,6 +189,7 @@ export type Database = {
           sprint_id: string | null
           start_date: string | null
           status: string
+          task_type: string | null
           title: string
           updated_at: string
           user_id: string
@@ -206,6 +207,7 @@ export type Database = {
           sprint_id?: string | null
           start_date?: string | null
           status?: string
+          task_type?: string | null
           title: string
           updated_at?: string
           user_id: string
@@ -223,6 +225,7 @@ export type Database = {
           sprint_id?: string | null
           start_date?: string | null
           status?: string
+          task_type?: string | null
           title?: string
           updated_at?: string
           user_id?: string
