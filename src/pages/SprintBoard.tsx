@@ -153,6 +153,7 @@ export default function SprintBoard() {
         status: data.status,
         priority: data.priority,
         difficulty_level: data.difficulty_level,
+        task_type: data.task_type === "none" ? null : data.task_type,
         project_id: projectId,
         sprint_id: sprintId,
         user_id: user!.id,
@@ -173,6 +174,7 @@ export default function SprintBoard() {
         difficulty_level: "medium",
         estimated_hours: "",
         assignee_id: "none",
+        task_type: "none",
       });
     },
     onError: (err: any) => toast.error(err.message),
