@@ -56,6 +56,16 @@ export function KanbanBoard({ columns, items, getItemStatus }: KanbanBoardProps)
                   )}
                 >
                   <div className="mb-2 pr-6">
+                    {item.tag && (
+                      <span
+                        className={cn(
+                          "inline-block mb-1.5 px-1.5 py-0.5 text-[10px] font-bold tracking-wide rounded uppercase",
+                          item.tag.className
+                        )}
+                      >
+                        {item.tag.label}
+                      </span>
+                    )}
                     <p className="text-sm font-medium leading-snug break-words line-clamp-3">
                       {item.title}
                     </p>
