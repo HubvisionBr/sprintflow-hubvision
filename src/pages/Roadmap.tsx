@@ -629,6 +629,23 @@ export default function Roadmap() {
                   />
                 </div>
               </div>
+              <div className="space-y-2">
+                <Label>Categoria</Label>
+                <Select
+                  value={editingTask.task_type || "none"}
+                  onValueChange={(v) => setEditingTask({ ...editingTask, task_type: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Sem categoria</SelectItem>
+                    {taskTypes.map((t) => (
+                      <SelectItem key={t} value={t}>{t}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="flex justify-end gap-3 pt-2">
                 <Button variant="ghost" onClick={() => setEditingTask(null)}>
                   Cancelar
