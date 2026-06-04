@@ -123,6 +123,7 @@ export default function Dashboard() {
   const resetCreate = () => {
     setNewProject({ name: "", description: "" });
     setSelectedMembers([]);
+    setMemberSearch("");
   };
 
   const createProject = useMutation({
@@ -135,9 +136,9 @@ export default function Dashboard() {
         .single();
       if (projErr) throw projErr;
 
-      const extras = selectedMembers.filter((id) => id !== user.id);
+      const extras = selectedMembers.filter((m) => m.id !== user.id);
       if (extras.length > 0) {
-        const rows = extras.map((uid) => ({ project_id: projData.id, user_id: uid }));
+        const rows = extras.map((m) => ({ project_id: projData.id, user_id: m.id }));
         const { error: memErr } = await supabase.from("project_members").insert(rows);
         if (memErr) throw memErr;
       }
@@ -167,9 +168,9 @@ export default function Dashboard() {
         .neq("user_id", user.id);
       if (delErr) throw delErr;
 
-      const extras = selectedMembers.filter((id) => id !== user.id);
+      const extras = selectedMembers.filter((m) => m.id !== user.id);
       if (extras.length > 0) {
-        const rows = extras.map((uid) => ({ project_id: p.id, user_id: uid }));
+        const rows = extras.map((m) => ({ project_id: p.id, user_id: m.id }));
         const { error: insErr } = await supabase.from("project_members").insert(rows);
         if (insErr) throw insErr;
       }
@@ -178,6 +179,7 @@ export default function Dashboard() {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       setEditing(null);
       setSelectedMembers([]);
+      setMemberSearch("");
       toast.success("Projeto atualizado!");
     },
     onError: (e: Error) => toast.error("Erro ao atualizar: " + e.message),
@@ -196,18 +198,29 @@ export default function Dashboard() {
     onError: (e: Error) => toast.error("Erro ao excluir: " + e.message),
   });
 
-  const toggleMember = (uid: string) =>
+  const addMember = (p: Profile) => {
+    if (p.id === user?.id) return;
     setSelectedMembers((prev) =>
-      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+      prev.some((m) => m.id === p.id) ? prev : [...prev, p]
     );
+    setMemberSearch("");
+  };
+
+  const removeMember = (uid: string) =>
+    setSelectedMembers((prev) => prev.filter((m) => m.id !== uid));
 
   const handleEditClick = (project: Project) => {
     setEditing(project);
-    const memberIds = (project.project_members ?? []).map((m) => m.user_id);
-    setSelectedMembers(memberIds.filter((id) => id !== user?.id));
+    const members = (project.project_members ?? [])
+      .filter((m) => m.user_id !== user?.id)
+      .map((m) => {
+        const profile = profileById(m.user_id);
+        return { id: m.user_id, email: profile?.email ?? null } as Profile;
+      });
+    setSelectedMembers(members);
+    setMemberSearch("");
   };
 
-  const otherProfiles = profiles.filter((p) => p.id !== user?.id);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
