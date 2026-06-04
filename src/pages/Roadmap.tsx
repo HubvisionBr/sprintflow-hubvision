@@ -97,6 +97,7 @@ export default function Roadmap() {
     estimated_hours: "",
     sprint_id: "none",
     assignee_id: "none",
+    task_type: "none",
   });
 
   const { data: project } = useQuery({
