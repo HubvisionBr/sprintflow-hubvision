@@ -519,28 +519,53 @@ export default function Dashboard() {
                     <Label className="flex items-center gap-2">
                       <Users className="h-4 w-4" /> Gerenciar Equipe
                     </Label>
-                    <div className="border rounded-lg p-3 max-h-44 overflow-y-auto space-y-1 bg-muted/20">
-                      {otherProfiles.length === 0 ? (
-                        <p className="text-xs text-muted-foreground py-2">
-                          Nenhum outro usuário no sistema.
-                        </p>
-                      ) : (
-                        otherProfiles.map((p) => (
-                          <label
-                            key={p.id}
-                            className="flex items-center gap-3 cursor-pointer p-2 hover:bg-secondary rounded-md transition-colors"
+                    <Input
+                      placeholder="Buscar por email (mín. 2 caracteres)..."
+                      value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)}
+                    />
+                    {memberSearch.trim().length >= 2 && (
+                      <div className="border rounded-lg max-h-36 overflow-y-auto bg-muted/20">
+                        {searching ? (
+                          <p className="text-xs text-muted-foreground p-3">Buscando...</p>
+                        ) : searchResults.filter((p) => !selectedMembers.some((m) => m.id === p.id)).length === 0 ? (
+                          <p className="text-xs text-muted-foreground p-3">Nenhum usuário encontrado.</p>
+                        ) : (
+                          searchResults
+                            .filter((p) => !selectedMembers.some((m) => m.id === p.id))
+                            .map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => addMember(p)}
+                                className="w-full text-left text-sm p-2 hover:bg-secondary transition-colors truncate"
+                              >
+                                {p.email}
+                              </button>
+                            ))
+                        )}
+                      </div>
+                    )}
+                    {selectedMembers.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {selectedMembers.map((m) => (
+                          <span
+                            key={m.id}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs"
                           >
-                            <Checkbox
-                              checked={selectedMembers.includes(p.id)}
-                              onCheckedChange={() => toggleMember(p.id)}
-                            />
-                            <span className="text-sm truncate flex-1 min-w-0">
-                              {p.email}
-                            </span>
-                          </label>
-                        ))
-                      )}
-                    </div>
+                            {m.email ?? m.id}
+                            <button
+                              type="button"
+                              onClick={() => removeMember(m.id)}
+                              className="hover:text-destructive"
+                              aria-label="Remover membro"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="flex justify-end gap-3 pt-2">
