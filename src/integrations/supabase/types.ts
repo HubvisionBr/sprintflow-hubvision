@@ -420,6 +420,17 @@ export type Database = {
           read_ct: number
         }[]
       }
+      search_profiles: {
+        Args: { _search: string }
+        Returns: {
+          email: string
+          id: string
+        }[]
+      }
+      users_share_project: {
+        Args: { _a: string; _b: string }
+        Returns: boolean
+      }
     }
     Enums: {
       app_role: "admin" | "user"
