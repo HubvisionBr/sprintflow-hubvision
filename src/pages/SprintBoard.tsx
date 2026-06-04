@@ -542,7 +542,14 @@ export default function SprintBoard() {
                       className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 cursor-pointer"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium truncate">{item.title}</p>
+                        <div className="flex items-center gap-2">
+                          {item.task_type && (
+                            <span className={`shrink-0 px-1.5 py-0.5 text-[10px] font-bold rounded ${taskTypeColors[item.task_type]}`}>
+                              {item.task_type}
+                            </span>
+                          )}
+                          <p className="text-sm font-medium truncate">{item.title}</p>
+                        </div>
                         <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
                           <span className="flex items-center gap-1">
                             <User className="h-3 w-3" />
