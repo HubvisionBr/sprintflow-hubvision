@@ -80,10 +80,12 @@ export default function Dashboard() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newProject, setNewProject] = useState({ name: "", description: "" });
-  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<Profile[]>([]);
+  const [memberSearch, setMemberSearch] = useState("");
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
 
+  // Profiles visible to me (myself + members of my shared projects) — used for avatar labels
   const { data: profiles = [] } = useQuery({
     queryKey: ["profiles"],
     queryFn: async () => {
@@ -91,6 +93,17 @@ export default function Dashboard() {
       if (error) throw error;
       return (data ?? []) as Profile[];
     },
+  });
+
+  // Search results for the invite picker (requires >= 2 chars)
+  const { data: searchResults = [], isFetching: searching } = useQuery({
+    queryKey: ["search-profiles", memberSearch],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("search_profiles", { _search: memberSearch });
+      if (error) throw error;
+      return (data ?? []) as Profile[];
+    },
+    enabled: memberSearch.trim().length >= 2,
   });
 
   const { data: projects = [], isLoading } = useQuery({
@@ -110,6 +123,7 @@ export default function Dashboard() {
   const resetCreate = () => {
     setNewProject({ name: "", description: "" });
     setSelectedMembers([]);
+    setMemberSearch("");
   };
 
   const createProject = useMutation({
@@ -122,9 +136,9 @@ export default function Dashboard() {
         .single();
       if (projErr) throw projErr;
 
-      const extras = selectedMembers.filter((id) => id !== user.id);
+      const extras = selectedMembers.filter((m) => m.id !== user.id);
       if (extras.length > 0) {
-        const rows = extras.map((uid) => ({ project_id: projData.id, user_id: uid }));
+        const rows = extras.map((m) => ({ project_id: projData.id, user_id: m.id }));
         const { error: memErr } = await supabase.from("project_members").insert(rows);
         if (memErr) throw memErr;
       }
@@ -154,9 +168,9 @@ export default function Dashboard() {
         .neq("user_id", user.id);
       if (delErr) throw delErr;
 
-      const extras = selectedMembers.filter((id) => id !== user.id);
+      const extras = selectedMembers.filter((m) => m.id !== user.id);
       if (extras.length > 0) {
-        const rows = extras.map((uid) => ({ project_id: p.id, user_id: uid }));
+        const rows = extras.map((m) => ({ project_id: p.id, user_id: m.id }));
         const { error: insErr } = await supabase.from("project_members").insert(rows);
         if (insErr) throw insErr;
       }
@@ -165,6 +179,7 @@ export default function Dashboard() {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       setEditing(null);
       setSelectedMembers([]);
+      setMemberSearch("");
       toast.success("Projeto atualizado!");
     },
     onError: (e: Error) => toast.error("Erro ao atualizar: " + e.message),
@@ -183,18 +198,29 @@ export default function Dashboard() {
     onError: (e: Error) => toast.error("Erro ao excluir: " + e.message),
   });
 
-  const toggleMember = (uid: string) =>
+  const addMember = (p: Profile) => {
+    if (p.id === user?.id) return;
     setSelectedMembers((prev) =>
-      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+      prev.some((m) => m.id === p.id) ? prev : [...prev, p]
     );
+    setMemberSearch("");
+  };
+
+  const removeMember = (uid: string) =>
+    setSelectedMembers((prev) => prev.filter((m) => m.id !== uid));
 
   const handleEditClick = (project: Project) => {
     setEditing(project);
-    const memberIds = (project.project_members ?? []).map((m) => m.user_id);
-    setSelectedMembers(memberIds.filter((id) => id !== user?.id));
+    const members = (project.project_members ?? [])
+      .filter((m) => m.user_id !== user?.id)
+      .map((m) => {
+        const profile = profileById(m.user_id);
+        return { id: m.user_id, email: profile?.email ?? null } as Profile;
+      });
+    setSelectedMembers(members);
+    setMemberSearch("");
   };
 
-  const otherProfiles = profiles.filter((p) => p.id !== user?.id);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -274,28 +300,53 @@ export default function Dashboard() {
                   <Label className="flex items-center gap-2">
                     <Users className="h-4 w-4" /> Adicionar Equipe (Opcional)
                   </Label>
-                  <div className="border rounded-lg p-3 max-h-44 overflow-y-auto space-y-1 bg-muted/20">
-                    {otherProfiles.length === 0 ? (
-                      <p className="text-xs text-muted-foreground py-2">
-                        Nenhum outro usuário no sistema.
-                      </p>
-                    ) : (
-                      otherProfiles.map((p) => (
-                        <label
-                          key={p.id}
-                          className="flex items-center gap-3 cursor-pointer p-2 hover:bg-secondary rounded-md transition-colors"
+                  <Input
+                    placeholder="Buscar por email (mín. 2 caracteres)..."
+                    value={memberSearch}
+                    onChange={(e) => setMemberSearch(e.target.value)}
+                  />
+                  {memberSearch.trim().length >= 2 && (
+                    <div className="border rounded-lg max-h-36 overflow-y-auto bg-muted/20">
+                      {searching ? (
+                        <p className="text-xs text-muted-foreground p-3">Buscando...</p>
+                      ) : searchResults.filter((p) => !selectedMembers.some((m) => m.id === p.id)).length === 0 ? (
+                        <p className="text-xs text-muted-foreground p-3">Nenhum usuário encontrado.</p>
+                      ) : (
+                        searchResults
+                          .filter((p) => !selectedMembers.some((m) => m.id === p.id))
+                          .map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => addMember(p)}
+                              className="w-full text-left text-sm p-2 hover:bg-secondary transition-colors truncate"
+                            >
+                              {p.email}
+                            </button>
+                          ))
+                      )}
+                    </div>
+                  )}
+                  {selectedMembers.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {selectedMembers.map((m) => (
+                        <span
+                          key={m.id}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs"
                         >
-                          <Checkbox
-                            checked={selectedMembers.includes(p.id)}
-                            onCheckedChange={() => toggleMember(p.id)}
-                          />
-                          <span className="text-sm truncate flex-1 min-w-0">
-                            {p.email}
-                          </span>
-                        </label>
-                      ))
-                    )}
-                  </div>
+                          {m.email ?? m.id}
+                          <button
+                            type="button"
+                            onClick={() => removeMember(m.id)}
+                            className="hover:text-destructive"
+                            aria-label="Remover membro"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="flex justify-end gap-3 pt-2">
@@ -468,28 +519,53 @@ export default function Dashboard() {
                     <Label className="flex items-center gap-2">
                       <Users className="h-4 w-4" /> Gerenciar Equipe
                     </Label>
-                    <div className="border rounded-lg p-3 max-h-44 overflow-y-auto space-y-1 bg-muted/20">
-                      {otherProfiles.length === 0 ? (
-                        <p className="text-xs text-muted-foreground py-2">
-                          Nenhum outro usuário no sistema.
-                        </p>
-                      ) : (
-                        otherProfiles.map((p) => (
-                          <label
-                            key={p.id}
-                            className="flex items-center gap-3 cursor-pointer p-2 hover:bg-secondary rounded-md transition-colors"
+                    <Input
+                      placeholder="Buscar por email (mín. 2 caracteres)..."
+                      value={memberSearch}
+                      onChange={(e) => setMemberSearch(e.target.value)}
+                    />
+                    {memberSearch.trim().length >= 2 && (
+                      <div className="border rounded-lg max-h-36 overflow-y-auto bg-muted/20">
+                        {searching ? (
+                          <p className="text-xs text-muted-foreground p-3">Buscando...</p>
+                        ) : searchResults.filter((p) => !selectedMembers.some((m) => m.id === p.id)).length === 0 ? (
+                          <p className="text-xs text-muted-foreground p-3">Nenhum usuário encontrado.</p>
+                        ) : (
+                          searchResults
+                            .filter((p) => !selectedMembers.some((m) => m.id === p.id))
+                            .map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => addMember(p)}
+                                className="w-full text-left text-sm p-2 hover:bg-secondary transition-colors truncate"
+                              >
+                                {p.email}
+                              </button>
+                            ))
+                        )}
+                      </div>
+                    )}
+                    {selectedMembers.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {selectedMembers.map((m) => (
+                          <span
+                            key={m.id}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs"
                           >
-                            <Checkbox
-                              checked={selectedMembers.includes(p.id)}
-                              onCheckedChange={() => toggleMember(p.id)}
-                            />
-                            <span className="text-sm truncate flex-1 min-w-0">
-                              {p.email}
-                            </span>
-                          </label>
-                        ))
-                      )}
-                    </div>
+                            {m.email ?? m.id}
+                            <button
+                              type="button"
+                              onClick={() => removeMember(m.id)}
+                              className="hover:text-destructive"
+                              aria-label="Remover membro"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
                 <div className="flex justify-end gap-3 pt-2">
