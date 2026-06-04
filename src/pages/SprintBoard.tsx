@@ -42,10 +42,16 @@ import {
   Trash2,
   CheckCircle2,
   Settings2,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { useProfileMap } from "@/hooks/useProfiles";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 
 const statusLabels: Record<string, string> = {
   backlog: "A Fazer",
