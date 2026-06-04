@@ -80,10 +80,12 @@ export default function Dashboard() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newProject, setNewProject] = useState({ name: "", description: "" });
-  const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+  const [selectedMembers, setSelectedMembers] = useState<Profile[]>([]);
+  const [memberSearch, setMemberSearch] = useState("");
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
 
+  // Profiles visible to me (myself + members of my shared projects) — used for avatar labels
   const { data: profiles = [] } = useQuery({
     queryKey: ["profiles"],
     queryFn: async () => {
@@ -91,6 +93,17 @@ export default function Dashboard() {
       if (error) throw error;
       return (data ?? []) as Profile[];
     },
+  });
+
+  // Search results for the invite picker (requires >= 2 chars)
+  const { data: searchResults = [], isFetching: searching } = useQuery({
+    queryKey: ["search-profiles", memberSearch],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("search_profiles", { _search: memberSearch });
+      if (error) throw error;
+      return (data ?? []) as Profile[];
+    },
+    enabled: memberSearch.trim().length >= 2,
   });
 
   const { data: projects = [], isLoading } = useQuery({
