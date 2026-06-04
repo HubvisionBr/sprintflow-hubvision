@@ -157,6 +157,7 @@ export default function Roadmap() {
         status: data.status,
         priority: data.priority,
         difficulty_level: data.difficulty_level,
+        task_type: data.task_type === "none" ? null : data.task_type,
         project_id: projectId,
         user_id: user!.id,
         sprint_id: data.sprint_id === "none" ? null : data.sprint_id,
@@ -178,6 +179,7 @@ export default function Roadmap() {
         estimated_hours: "",
         sprint_id: "none",
         assignee_id: "none",
+        task_type: "none",
       });
     },
     onError: (err: any) => toast.error(err.message),
@@ -192,6 +194,7 @@ export default function Roadmap() {
           description: data.description,
           priority: data.priority,
           difficulty_level: data.difficulty_level,
+          task_type: !data.task_type || data.task_type === "none" ? null : data.task_type,
           sprint_id: data.sprint_id === "none" ? null : data.sprint_id,
           assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
           estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
