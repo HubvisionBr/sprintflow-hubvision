@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
+import { TaskActivityLog } from "@/components/TaskActivityLog";
 import { useProfileMap } from "@/hooks/useProfiles";
 import {
   Collapsible,
@@ -639,6 +640,7 @@ export default function SprintBoard() {
                 </span>
               </div>
             </div>
+            {selectedTask && <TaskActivityLog taskId={selectedTask.id} />}
           </div>
         </DialogContent>
       </Dialog>
