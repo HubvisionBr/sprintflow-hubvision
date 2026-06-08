@@ -639,6 +639,7 @@ export default function SprintBoard() {
                 </span>
               </div>
             </div>
+            {selectedTask && <TaskActivityLog taskId={selectedTask.id} />}
           </div>
         </DialogContent>
       </Dialog>
