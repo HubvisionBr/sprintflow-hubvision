@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
+import { TaskActivityLog } from "@/components/TaskActivityLog";
 import { useProfileMap } from "@/hooks/useProfiles";
 import {
   Collapsible,
