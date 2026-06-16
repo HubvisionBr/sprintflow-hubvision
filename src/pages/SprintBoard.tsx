@@ -47,6 +47,7 @@ import {
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskActivityLog } from "@/components/TaskActivityLog";
+import { TaskAttachment } from "@/components/TaskAttachment";
 import { useProfileMap } from "@/hooks/useProfiles";
 import {
   Collapsible,
@@ -598,7 +599,7 @@ export default function SprintBoard() {
 
       {/* Detalhes */}
       <Dialog open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>
-        <DialogContent className="sm:max-w-[500px] overflow-hidden">
+        <DialogContent className="sm:max-w-[500px] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <div className="flex items-center gap-2 mb-2">
               <span
@@ -653,6 +654,21 @@ export default function SprintBoard() {
                 </span>
               </div>
             </div>
+            {selectedTask && (
+              <TaskAttachment
+                taskId={selectedTask.id}
+                attachmentPath={selectedTask.attachment_path ?? null}
+                canEdit={
+                  user?.id === selectedTask.user_id ||
+                  (!!project && user?.id === project.user_id) ||
+                  (!!sprint && user?.id === sprint.user_id)
+                }
+                onUpdated={(newPath) => {
+                  setSelectedTask({ ...selectedTask, attachment_path: newPath });
+                  queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+                }}
+              />
+            )}
             {selectedTask && <TaskActivityLog taskId={selectedTask.id} />}
           </div>
         </DialogContent>

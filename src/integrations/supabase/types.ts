@@ -216,6 +216,7 @@ export type Database = {
       roadmap_items: {
         Row: {
           assignee_id: string | null
+          attachment_path: string | null
           created_at: string
           description: string | null
           difficulty_level: string | null
@@ -234,6 +235,7 @@ export type Database = {
         }
         Insert: {
           assignee_id?: string | null
+          attachment_path?: string | null
           created_at?: string
           description?: string | null
           difficulty_level?: string | null
@@ -252,6 +254,7 @@ export type Database = {
         }
         Update: {
           assignee_id?: string | null
+          attachment_path?: string | null
           created_at?: string
           description?: string | null
           difficulty_level?: string | null
