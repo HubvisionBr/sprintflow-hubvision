@@ -267,6 +267,9 @@ export default function SprintBoard() {
 
   const kanbanItems: KanbanItem[] = items.map((item) => {
     const isCreator = user?.id === item.user_id;
+    const isProjectOwner = !!user && !!project && user.id === project.user_id;
+    const isSprintOwner = !!user && !!sprint && user.id === sprint.user_id;
+    const canComplete = isCreator || isProjectOwner || isSprintOwner;
     return {
       id: item.id,
       title: item.title,
