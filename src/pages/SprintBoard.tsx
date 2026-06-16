@@ -317,14 +317,14 @@ export default function SprintBoard() {
               {item.status !== "done" && (
                 <DropdownMenuItem
                   onSelect={(e) => {
-                    if (!isCreator) {
+                    if (!canComplete) {
                       e.preventDefault();
-                      toast.error("Apenas o criador da tarefa pode concluí-la.");
+                      toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
                       return;
                     }
                     handleStatusChange.mutate({ id: item.id, status: "done" });
                   }}
-                  className={!isCreator ? "opacity-50" : ""}
+                  className={!canComplete ? "opacity-50" : ""}
                 >
                   <CheckCircle2 className="mr-2 h-4 w-4" /> Concluído
                 </DropdownMenuItem>
