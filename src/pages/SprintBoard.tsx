@@ -125,6 +125,16 @@ export default function SprintBoard() {
     enabled: !!sprintId,
   });
 
+  const { data: project } = useQuery({
+    queryKey: ["project", projectId],
+    queryFn: async () => {
+      if (!projectId) return null;
+      const { data } = await supabase.from("projects").select("id, user_id").eq("id", projectId).single();
+      return data;
+    },
+    enabled: !!projectId,
+  });
+
   const { data: profiles = [] } = useQuery({
     queryKey: ["profiles"],
     queryFn: async () => {
