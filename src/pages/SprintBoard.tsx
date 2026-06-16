@@ -654,6 +654,21 @@ export default function SprintBoard() {
                 </span>
               </div>
             </div>
+            {selectedTask && (
+              <TaskAttachment
+                taskId={selectedTask.id}
+                attachmentPath={selectedTask.attachment_path ?? null}
+                canEdit={
+                  user?.id === selectedTask.user_id ||
+                  (!!project && user?.id === project.user_id) ||
+                  (!!sprint && user?.id === sprint.user_id)
+                }
+                onUpdated={(newPath) => {
+                  setSelectedTask({ ...selectedTask, attachment_path: newPath });
+                  queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+                }}
+              />
+            )}
             {selectedTask && <TaskActivityLog taskId={selectedTask.id} />}
           </div>
         </DialogContent>
