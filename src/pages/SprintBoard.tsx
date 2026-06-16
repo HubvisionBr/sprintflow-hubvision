@@ -125,6 +125,16 @@ export default function SprintBoard() {
     enabled: !!sprintId,
   });
 
+  const { data: project } = useQuery({
+    queryKey: ["project", projectId],
+    queryFn: async () => {
+      if (!projectId) return null;
+      const { data } = await supabase.from("projects").select("id, user_id").eq("id", projectId).single();
+      return data;
+    },
+    enabled: !!projectId,
+  });
+
   const { data: profiles = [] } = useQuery({
     queryKey: ["profiles"],
     queryFn: async () => {
@@ -257,6 +267,9 @@ export default function SprintBoard() {
 
   const kanbanItems: KanbanItem[] = items.map((item) => {
     const isCreator = user?.id === item.user_id;
+    const isProjectOwner = !!user && !!project && user.id === project.user_id;
+    const isSprintOwner = !!user && !!sprint && user.id === sprint.user_id;
+    const canComplete = isCreator || isProjectOwner || isSprintOwner;
     return {
       id: item.id,
       title: item.title,
@@ -304,14 +317,14 @@ export default function SprintBoard() {
               {item.status !== "done" && (
                 <DropdownMenuItem
                   onSelect={(e) => {
-                    if (!isCreator) {
+                    if (!canComplete) {
                       e.preventDefault();
-                      toast.error("Apenas o criador da tarefa pode concluí-la.");
+                      toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
                       return;
                     }
                     handleStatusChange.mutate({ id: item.id, status: "done" });
                   }}
-                  className={!isCreator ? "opacity-50" : ""}
+                  className={!canComplete ? "opacity-50" : ""}
                 >
                   <CheckCircle2 className="mr-2 h-4 w-4" /> Concluído
                 </DropdownMenuItem>
