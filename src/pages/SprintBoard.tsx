@@ -47,6 +47,7 @@ import {
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskActivityLog } from "@/components/TaskActivityLog";
+import { TaskAttachment } from "@/components/TaskAttachment";
 import { useProfileMap } from "@/hooks/useProfiles";
 import {
   Collapsible,
