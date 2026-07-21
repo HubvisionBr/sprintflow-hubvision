@@ -62,12 +62,14 @@ import { ptBR } from "date-fns/locale";
 
 type Profile = { id: string; email: string | null };
 type ProjectMember = { user_id: string };
+type ProjectStatus = "active" | "completed" | "suspended";
 type Project = {
   id: string;
   name: string;
   description: string | null;
   created_at: string;
   user_id: string;
+  status: ProjectStatus;
   project_members: ProjectMember[];
 };
 
