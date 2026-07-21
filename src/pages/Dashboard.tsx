@@ -40,6 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   FolderKanban,
   Plus,
@@ -51,6 +52,9 @@ import {
   LogOut,
   Users,
   Sparkles,
+  CheckCircle2,
+  PauseCircle,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -58,12 +62,14 @@ import { ptBR } from "date-fns/locale";
 
 type Profile = { id: string; email: string | null };
 type ProjectMember = { user_id: string };
+type ProjectStatus = "active" | "completed" | "suspended";
 type Project = {
   id: string;
   name: string;
   description: string | null;
   created_at: string;
   user_id: string;
+  status: ProjectStatus;
   project_members: ProjectMember[];
 };
 
@@ -196,6 +202,20 @@ export default function Dashboard() {
       toast.success("Projeto excluído!");
     },
     onError: (e: Error) => toast.error("Erro ao excluir: " + e.message),
+  });
+
+  const setStatus = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
+      const { error } = await supabase.from("projects").update({ status }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      const label =
+        v.status === "completed" ? "concluído" : v.status === "suspended" ? "suspenso" : "reativado";
+      toast.success(`Projeto ${label}!`);
+    },
+    onError: (e: Error) => toast.error("Erro ao atualizar status: " + e.message),
   });
 
   const addMember = (p: Profile) => {
@@ -383,102 +403,155 @@ export default function Dashboard() {
               <Plus className="mr-2 h-4 w-4" /> Iniciar um Projeto
             </Button>
           </div>
-        ) : (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {projects.map((project) => {
-              const members = project.project_members ?? [];
-              const visible = members.slice(0, 3);
-              const overflow = members.length - visible.length;
-              return (
-                <Card
-                  key={project.id}
-                  onClick={() => navigate(`/sprints?project=${project.id}`)}
-                  className="group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full"
-                >
-                  <CardHeader className="pb-3 flex-grow">
-                    <div className="flex items-start justify-between mb-2">
-                      <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                        <Briefcase className="h-5 w-5" />
-                      </div>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          asChild
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 -mr-2 -mt-1 text-muted-foreground hover:text-foreground"
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align="end"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <DropdownMenuItem
-                            onSelect={(e) => {
-                              e.preventDefault();
-                              handleEditClick(project);
-                            }}
-                          >
-                            <Pencil className="mr-2 h-4 w-4" /> Editar Projeto
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            className="text-destructive focus:text-destructive"
-                            onSelect={(e) => {
-                              e.preventDefault();
-                              setDeleting(project);
-                            }}
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" /> Excluir Projeto
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+        ) : (() => {
+          const grouped = {
+            active: projects.filter((p) => (p.status ?? "active") === "active"),
+            completed: projects.filter((p) => p.status === "completed"),
+            suspended: projects.filter((p) => p.status === "suspended"),
+          };
+
+          const renderCard = (project: Project) => {
+            const members = project.project_members ?? [];
+            const visible = members.slice(0, 3);
+            const overflow = members.length - visible.length;
+            const currentStatus = (project.status ?? "active") as ProjectStatus;
+            return (
+              <Card
+                key={project.id}
+                onClick={() => navigate(`/sprints?project=${project.id}`)}
+                className={`group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full ${currentStatus !== "active" ? "opacity-80" : ""}`}
+              >
+                <CardHeader className="pb-3 flex-grow">
+                  <div className="flex items-start justify-between mb-2">
+                    <div className="p-2 bg-primary/10 rounded-lg text-primary">
+                      <Briefcase className="h-5 w-5" />
                     </div>
-                    <CardTitle className="font-display text-lg leading-tight group-hover:text-primary transition-colors line-clamp-2 break-words">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2 -mt-1 text-muted-foreground hover:text-foreground">
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditClick(project); }}>
+                          <Pencil className="mr-2 h-4 w-4" /> Editar Projeto
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        {currentStatus !== "active" && (
+                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "active" }); }}>
+                            <RotateCcw className="mr-2 h-4 w-4" /> Reativar Projeto
+                          </DropdownMenuItem>
+                        )}
+                        {currentStatus !== "completed" && (
+                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "completed" }); }}>
+                            <CheckCircle2 className="mr-2 h-4 w-4 text-success" /> Marcar como Concluído
+                          </DropdownMenuItem>
+                        )}
+                        {currentStatus !== "suspended" && (
+                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "suspended" }); }}>
+                            <PauseCircle className="mr-2 h-4 w-4 text-warning" /> Suspender Projeto
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(e) => { e.preventDefault(); setDeleting(project); }}>
+                          <Trash2 className="mr-2 h-4 w-4" /> Excluir Projeto
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <CardTitle className="font-display text-lg leading-tight group-hover:text-primary transition-colors line-clamp-2 break-words flex-1 min-w-0">
                       {project.name}
                     </CardTitle>
-                    <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed break-words">
-                      {project.description || "Sem descrição."}
-                    </p>
-                  </CardHeader>
-                  <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <CalendarDays className="h-3.5 w-3.5" />
-                      <span>
-                        {format(new Date(project.created_at), "dd MMM, yyyy", {
-                          locale: ptBR,
-                        })}
+                    {currentStatus === "completed" && (
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-success/10 text-success px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                        <CheckCircle2 className="h-3 w-3" /> Concluído
                       </span>
-                    </div>
-                    <div className="flex items-center -space-x-2 overflow-hidden">
-                      {visible.map((m) => {
-                        const profile = profileById(m.user_id);
-                        return (
-                          <div
-                            key={m.user_id}
-                            title={profile?.email ?? "Membro"}
-                            className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-primary/15 items-center justify-center text-[10px] font-semibold text-primary"
-                          >
-                            {initialsFromEmail(profile?.email)}
-                          </div>
-                        );
-                      })}
-                      {overflow > 0 && (
-                        <div className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-muted items-center justify-center text-[10px] font-semibold text-muted-foreground">
-                          +{overflow}
+                    )}
+                    {currentStatus === "suspended" && (
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-warning/10 text-warning px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                        <PauseCircle className="h-3 w-3" /> Suspenso
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed break-words">
+                    {project.description || "Sem descrição."}
+                  </p>
+                </CardHeader>
+                <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    <span>
+                      {format(new Date(project.created_at), "dd MMM, yyyy", { locale: ptBR })}
+                    </span>
+                  </div>
+                  <div className="flex items-center -space-x-2 overflow-hidden">
+                    {visible.map((m) => {
+                      const profile = profileById(m.user_id);
+                      return (
+                        <div key={m.user_id} title={profile?.email ?? "Membro"} className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-primary/15 items-center justify-center text-[10px] font-semibold text-primary">
+                          {initialsFromEmail(profile?.email)}
                         </div>
-                      )}
-                    </div>
-                  </CardFooter>
-                </Card>
-              );
-            })}
-          </div>
-        )}
+                      );
+                    })}
+                    {overflow > 0 && (
+                      <div className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-muted items-center justify-center text-[10px] font-semibold text-muted-foreground">
+                        +{overflow}
+                      </div>
+                    )}
+                  </div>
+                </CardFooter>
+              </Card>
+            );
+          };
+
+          const emptyState = (label: string) => (
+            <div className="flex flex-col items-center justify-center py-16 text-center bg-card/50 rounded-2xl border border-dashed border-border">
+              <p className="text-sm text-muted-foreground">Nenhum projeto {label}.</p>
+            </div>
+          );
+
+          return (
+            <Tabs defaultValue="active" className="w-full">
+              <TabsList className="mb-6">
+                <TabsTrigger value="active" className="gap-2">
+                  Ativos
+                  <span className="rounded-full bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-semibold">{grouped.active.length}</span>
+                </TabsTrigger>
+                <TabsTrigger value="completed" className="gap-2">
+                  Concluídos
+                  <span className="rounded-full bg-success/10 text-success px-1.5 py-0.5 text-[10px] font-semibold">{grouped.completed.length}</span>
+                </TabsTrigger>
+                <TabsTrigger value="suspended" className="gap-2">
+                  Suspensos
+                  <span className="rounded-full bg-warning/10 text-warning px-1.5 py-0.5 text-[10px] font-semibold">{grouped.suspended.length}</span>
+                </TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="active">
+                {grouped.active.length === 0 ? emptyState("ativo") : (
+                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {grouped.active.map(renderCard)}
+                  </div>
+                )}
+              </TabsContent>
+              <TabsContent value="completed">
+                {grouped.completed.length === 0 ? emptyState("concluído") : (
+                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {grouped.completed.map(renderCard)}
+                  </div>
+                )}
+              </TabsContent>
+              <TabsContent value="suspended">
+                {grouped.suspended.length === 0 ? emptyState("suspenso") : (
+                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {grouped.suspended.map(renderCard)}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
+          );
+        })()}
 
         {/* Edit Dialog */}
         <Dialog
