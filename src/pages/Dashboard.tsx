@@ -204,6 +204,20 @@ export default function Dashboard() {
     onError: (e: Error) => toast.error("Erro ao excluir: " + e.message),
   });
 
+  const setStatus = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: ProjectStatus }) => {
+      const { error } = await supabase.from("projects").update({ status }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      const label =
+        v.status === "completed" ? "concluído" : v.status === "suspended" ? "suspenso" : "reativado";
+      toast.success(`Projeto ${label}!`);
+    },
+    onError: (e: Error) => toast.error("Erro ao atualizar status: " + e.message),
+  });
+
   const addMember = (p: Profile) => {
     if (p.id === user?.id) return;
     setSelectedMembers((prev) =>
