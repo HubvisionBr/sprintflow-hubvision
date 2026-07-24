@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfileMap } from "@/hooks/useProfiles";
-import { History, ArrowRight, Plus } from "lucide-react";
+import { History, ArrowRight, Plus, Pencil } from "lucide-react";
 
 interface ActivityRow {
   id: string;
@@ -13,21 +13,33 @@ interface ActivityRow {
 }
 
 const statusLabels: Record<string, string> = {
-  backlog: "Backlog",
+  backlog: "A Fazer",
   todo: "A Fazer",
-  in_progress: "Em Progresso",
+  in_progress: "Fazendo",
+  testing: "Testando",
   review: "Em Revisão",
   done: "Concluído",
 };
 
-function fmt(d: string) {
-  return new Date(d).toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+function initials(email?: string | null) {
+  if (!email) return "SY";
+  const base = email.split("@")[0];
+  return base.slice(0, 2).toUpperCase();
+}
+
+function dayLabel(d: Date) {
+  const today = new Date();
+  const yest = new Date();
+  yest.setDate(today.getDate() - 1);
+  const same = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (same(d, today)) return "Hoje";
+  if (same(d, yest)) return "Ontem";
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function timeLabel(d: Date) {
+  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
 export function TaskActivityLog({ taskId }: { taskId: string }) {
@@ -47,49 +59,79 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
     enabled: !!taskId,
   });
 
+  // Group by day
+  const groups = activities.reduce<Record<string, ActivityRow[]>>((acc, a) => {
+    const key = dayLabel(new Date(a.created_at));
+    (acc[key] ??= []).push(a);
+    return acc;
+  }, {});
+
   return (
     <div>
-      <h4 className="text-sm font-semibold text-muted-foreground mb-1.5 flex items-center gap-1.5">
+      <h4 className="text-sm font-semibold text-muted-foreground mb-2 flex items-center gap-1.5">
         <History className="h-4 w-4" /> Histórico
       </h4>
-      <div className="bg-muted/20 p-3 rounded-lg border border-border/50 max-h-48 overflow-y-auto space-y-2">
+      <div className="bg-muted/20 p-3 rounded-lg border border-border/50 max-h-56 overflow-y-auto space-y-3">
         {isLoading && <p className="text-xs text-muted-foreground">Carregando...</p>}
         {!isLoading && activities.length === 0 && (
           <p className="text-xs text-muted-foreground">Sem registros ainda.</p>
         )}
-        {activities.map((a) => {
-          const who = a.user_id ? profileMap.get(a.user_id) ?? "Usuário" : "Sistema";
-          return (
-            <div key={a.id} className="text-xs flex items-start gap-2">
-              <div className="mt-0.5 text-primary/70">
-                {a.action === "created" ? (
-                  <Plus className="h-3.5 w-3.5" />
-                ) : (
-                  <ArrowRight className="h-3.5 w-3.5" />
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="break-words">
-                  <span className="font-medium">{who}</span>{" "}
-                  {a.action === "created" ? (
-                    <>
-                      criou a tarefa em{" "}
-                      <span className="font-medium">{statusLabels[a.to_value ?? ""] ?? a.to_value}</span>
-                    </>
-                  ) : (
-                    <>
-                      moveu de{" "}
-                      <span className="font-medium">{statusLabels[a.from_value ?? ""] ?? a.from_value}</span>{" "}
-                      para{" "}
-                      <span className="font-medium">{statusLabels[a.to_value ?? ""] ?? a.to_value}</span>
-                    </>
-                  )}
-                </p>
-                <p className="text-muted-foreground">{fmt(a.created_at)}</p>
-              </div>
+        {Object.entries(groups).map(([day, rows]) => (
+          <div key={day}>
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+              {day}
+            </p>
+            <div className="space-y-2">
+              {rows.map((a) => {
+                const email = a.user_id ? profileMap.get(a.user_id) : null;
+                const who = email ?? "Sistema";
+                const isCreate = a.action === "created";
+                const isEdit = a.action === "edited";
+                return (
+                  <div key={a.id} className="text-xs flex items-start gap-2">
+                    <div className="h-6 w-6 shrink-0 rounded-full bg-primary/15 text-primary text-[10px] font-semibold flex items-center justify-center">
+                      {initials(email)}
+                    </div>
+                    <div className="mt-0.5 shrink-0">
+                      {isCreate ? (
+                        <Plus className="h-3.5 w-3.5 text-success" />
+                      ) : isEdit ? (
+                        <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
+                      ) : (
+                        <ArrowRight className="h-3.5 w-3.5 text-primary" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="break-words">
+                        <span className="font-medium">{who}</span>{" "}
+                        {isCreate ? (
+                          <>
+                            criou a tarefa em{" "}
+                            <span className="font-medium">{statusLabels[a.to_value ?? ""] ?? a.to_value}</span>
+                          </>
+                        ) : isEdit ? (
+                          <>editou a tarefa</>
+                        ) : (
+                          <>
+                            moveu de{" "}
+                            <span className="font-medium">
+                              {statusLabels[a.from_value ?? ""] ?? a.from_value}
+                            </span>{" "}
+                            para{" "}
+                            <span className="font-medium">
+                              {statusLabels[a.to_value ?? ""] ?? a.to_value}
+                            </span>
+                          </>
+                        )}
+                      </p>
+                      <p className="text-muted-foreground text-[10px]">{timeLabel(new Date(a.created_at))}</p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
     </div>
   );
