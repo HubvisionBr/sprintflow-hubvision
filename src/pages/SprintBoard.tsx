@@ -262,7 +262,31 @@ export default function SprintBoard() {
     );
   }
 
-  const kanbanItems: KanbanItem[] = items.map((item) => {
+  // Done column filtering (period + pagination) — non-done items pass through unchanged.
+  const now = Date.now();
+  const periodCutoff = donePeriod === "today"
+    ? now - 24 * 60 * 60 * 1000
+    : donePeriod === "week"
+      ? now - 7 * 24 * 60 * 60 * 1000
+      : 0;
+
+  const doneItemsAll = items
+    .filter((i) => i.status === "done")
+    .filter((i) => periodCutoff === 0 || new Date(i.updated_at).getTime() >= periodCutoff)
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  const doneVisible = doneItemsAll.slice(0, doneLimit);
+  const doneVisibleIds = new Set(doneVisible.map((i) => i.id));
+
+  const visibleItems = items.filter((i) => i.status !== "done" || doneVisibleIds.has(i.id));
+
+  const columnCounts: Record<string, number> = {
+    backlog: items.filter((i) => i.status === "backlog").length,
+    in_progress: items.filter((i) => i.status === "in_progress").length,
+    testing: items.filter((i) => i.status === "testing").length,
+    done: doneItemsAll.length,
+  };
+
+  const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
     const isCreator = user?.id === item.user_id;
     const isProjectOwner = !!user && !!project && user.id === project.user_id;
     const isSprintOwner = !!user && !!sprint && user.id === sprint.user_id;
@@ -278,6 +302,23 @@ export default function SprintBoard() {
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
+      meta:
+        item.estimated_hours || item.difficulty_level ? (
+          <>
+            {item.estimated_hours != null && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                {item.estimated_hours}h
+              </span>
+            )}
+            {item.difficulty_level && (
+              <span className="inline-flex items-center gap-1">
+                <Gauge className="h-3 w-3" />
+                {difficultyLabels[item.difficulty_level]}
+              </span>
+            )}
+          </>
+        ) : undefined,
       userId: item.user_id,
       onClick: () => setSelectedTask(item),
       actions: (
