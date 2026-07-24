@@ -217,11 +217,13 @@ export default function SprintBoard() {
     done: doneItemsAll.length,
   };
 
-  const canCompleteFor = (itemUserId: string) => {
-    const isCreator = user?.id === itemUserId;
-    const isProjectOwner = !!user && !!project && user.id === project.user_id;
-    const isSprintOwner = !!user && !!sprint && user.id === sprint.user_id;
-    return isCreator || isProjectOwner || isSprintOwner;
+  const canCompleteFor = (itemUserId: string, itemAssigneeId?: string | null) => {
+    if (!user) return false;
+    const isCreator = user.id === itemUserId;
+    const isAssignee = !!itemAssigneeId && user.id === itemAssigneeId;
+    const isProjectOwner = !!project && user.id === project.user_id;
+    const isSprintOwner = !!sprint && user.id === sprint.user_id;
+    return isCreator || isAssignee || isProjectOwner || isSprintOwner;
   };
 
   const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
