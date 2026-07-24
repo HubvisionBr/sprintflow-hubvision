@@ -241,11 +241,18 @@ export function AppLayout({
       {/* Main content — fixed offset by collapsed sidebar width on desktop */}
       <main
         className={cn(
-          "min-h-screen transition-[padding] duration-200",
-          !isMobile && "md:pl-16"
+          "transition-[padding] duration-200",
+          fullHeight
+            ? cn("h-full overflow-hidden", isMobile ? "pt-0" : "", !isMobile && "md:pl-16")
+            : cn("min-h-screen", !isMobile && "md:pl-16")
         )}
+        style={fullHeight && isMobile ? { height: "calc(100vh - 3.5rem)" } : undefined}
       >
-        <div className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
+        {fullHeight ? (
+          <div className="h-full w-full max-w-[1600px] mx-auto">{children}</div>
+        ) : (
+          <div className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
+        )}
       </main>
     </div>
   );
