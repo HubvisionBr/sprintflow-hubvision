@@ -121,7 +121,7 @@ export function TaskDetailModal({
 
   const patchMutation = useMutation({
     mutationFn: async (patch: Record<string, any>) => {
-      const { error } = await supabase.from("roadmap_items").update(patch).eq("id", task!.id);
+      const { error } = await (supabase.from("roadmap_items") as any).update(patch).eq("id", task!.id);
       if (error) throw error;
     },
     onSuccess: () => {
