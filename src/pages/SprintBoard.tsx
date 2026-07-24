@@ -555,7 +555,21 @@ export default function SprintBoard() {
               getItemStatus={(item) =>
                 items.find((i) => i.id === item.id)?.status ?? "backlog"
               }
-              onStatusChange={() => {}}
+              onStatusChange={(id, status) =>
+                handleStatusChange.mutate({ id, status })
+              }
+              canDrop={(item, colKey) => {
+                if (colKey !== "done") return true;
+                const orig = items.find((i) => i.id === item.id);
+                if (!orig) return false;
+                const isCreator = user?.id === orig.user_id;
+                const isProjectOwner = !!user && !!project && user.id === project.user_id;
+                const isSprintOwner = !!user && !!sprint && user.id === sprint.user_id;
+                return isCreator || isProjectOwner || isSprintOwner;
+              }}
+              onDropDenied={() =>
+                toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.")
+              }
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
               renderColumnHeaderExtra={(key) =>
