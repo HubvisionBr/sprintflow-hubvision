@@ -1,0 +1,92 @@
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Inbox, Plus, Clock } from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  priorityColors,
+  priorityLabels,
+  taskTypeColors,
+} from "@/lib/task-constants";
+
+type Item = {
+  id: string;
+  title: string;
+  description?: string | null;
+  priority: string;
+  task_type: string | null;
+  estimated_hours: number | null;
+};
+
+type Props = {
+  items: Item[];
+  onCreate: () => void;
+  onOpenTask?: (item: any) => void;
+};
+
+export function ProjectBacklog({ items, onCreate, onOpenTask }: Props) {
+  return (
+    <Card className="p-4 md:p-6 flex flex-col h-full">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h3 className="font-semibold">Backlog do projeto</h3>
+          <p className="text-xs text-muted-foreground">
+            Itens estratégicos aguardando entrada em uma sprint
+          </p>
+        </div>
+        <Button size="sm" onClick={onCreate}>
+          <Plus className="h-4 w-4 mr-1.5" /> Adicionar
+        </Button>
+      </div>
+
+      {items.length === 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center py-10 border-2 border-dashed rounded-lg">
+          <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center mb-3">
+            <Inbox className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <p className="text-sm font-medium">Backlog vazio</p>
+          <p className="text-xs text-muted-foreground mt-1 max-w-xs">
+            Nenhuma tarefa aguardando entrada em uma sprint. Adicione épicos ou features
+            futuras para planejar o próximo ciclo.
+          </p>
+          <Button size="sm" variant="outline" className="mt-4" onClick={onCreate}>
+            <Plus className="h-4 w-4 mr-1.5" /> Adicionar ao backlog
+          </Button>
+        </div>
+      ) : (
+        <ul className="space-y-2 overflow-y-auto max-h-[50vh]">
+          {items.map((i) => (
+            <li key={i.id}>
+              <button
+                onClick={() => onOpenTask?.(i)}
+                className="w-full text-left rounded-lg border bg-card hover:bg-muted/40 transition-colors p-3"
+              >
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm font-medium truncate">{i.title}</span>
+                  {i.task_type && (
+                    <span className={cn("text-[10px] font-bold uppercase px-1.5 py-0.5 rounded", taskTypeColors[i.task_type])}>
+                      {i.task_type}
+                    </span>
+                  )}
+                  <Badge variant="outline" className={cn("text-[10px]", priorityColors[i.priority])}>
+                    {priorityLabels[i.priority]}
+                  </Badge>
+                </div>
+                {i.description && (
+                  <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
+                    {i.description}
+                  </p>
+                )}
+                {i.estimated_hours != null && (
+                  <div className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <Clock className="h-3 w-3" /> {i.estimated_hours}h
+                  </div>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
