@@ -227,7 +227,7 @@ export default function SprintBoard() {
   };
 
   const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
-    const canComplete = canCompleteFor(item.user_id);
+    const canComplete = canCompleteFor(item.user_id, item.assignee_id);
     return {
       id: item.id,
       title: item.title,
