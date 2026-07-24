@@ -31,16 +31,25 @@ interface KanbanBoardProps {
   renderColumnHeaderExtra?: (colKey: string) => React.ReactNode;
   /** Optional footer rendered below the scroll area of a column (e.g. Load more). */
   renderColumnFooter?: (colKey: string) => React.ReactNode;
+  /** Optional gate: return false to block a drop for this item into this column. */
+  canDrop?: (item: KanbanItem, colKey: string) => boolean;
+  /** Optional message shown when canDrop returns false. */
+  onDropDenied?: (item: KanbanItem, colKey: string) => void;
 }
 
 export function KanbanBoard({
   columns,
   items,
   getItemStatus,
+  onStatusChange,
   getColumnCount,
   renderColumnHeaderExtra,
   renderColumnFooter,
+  canDrop,
+  onDropDenied,
 }: KanbanBoardProps) {
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   return (
     <div className="flex h-full min-h-0 gap-4 overflow-x-auto pb-2 snap-x snap-mandatory md:snap-none">
       {columns.map((col) => {
