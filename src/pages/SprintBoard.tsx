@@ -42,18 +42,12 @@ import {
   Trash2,
   CheckCircle2,
   Settings2,
-  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskActivityLog } from "@/components/TaskActivityLog";
 import { TaskAttachment } from "@/components/TaskAttachment";
 import { useProfileMap } from "@/hooks/useProfiles";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 
 const statusLabels: Record<string, string> = {
   backlog: "A Fazer",
@@ -105,6 +99,8 @@ export default function SprintBoard() {
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [editingTask, setEditingTask] = useState<any>(null);
   const [editingSprint, setEditingSprint] = useState<any>(null);
+  const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
+  const [doneLimit, setDoneLimit] = useState(15);
   const [newItem, setNewItem] = useState({
     title: "",
     description: "",
@@ -266,7 +262,31 @@ export default function SprintBoard() {
     );
   }
 
-  const kanbanItems: KanbanItem[] = items.map((item) => {
+  // Done column filtering (period + pagination) — non-done items pass through unchanged.
+  const now = Date.now();
+  const periodCutoff = donePeriod === "today"
+    ? now - 24 * 60 * 60 * 1000
+    : donePeriod === "week"
+      ? now - 7 * 24 * 60 * 60 * 1000
+      : 0;
+
+  const doneItemsAll = items
+    .filter((i) => i.status === "done")
+    .filter((i) => periodCutoff === 0 || new Date(i.updated_at).getTime() >= periodCutoff)
+    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  const doneVisible = doneItemsAll.slice(0, doneLimit);
+  const doneVisibleIds = new Set(doneVisible.map((i) => i.id));
+
+  const visibleItems = items.filter((i) => i.status !== "done" || doneVisibleIds.has(i.id));
+
+  const columnCounts: Record<string, number> = {
+    backlog: items.filter((i) => i.status === "backlog").length,
+    in_progress: items.filter((i) => i.status === "in_progress").length,
+    testing: items.filter((i) => i.status === "testing").length,
+    done: doneItemsAll.length,
+  };
+
+  const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
     const isCreator = user?.id === item.user_id;
     const isProjectOwner = !!user && !!project && user.id === project.user_id;
     const isSprintOwner = !!user && !!sprint && user.id === sprint.user_id;
@@ -282,6 +302,23 @@ export default function SprintBoard() {
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
+      meta:
+        item.estimated_hours || item.difficulty_level ? (
+          <>
+            {item.estimated_hours != null && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="h-3 w-3" />
+                {item.estimated_hours}h
+              </span>
+            )}
+            {item.difficulty_level && (
+              <span className="inline-flex items-center gap-1">
+                <Gauge className="h-3 w-3" />
+                {difficultyLabels[item.difficulty_level]}
+              </span>
+            )}
+          </>
+        ) : undefined,
       userId: item.user_id,
       onClick: () => setSelectedTask(item),
       actions: (
@@ -348,8 +385,9 @@ export default function SprintBoard() {
   });
 
   return (
-    <AppLayout>
-      <div className="flex h-full flex-col p-6 gap-6">
+    <AppLayout fullHeight>
+      <div className="flex h-full min-h-0 flex-col gap-4 p-4 sm:p-6">
+
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Button
@@ -509,7 +547,7 @@ export default function SprintBoard() {
           </Dialog>
         </div>
 
-        <div className="flex-grow min-h-0">
+        <div className="flex-1 min-h-0">
           {!isLoading && items.length > 0 ? (
             <KanbanBoard
               columns={kanbanColumns}
@@ -519,6 +557,50 @@ export default function SprintBoard() {
               }
               onStatusChange={() => {}}
               currentUserId={user?.id}
+              getColumnCount={(key) => columnCounts[key] ?? 0}
+              renderColumnHeaderExtra={(key) =>
+                key === "done" ? (
+                  <Select
+                    value={donePeriod}
+                    onValueChange={(v: "all" | "today" | "week") => {
+                      setDonePeriod(v);
+                      setDoneLimit(15);
+                    }}
+                  >
+                    <SelectTrigger className="h-7 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Toda a sprint</SelectItem>
+                      <SelectItem value="week">Últimos 7 dias</SelectItem>
+                      <SelectItem value="today">Hoje</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : null
+              }
+              renderColumnFooter={(key) => {
+                if (key !== "done") return null;
+                const total = doneItemsAll.length;
+                const shown = doneVisible.length;
+                if (total === 0) return null;
+                return (
+                  <div className="text-center text-xs text-muted-foreground">
+                    <div className="mb-2">
+                      Mostrando {shown} de {total}
+                    </div>
+                    {shown < total && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full"
+                        onClick={() => setDoneLimit((n) => n + 15)}
+                      >
+                        Carregar mais
+                      </Button>
+                    )}
+                  </div>
+                );
+              }}
             />
           ) : isLoading ? (
             <div className="p-8 text-center">Carregando...</div>
@@ -528,74 +610,8 @@ export default function SprintBoard() {
             </div>
           )}
         </div>
-
-        {/* Backlog: tarefas concluídas nesta sprint */}
-        <Collapsible defaultOpen className="rounded-xl border bg-card">
-          <CollapsibleTrigger className="flex w-full items-center justify-between px-4 py-3 group">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 text-success" />
-              <h3 className="font-semibold text-sm">Backlog da Sprint — Tarefas Concluídas</h3>
-              <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-                {items.filter((i) => i.status === "done").length}
-              </span>
-            </div>
-            <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="border-t divide-y">
-              {items.filter((i) => i.status === "done").length === 0 ? (
-                <div className="p-4 text-sm text-muted-foreground text-center">
-                  Nenhuma tarefa concluída ainda.
-                </div>
-              ) : (
-                items
-                  .filter((i) => i.status === "done")
-                  .map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => setSelectedTask(item)}
-                      className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40 cursor-pointer"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          {item.task_type && (
-                            <span className={`shrink-0 px-1.5 py-0.5 text-[10px] font-bold rounded ${taskTypeColors[item.task_type]}`}>
-                              {item.task_type}
-                            </span>
-                          )}
-                          <p className="text-sm font-medium truncate">{item.title}</p>
-                        </div>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground mt-0.5">
-                          <span className="flex items-center gap-1">
-                            <User className="h-3 w-3" />
-                            {item.assignee_id ? profileMap.get(item.assignee_id) : "Sem responsável"}
-                          </span>
-                          {item.estimated_hours && (
-                            <span className="flex items-center gap-1">
-                              <Clock className="h-3 w-3" />
-                              {item.estimated_hours}h
-                            </span>
-                          )}
-                          {item.difficulty_level && (
-                            <span className="flex items-center gap-1">
-                              <Gauge className="h-3 w-3" />
-                              {difficultyLabels[item.difficulty_level]}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <span
-                        className={`shrink-0 px-2 py-0.5 text-[10px] rounded-full ${priorityColors[item.priority]}`}
-                      >
-                        {priorityLabels[item.priority]}
-                      </span>
-                    </div>
-                  ))
-              )}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
       </div>
+
 
       {/* Detalhes */}
       <Dialog open={!!selectedTask} onOpenChange={(open) => !open && setSelectedTask(null)}>

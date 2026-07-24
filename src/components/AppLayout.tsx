@@ -24,7 +24,13 @@ const navItems = [
 const COLLAPSED_W = "4rem"; // 64px
 const EXPANDED_W = "15rem"; // 240px
 
-export function AppLayout({ children }: { children: React.ReactNode }) {
+export function AppLayout({
+  children,
+  fullHeight = false,
+}: {
+  children: React.ReactNode;
+  fullHeight?: boolean;
+}) {
   const { signOut, user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
   const location = useLocation();
@@ -155,7 +161,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className={cn("bg-background", fullHeight ? "h-screen overflow-hidden" : "min-h-screen")}> 
+
       {/* Desktop hover-expand sidebar (overlay, no reflow) */}
       {!isMobile && (
         <aside
@@ -234,11 +241,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Main content — fixed offset by collapsed sidebar width on desktop */}
       <main
         className={cn(
-          "min-h-screen transition-[padding] duration-200",
-          !isMobile && "md:pl-16"
+          "transition-[padding] duration-200",
+          fullHeight
+            ? cn("h-full overflow-hidden", isMobile ? "pt-0" : "", !isMobile && "md:pl-16")
+            : cn("min-h-screen", !isMobile && "md:pl-16")
         )}
+        style={fullHeight && isMobile ? { height: "calc(100vh - 3.5rem)" } : undefined}
       >
-        <div className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
+        {fullHeight ? (
+          <div className="h-full w-full max-w-[1600px] mx-auto">{children}</div>
+        ) : (
+          <div className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
+        )}
       </main>
     </div>
   );
