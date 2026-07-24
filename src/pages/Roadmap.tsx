@@ -213,6 +213,14 @@ export default function Roadmap() {
           avgCompletionRate={kpis.avgRate}
           health={kpis.health}
         />
+        <p className="text-[11px] leading-relaxed text-muted-foreground/80 -mt-3 px-1">
+          <span className="font-medium text-muted-foreground">Como o Health Score funciona:</span>{" "}
+          média da taxa de conclusão (tarefas concluídas ÷ planejadas) das últimas 3 sprints finalizadas, convertida em nota de 0 a 100.
+          Faixas: <span className="text-success font-medium">≥ 80 Saudável</span> ·{" "}
+          <span className="text-warning font-medium">60–79 Atenção</span> ·{" "}
+          <span className="text-destructive font-medium">&lt; 60 Crítico</span>.
+          Sprints em andamento não entram no cálculo.
+        </p>
 
         {/* Timeline */}
         <SprintTimeline metrics={metricsAll} projectId={projectId} />
