@@ -316,7 +316,7 @@ export default function SprintBoard() {
   });
 
   const selectedCanEdit = !!selectedTask && !!user;
-  const selectedCanComplete = !!selectedTask && canCompleteFor(selectedTask.user_id);
+  const selectedCanComplete = !!selectedTask && canCompleteFor(selectedTask.user_id, selectedTask.assignee_id);
 
   return (
     <AppLayout fullHeight>
