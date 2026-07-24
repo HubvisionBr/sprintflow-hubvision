@@ -99,6 +99,8 @@ export default function SprintBoard() {
   const [selectedTask, setSelectedTask] = useState<any>(null);
   const [editingTask, setEditingTask] = useState<any>(null);
   const [editingSprint, setEditingSprint] = useState<any>(null);
+  const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
+  const [doneLimit, setDoneLimit] = useState(15);
   const [newItem, setNewItem] = useState({
     title: "",
     description: "",
