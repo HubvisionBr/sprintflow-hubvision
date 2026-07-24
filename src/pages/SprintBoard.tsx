@@ -288,7 +288,7 @@ export default function SprintBoard() {
                   onSelect={(e) => {
                     if (!canComplete) {
                       e.preventDefault();
-                      toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
+                      toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
                       return;
                     }
                     handleStatusChange.mutate({ id: item.id, status: "done" });
@@ -371,7 +371,7 @@ export default function SprintBoard() {
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
               onDropDenied={() =>
-                toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.")
+                toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.")
               }
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
