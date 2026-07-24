@@ -24,7 +24,13 @@ const navItems = [
 const COLLAPSED_W = "4rem"; // 64px
 const EXPANDED_W = "15rem"; // 240px
 
-export function AppLayout({ children }: { children: React.ReactNode }) {
+export function AppLayout({
+  children,
+  fullHeight = false,
+}: {
+  children: React.ReactNode;
+  fullHeight?: boolean;
+}) {
   const { signOut, user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
   const location = useLocation();
