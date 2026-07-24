@@ -17,8 +17,8 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, contextual: false },
-  { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true },
   { to: "/sprints", label: "Sprints", icon: Zap, contextual: true },
+  { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true },
 ];
 
 const COLLAPSED_W = "4rem"; // 64px
