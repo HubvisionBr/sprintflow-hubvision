@@ -217,15 +217,17 @@ export default function SprintBoard() {
     done: doneItemsAll.length,
   };
 
-  const canCompleteFor = (itemUserId: string) => {
-    const isCreator = user?.id === itemUserId;
-    const isProjectOwner = !!user && !!project && user.id === project.user_id;
-    const isSprintOwner = !!user && !!sprint && user.id === sprint.user_id;
-    return isCreator || isProjectOwner || isSprintOwner;
+  const canCompleteFor = (itemUserId: string, itemAssigneeId?: string | null) => {
+    if (!user) return false;
+    const isCreator = user.id === itemUserId;
+    const isAssignee = !!itemAssigneeId && user.id === itemAssigneeId;
+    const isProjectOwner = !!project && user.id === project.user_id;
+    const isSprintOwner = !!sprint && user.id === sprint.user_id;
+    return isCreator || isAssignee || isProjectOwner || isSprintOwner;
   };
 
   const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
-    const canComplete = canCompleteFor(item.user_id);
+    const canComplete = canCompleteFor(item.user_id, item.assignee_id);
     return {
       id: item.id,
       title: item.title,
@@ -286,7 +288,7 @@ export default function SprintBoard() {
                   onSelect={(e) => {
                     if (!canComplete) {
                       e.preventDefault();
-                      toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
+                      toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
                       return;
                     }
                     handleStatusChange.mutate({ id: item.id, status: "done" });
@@ -314,7 +316,7 @@ export default function SprintBoard() {
   });
 
   const selectedCanEdit = !!selectedTask && !!user;
-  const selectedCanComplete = !!selectedTask && canCompleteFor(selectedTask.user_id);
+  const selectedCanComplete = !!selectedTask && canCompleteFor(selectedTask.user_id, selectedTask.assignee_id);
 
   return (
     <AppLayout fullHeight>
@@ -366,10 +368,10 @@ export default function SprintBoard() {
                 if (colKey !== "done") return true;
                 const orig = items.find((i) => i.id === item.id);
                 if (!orig) return false;
-                return canCompleteFor(orig.user_id);
+                return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
               onDropDenied={() =>
-                toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.")
+                toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.")
               }
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
