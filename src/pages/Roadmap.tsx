@@ -456,7 +456,7 @@ export default function Roadmap() {
                 const original = items.find((i) => i.id === item.id);
                 return original?.status === "done" ? "done" : "backlog";
               }}
-              onStatusChange={() => {}}
+              onStatusChange={(id, status) => statusMutation.mutate({ id, status })}
               currentUserId={user?.id}
             />
           ) : (
