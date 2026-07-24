@@ -1,0 +1,209 @@
+import { useMemo, useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Search, Clock, User as UserIcon, Gauge } from "lucide-react";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import {
+  priorityColors,
+  priorityLabels,
+  taskTypeColors,
+  difficultyLabels,
+} from "@/lib/task-constants";
+import { cn } from "@/lib/utils";
+import { useProfileMap } from "@/hooks/useProfiles";
+
+type Item = {
+  id: string;
+  title: string;
+  priority: string;
+  task_type: string | null;
+  updated_at: string;
+  created_at: string;
+  sprint_id: string | null;
+  assignee_id: string | null;
+  estimated_hours: number | null;
+  difficulty_level: string | null;
+};
+
+type Props = {
+  items: Item[];
+  sprints: { id: string; title: string }[];
+  onOpenTask?: (item: any) => void;
+};
+
+const PAGE_SIZE = 15;
+
+export function CompletedTasksArchive({ items, sprints, onOpenTask }: Props) {
+  const profileMap = useProfileMap();
+  const [q, setQ] = useState("");
+  const [type, setType] = useState<string>("all");
+  const [priority, setPriority] = useState<string>("all");
+  const [period, setPeriod] = useState<string>("all");
+  const [sprintId, setSprintId] = useState<string>("all");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+
+  const filtered = useMemo(() => {
+    const now = Date.now();
+    const cutoff =
+      period === "30d"
+        ? now - 30 * 24 * 60 * 60 * 1000
+        : period === "90d"
+          ? now - 90 * 24 * 60 * 60 * 1000
+          : 0;
+    return items
+      .filter((i) => (type === "all" ? true : (i.task_type ?? "") === type))
+      .filter((i) => (priority === "all" ? true : i.priority === priority))
+      .filter((i) => (sprintId === "all" ? true : i.sprint_id === sprintId))
+      .filter((i) => (cutoff ? new Date(i.updated_at).getTime() >= cutoff : true))
+      .filter((i) => (q ? i.title.toLowerCase().includes(q.toLowerCase()) : true))
+      .sort(
+        (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+      );
+  }, [items, q, type, priority, period, sprintId]);
+
+  const visible = filtered.slice(0, limit);
+
+  return (
+    <Card className="flex flex-col overflow-hidden h-[60vh] min-h-[420px]">
+      <div className="sticky top-0 z-10 bg-card border-b p-3 md:p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h3 className="font-semibold">Histórico de tarefas concluídas</h3>
+            <p className="text-xs text-muted-foreground">
+              {filtered.length} tarefa{filtered.length === 1 ? "" : "s"} — mostrando {Math.min(limit, filtered.length)}
+            </p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setLimit(PAGE_SIZE);
+              }}
+              placeholder="Buscar tarefa..."
+              className="pl-8 h-9"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <Select value={type} onValueChange={(v) => { setType(v); setLimit(PAGE_SIZE); }}>
+            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Tipo" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os tipos</SelectItem>
+              <SelectItem value="FE">FE</SelectItem>
+              <SelectItem value="BE">BE</SelectItem>
+              <SelectItem value="DB">DB</SelectItem>
+              <SelectItem value="N8N">N8N</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={priority} onValueChange={(v) => { setPriority(v); setLimit(PAGE_SIZE); }}>
+            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Prioridade" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas prioridades</SelectItem>
+              <SelectItem value="critical">Crítica</SelectItem>
+              <SelectItem value="high">Alta</SelectItem>
+              <SelectItem value="medium">Média</SelectItem>
+              <SelectItem value="low">Baixa</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={period} onValueChange={(v) => { setPeriod(v); setLimit(PAGE_SIZE); }}>
+            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Período" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todo o período</SelectItem>
+              <SelectItem value="30d">Últimos 30 dias</SelectItem>
+              <SelectItem value="90d">Últimos 90 dias</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={sprintId} onValueChange={(v) => { setSprintId(v); setLimit(PAGE_SIZE); }}>
+            <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Sprint" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as sprints</SelectItem>
+              {sprints.map((s) => (
+                <SelectItem key={s.id} value={s.id}>{s.title}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 md:p-4">
+        {visible.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
+            Nenhuma tarefa concluída com esses filtros.
+          </div>
+        ) : (
+          <ul className="space-y-2">
+            {visible.map((i) => {
+              const sprintTitle = sprints.find((s) => s.id === i.sprint_id)?.title;
+              return (
+                <li key={i.id}>
+                  <button
+                    onClick={() => onOpenTask?.(i)}
+                    className="w-full text-left rounded-lg border bg-card hover:bg-muted/40 transition-colors p-3 flex items-start gap-3"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-medium truncate">{i.title}</span>
+                        {i.task_type && (
+                          <span className={cn("text-[10px] font-bold uppercase px-1.5 py-0.5 rounded", taskTypeColors[i.task_type])}>
+                            {i.task_type}
+                          </span>
+                        )}
+                        <Badge variant="outline" className={cn("text-[10px]", priorityColors[i.priority])}>
+                          {priorityLabels[i.priority]}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap">
+                        {i.assignee_id && (
+                          <span className="inline-flex items-center gap-1">
+                            <UserIcon className="h-3 w-3" />
+                            {profileMap.get(i.assignee_id) ?? "—"}
+                          </span>
+                        )}
+                        {i.estimated_hours != null && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {i.estimated_hours}h
+                          </span>
+                        )}
+                        {i.difficulty_level && (
+                          <span className="inline-flex items-center gap-1">
+                            <Gauge className="h-3 w-3" />
+                            {difficultyLabels[i.difficulty_level]}
+                          </span>
+                        )}
+                        {sprintTitle && <span className="truncate">· {sprintTitle}</span>}
+                        <span className="ml-auto tabular-nums">
+                          {format(new Date(i.updated_at), "dd MMM yyyy", { locale: ptBR })}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {visible.length < filtered.length && (
+          <div className="pt-4 flex justify-center">
+            <Button variant="outline" size="sm" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
+              Carregar mais
+            </Button>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
