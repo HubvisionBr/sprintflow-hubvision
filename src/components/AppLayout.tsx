@@ -161,7 +161,8 @@ export function AppLayout({
   );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className={cn("bg-background", fullHeight ? "h-screen overflow-hidden" : "min-h-screen")}> 
+
       {/* Desktop hover-expand sidebar (overlay, no reflow) */}
       {!isMobile && (
         <aside
