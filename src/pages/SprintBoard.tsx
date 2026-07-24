@@ -385,8 +385,9 @@ export default function SprintBoard() {
   });
 
   return (
-    <AppLayout>
-      <div className="flex h-full flex-col p-6 gap-6">
+    <AppLayout fullHeight>
+      <div className="flex h-full min-h-0 flex-col gap-4 p-4 sm:p-6">
+
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Button
