@@ -60,7 +60,37 @@ export function KanbanBoard({
         return (
           <div
             key={col.key}
-            className="flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border border-border/50 bg-muted/30 md:w-80"
+            onDragOver={(e) => {
+              if (!draggingId) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (dragOverCol !== col.key) setDragOverCol(col.key);
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+              if (dragOverCol === col.key) setDragOverCol(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const id = e.dataTransfer.getData("text/plain") || draggingId;
+              setDraggingId(null);
+              setDragOverCol(null);
+              if (!id) return;
+              const dragged = items.find((it) => it.id === id);
+              if (!dragged) return;
+              if (getItemStatus(dragged) === col.key) return;
+              if (canDrop && !canDrop(dragged, col.key)) {
+                onDropDenied?.(dragged, col.key);
+                return;
+              }
+              onStatusChange(id, col.key);
+            }}
+            className={cn(
+              "flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border bg-muted/30 md:w-80 transition-colors",
+              dragOverCol === col.key
+                ? "border-primary/60 bg-primary/5 ring-2 ring-primary/30"
+                : "border-border/50"
+            )}
           >
             {/* Sticky column header */}
             <div className="sticky top-0 z-10 rounded-t-xl bg-muted/60 backdrop-blur-sm p-3 border-b border-border/50">
@@ -87,10 +117,21 @@ export function KanbanBoard({
                 {colItems.map((item) => (
                   <div
                     key={item.id}
+                    draggable
+                    onDragStart={(e) => {
+                      setDraggingId(item.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", item.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setDragOverCol(null);
+                    }}
                     onClick={item.onClick}
                     className={cn(
-                      "group relative rounded-lg border bg-card p-3 shadow-sm transition-all",
-                      item.onClick && "cursor-pointer hover:shadow hover:-translate-y-0.5"
+                      "group relative rounded-lg border bg-card p-3 shadow-sm transition-all cursor-grab active:cursor-grabbing",
+                      item.onClick && "hover:shadow hover:-translate-y-0.5",
+                      draggingId === item.id && "opacity-40"
                     )}
                   >
                     <div className="pr-7">
