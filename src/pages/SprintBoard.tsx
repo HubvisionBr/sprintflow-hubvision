@@ -368,7 +368,7 @@ export default function SprintBoard() {
                 if (colKey !== "done") return true;
                 const orig = items.find((i) => i.id === item.id);
                 if (!orig) return false;
-                return canCompleteFor(orig.user_id);
+                return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
               onDropDenied={() =>
                 toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.")
