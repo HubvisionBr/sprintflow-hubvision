@@ -375,13 +375,24 @@ export default function Sprints() {
           </nav>
 
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="min-w-0">
-              <h1 className="font-display font-bold tracking-tight text-[clamp(1.5rem,3vw,2rem)]">
-                {project?.name ?? "Projeto"}
-              </h1>
-              <p className="text-sm text-muted-foreground/90 mt-1">
-                Ciclos de trabalho ativos e concluídos
-              </p>
+            <div className="flex items-center gap-3 min-w-0">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => navigate("/dashboard")}
+                aria-label="Voltar para projetos"
+                className="shrink-0"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+              <div className="min-w-0">
+                <h1 className="font-display font-bold tracking-tight text-[clamp(1.5rem,3vw,2rem)]">
+                  {project?.name ?? "Projeto"}
+                </h1>
+                <p className="text-sm text-muted-foreground/90 mt-1">
+                  Ciclos de trabalho ativos e concluídos
+                </p>
+              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
