@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -35,7 +34,6 @@ import {
   Plus,
   ArrowLeft,
   Clock,
-  User,
   Gauge,
   MoreVertical,
   Pencil,
@@ -45,40 +43,17 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
-import { TaskActivityLog } from "@/components/TaskActivityLog";
-import { TaskAttachment } from "@/components/TaskAttachment";
+import { TaskDetailModal } from "@/components/TaskDetailModal";
+import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
+import {
+  statusLabels,
+  priorityLabels,
+  priorityColors,
+  difficultyLabels,
+  taskTypeColors,
+} from "@/lib/task-constants";
 import { useProfileMap } from "@/hooks/useProfiles";
 
-const statusLabels: Record<string, string> = {
-  backlog: "A Fazer",
-  in_progress: "Fazendo",
-  testing: "Testando",
-  done: "Concluído",
-};
-const priorityLabels: Record<string, string> = {
-  low: "Baixa",
-  medium: "Média",
-  high: "Alta",
-  critical: "Crítica",
-};
-const priorityColors: Record<string, string> = {
-  low: "bg-secondary text-secondary-foreground",
-  medium: "bg-primary/10 text-primary",
-  high: "bg-warning/10 text-warning",
-  critical: "bg-destructive/10 text-destructive",
-};
-const difficultyLabels: Record<string, string> = {
-  easy: "Fácil",
-  medium: "Médio",
-  hard: "Difícil",
-};
-const taskTypes = ["BE", "FE", "DB", "N8N"] as const;
-const taskTypeColors: Record<string, string> = {
-  BE: "bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30",
-  FE: "bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30",
-  DB: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30",
-  N8N: "bg-pink-500/15 text-pink-600 dark:text-pink-400 border border-pink-500/30",
-};
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
   { key: "in_progress", label: "Fazendo", colorClass: "bg-blue-500" },
@@ -97,20 +72,10 @@ export default function SprintBoard() {
   const profileMap = useProfileMap();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<any>(null);
-  const [editingTask, setEditingTask] = useState<any>(null);
   const [editingSprint, setEditingSprint] = useState<any>(null);
   const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
   const [doneLimit, setDoneLimit] = useState(15);
-  const [newItem, setNewItem] = useState({
-    title: "",
-    description: "",
-    status: "backlog",
-    priority: "medium",
-    difficulty_level: "medium",
-    estimated_hours: "",
-    assignee_id: "none",
-    task_type: "none",
-  });
+
 
   const { data: sprint } = useQuery({
     queryKey: ["sprint", sprintId],
