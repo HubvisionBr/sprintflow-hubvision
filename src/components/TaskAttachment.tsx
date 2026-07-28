@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Paperclip, Upload, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { notifyError } from "@/lib/errors";
+import { validateAttachment } from "@/lib/validation";
 
 interface TaskAttachmentProps {
   taskId: string;

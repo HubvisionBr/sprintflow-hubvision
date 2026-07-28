@@ -7,6 +7,7 @@ import { Paperclip, Upload, Trash2, Loader2, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { notifyError } from "@/lib/errors";
+import { validateAttachment } from "@/lib/validation";
 
 const BUCKET = "task-attachments";
 
