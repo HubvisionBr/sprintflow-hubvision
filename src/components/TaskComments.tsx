@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MessageSquare, Trash2, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { notifyError } from "@/lib/errors";
+import { commentSchema, firstZodMessage, COMMENT_MAX } from "@/lib/validation";
 
 interface Comment {
   id: string;

@@ -118,13 +118,15 @@ export function TaskAttachments({
     if (list.length === 0) return;
     setUploading(true);
     try {
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       for (const file of list) {
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error(`"${file.name}" excede 10MB.`);
+        const problem = validateAttachment(file);
+        if (problem) {
+          toast.error(problem);
           continue;
         }
-        const ext = file.name.split(".").pop() || "bin";
-        const path = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const path = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || "bin"}`;
         const { error: upErr } = await supabase.storage
           .from(BUCKET)
           .upload(path, file, { cacheControl: "3600", upsert: false });

@@ -38,12 +38,9 @@ export function TaskAttachment({ taskId, attachmentPath, canEdit, onUpdated }: T
   }, [attachmentPath]);
 
   const handleFile = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      toast.error("Selecione um arquivo de imagem.");
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("Imagem muito grande (máx 10MB).");
+    const problem = validateAttachment(file, true);
+    if (problem) {
+      toast.error(problem);
       return;
     }
     setUploading(true);
@@ -52,8 +49,8 @@ export function TaskAttachment({ taskId, attachmentPath, canEdit, onUpdated }: T
       if (attachmentPath) {
         await supabase.storage.from(BUCKET).remove([attachmentPath]);
       }
-      const ext = file.name.split(".").pop() || "png";
-      const path = `${taskId}/${Date.now()}.${ext}`;
+      const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `${taskId}/${Date.now()}.${ext || "png"}`;
       const { error: upErr } = await supabase.storage
         .from(BUCKET)
         .upload(path, file, { cacheControl: "3600", upsert: false });
