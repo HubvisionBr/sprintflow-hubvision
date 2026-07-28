@@ -55,6 +55,7 @@ import { format, differenceInCalendarDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { notifyError } from "@/lib/errors";
+import { sprintSchema, firstZodMessage } from "@/lib/validation";
 
 type SprintRow = {
   id: string;

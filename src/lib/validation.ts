@@ -65,3 +65,15 @@ export function firstZodMessage(err: unknown, fallback = "Dados inválidos."): s
   if (err instanceof z.ZodError) return err.issues[0]?.message ?? fallback;
   return fallback;
 }
+
+export const sprintSchema = z
+  .object({
+    title: z.string().trim().min(1, "Informe o título da sprint.").max(120, "Título muito longo (máx 120)."),
+    goal: z.string().trim().max(1000, "Objetivo muito longo (máx 1000).").optional().default(""),
+    start_date: z.string().min(1, "Informe a data de início."),
+    end_date: z.string().min(1, "Informe a data de término."),
+  })
+  .refine((v) => v.end_date >= v.start_date, {
+    message: "A data de término deve ser igual ou posterior à de início.",
+    path: ["end_date"],
+  });
