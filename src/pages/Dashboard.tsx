@@ -60,6 +60,8 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { notifyError } from "@/lib/errors";
+import { projectSchema, firstZodMessage } from "@/lib/validation";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 
 type Profile = { id: string; email: string | null };
 type ProjectMember = { user_id: string };
@@ -104,13 +106,13 @@ export default function Dashboard() {
 
   // Search results for the invite picker (requires >= 2 chars)
   const { data: searchResults = [], isFetching: searching } = useQuery({
-    queryKey: ["search-profiles", memberSearch],
+    queryKey: ["search-profiles", debouncedSearch],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("search_profiles", { _search: memberSearch });
+      const { data, error } = await supabase.rpc("search_profiles", { _search: debouncedSearch });
       if (error) throw error;
       return (data ?? []) as Profile[];
     },
-    enabled: memberSearch.trim().length >= 2,
+    enabled: debouncedSearch.trim().length >= 2,
   });
 
   const { data: projects = [], isLoading } = useQuery({
