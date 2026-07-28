@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Paperclip, Upload, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { notifyError } from "@/lib/errors";
 
 interface TaskAttachmentProps {
   taskId: string;
@@ -64,8 +65,8 @@ export function TaskAttachment({ taskId, attachmentPath, canEdit, onUpdated }: T
       if (dbErr) throw dbErr;
       onUpdated(path);
       toast.success("Imagem anexada!");
-    } catch (err: any) {
-      toast.error(err.message || "Falha ao enviar imagem.");
+    } catch (err) {
+      notifyError(err, "Falha ao enviar imagem.");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -84,8 +85,8 @@ export function TaskAttachment({ taskId, attachmentPath, canEdit, onUpdated }: T
       if (error) throw error;
       onUpdated(null);
       toast.success("Anexo removido.");
-    } catch (err: any) {
-      toast.error(err.message || "Falha ao remover.");
+    } catch (err) {
+      notifyError(err, "Falha ao remover.");
     } finally {
       setRemoving(false);
     }

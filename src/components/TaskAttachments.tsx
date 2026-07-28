@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Paperclip, Upload, Trash2, Loader2, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { notifyError } from "@/lib/errors";
 
 const BUCKET = "task-attachments";
 
@@ -140,8 +141,8 @@ export function TaskAttachments({
       }
       qc.invalidateQueries({ queryKey: ["task-attachments", taskId] });
       toast.success("Anexos enviados!");
-    } catch (err: any) {
-      toast.error(err.message || "Falha ao enviar.");
+    } catch (err) {
+      notifyError(err, "Falha ao enviar.");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -158,7 +159,7 @@ export function TaskAttachments({
       qc.invalidateQueries({ queryKey: ["task-attachments", taskId] });
       toast.success("Anexo removido.");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   return (

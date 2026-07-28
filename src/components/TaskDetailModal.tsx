@@ -62,6 +62,7 @@ import {
 import { TaskActivityLog } from "./TaskActivityLog";
 import { TaskComments } from "./TaskComments";
 import { TaskAttachments } from "./TaskAttachments";
+import { notifyError } from "@/lib/errors";
 
 interface Task {
   id: string;
@@ -129,7 +130,7 @@ export function TaskDetailModal({
       onUpdated?.();
       toast.success("Salvo", { duration: 1500 });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const deleteMutation = useMutation({
@@ -143,7 +144,7 @@ export function TaskDetailModal({
       onDeleted?.();
       onOpenChange(false);
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   if (!task) return null;

@@ -18,6 +18,7 @@ import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchiv
 import { ProjectBacklog } from "@/components/roadmap/ProjectBacklog";
 import { UpcomingMilestones } from "@/components/roadmap/UpcomingMilestones";
 import {
+import { notifyError } from "@/lib/errors";
   averageCompletionRate,
   averageSprintDurationDays,
   computeHealthScore,
@@ -106,7 +107,7 @@ export default function Roadmap() {
       setCreateOpen(false);
       toast.success("Item adicionado ao backlog!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   // Derived metrics

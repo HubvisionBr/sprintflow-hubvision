@@ -59,6 +59,7 @@ import {
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { notifyError } from "@/lib/errors";
 
 type Profile = { id: string; email: string | null };
 type ProjectMember = { user_id: string };
@@ -155,7 +156,7 @@ export default function Dashboard() {
       resetCreate();
       toast.success("Projeto criado!");
     },
-    onError: (e: Error) => toast.error("Erro ao criar projeto: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível criar o projeto."),
   });
 
   const updateProject = useMutation({
@@ -188,7 +189,7 @@ export default function Dashboard() {
       setMemberSearch("");
       toast.success("Projeto atualizado!");
     },
-    onError: (e: Error) => toast.error("Erro ao atualizar: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível atualizar o projeto."),
   });
 
   const deleteProject = useMutation({
@@ -201,7 +202,7 @@ export default function Dashboard() {
       setDeleting(null);
       toast.success("Projeto excluído!");
     },
-    onError: (e: Error) => toast.error("Erro ao excluir: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível excluir o projeto."),
   });
 
   const setStatus = useMutation({
@@ -215,7 +216,7 @@ export default function Dashboard() {
         v.status === "completed" ? "concluído" : v.status === "suspended" ? "suspenso" : "reativado";
       toast.success(`Projeto ${label}!`);
     },
-    onError: (e: Error) => toast.error("Erro ao atualizar status: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível atualizar o status."),
   });
 
   const addMember = (p: Profile) => {

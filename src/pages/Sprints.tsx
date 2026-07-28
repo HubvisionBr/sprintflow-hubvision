@@ -54,6 +54,7 @@ import { toast } from "sonner";
 import { format, differenceInCalendarDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { notifyError } from "@/lib/errors";
 
 type SprintRow = {
   id: string;
@@ -143,7 +144,7 @@ export default function Sprints() {
       setNewSprint({ title: "", goal: "", start_date: "", end_date: "" });
       toast.success("Sprint criada!");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   const updateMutation = useMutation({
@@ -156,7 +157,7 @@ export default function Sprints() {
       setEditing(null);
       toast.success("Sprint atualizada!");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   const deleteMutation = useMutation({
@@ -168,7 +169,7 @@ export default function Sprints() {
       queryClient.invalidateQueries({ queryKey: ["sprints"] });
       toast.success("Sprint excluída!");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   if (!projectId) {

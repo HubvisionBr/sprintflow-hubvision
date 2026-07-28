@@ -53,6 +53,7 @@ import {
   taskTypeColors,
 } from "@/lib/task-constants";
 import { useProfileMap } from "@/hooks/useProfiles";
+import { notifyError } from "@/lib/errors";
 
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
@@ -140,7 +141,7 @@ export default function SprintBoard() {
       setDialogOpen(false);
       toast.success("Tarefa adicionada!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const handleStatusChange = useMutation({
@@ -149,7 +150,7 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] }),
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const deleteMutation = useMutation({
@@ -161,7 +162,7 @@ export default function SprintBoard() {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
       toast.success("Tarefa excluída!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const updateSprintMutation = useMutation({
@@ -182,7 +183,7 @@ export default function SprintBoard() {
       setEditingSprint(null);
       toast.success("Sprint atualizada!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   if (!sprintId || !projectId) {

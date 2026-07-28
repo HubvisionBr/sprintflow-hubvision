@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MessageSquare, Trash2, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
+import { notifyError } from "@/lib/errors";
 
 interface Comment {
   id: string;
@@ -64,7 +65,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
       setBody("");
       qc.invalidateQueries({ queryKey: ["task-comments", taskId] });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const deleteMutation = useMutation({
@@ -73,7 +74,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["task-comments", taskId] }),
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   return (
