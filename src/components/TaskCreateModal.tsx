@@ -102,11 +102,16 @@ export function TaskCreateModal({
             <Input
               id="task-title"
               autoFocus
+              maxLength={TITLE_MAX}
               value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value.slice(0, TITLE_MAX) })}
               placeholder="Ex: Implementar login com Google"
               aria-required="true"
+              aria-invalid={!!validationError && draft.title.length > 0}
             />
+            {validationError && draft.title.length > 0 && (
+              <p className="text-[11px] text-destructive">{validationError}</p>
+            )}
           </div>
 
           <div className="space-y-1.5">
