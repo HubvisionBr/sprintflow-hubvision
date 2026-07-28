@@ -129,3 +129,8 @@
   }
 }
 
+/* Hide Lovable branding badge on published/preview deployments */
+#lovable-badge {
+  display: none !important;
+}
+
