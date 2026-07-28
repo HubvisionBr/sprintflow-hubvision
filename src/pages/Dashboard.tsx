@@ -91,6 +91,7 @@ export default function Dashboard() {
   const [newProject, setNewProject] = useState({ name: "", description: "" });
   const [selectedMembers, setSelectedMembers] = useState<Profile[]>([]);
   const [memberSearch, setMemberSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(memberSearch, 350);
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
 
@@ -127,7 +128,9 @@ export default function Dashboard() {
     },
   });
 
-  const profileById = (uid: string) => profiles.find((p) => p.id === uid);
+  // Índice O(1) em vez de varrer a lista de perfis a cada avatar renderizado
+  const profileIndex = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+  const profileById = (uid: string) => profileIndex.get(uid);
 
   const resetCreate = () => {
     setNewProject({ name: "", description: "" });
