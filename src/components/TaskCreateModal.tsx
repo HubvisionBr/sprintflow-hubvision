@@ -254,7 +254,7 @@ export function TaskCreateModal({
             Cancelar
           </Button>
           <Button
-            onClick={() => canSubmit && onSubmit({ ...draft, title: titleTrimmed })}
+            onClick={handleSubmit}
             disabled={!canSubmit}
             className={
               !canSubmit
