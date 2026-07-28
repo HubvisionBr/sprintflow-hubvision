@@ -22,6 +22,10 @@ const AdminPanel = lazy(() => import("./pages/AdminPanel"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
+  // Falhas de leitura viram mensagens amigáveis em vez de telas vazias silenciosas.
+  queryCache: new QueryCache({
+    onError: (error) => notifyError(error, "Não foi possível carregar os dados. Tente novamente."),
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,
