@@ -9,6 +9,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Loader2 } from "lucide-react";
 import Login from "./pages/Login";
+import { notifyError } from "@/lib/errors";
 
 // Code-splitting: só o login entra no bundle inicial; o resto carrega sob demanda.
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
