@@ -121,6 +121,7 @@ export default function SprintBoard() {
 
   const createMutation = useMutation({
     mutationFn: async (data: NewTaskDraft) => {
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       const { error } = await supabase.from("roadmap_items").insert({
         title: data.title,
         description: data.description || null,
@@ -130,7 +131,7 @@ export default function SprintBoard() {
         task_type: data.task_type === "none" ? null : data.task_type,
         project_id: projectId,
         sprint_id: sprintId,
-        user_id: user!.id,
+        user_id: user.id,
         assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
         estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
       });

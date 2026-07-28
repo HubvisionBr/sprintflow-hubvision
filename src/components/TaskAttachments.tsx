@@ -134,7 +134,7 @@ export function TaskAttachments({
         if (upErr) throw upErr;
         const { error: dbErr } = await (supabase as any).from("task_attachments").insert({
           roadmap_item_id: taskId,
-          uploaded_by: user!.id,
+          uploaded_by: user.id,
           storage_path: path,
           file_name: file.name,
           mime_type: file.type,
