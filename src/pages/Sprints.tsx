@@ -136,8 +136,11 @@ export default function Sprints() {
       const parsed = sprintSchema.safeParse(data);
       if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { error } = await supabase.from("sprints").insert({
-        ...parsed.data,
-        project_id: projectId,
+        title: parsed.data.title,
+        goal: parsed.data.goal || null,
+        start_date: parsed.data.start_date,
+        end_date: parsed.data.end_date,
+        project_id: projectId ?? undefined,
         user_id: uid,
         status: "active",
       });
