@@ -128,12 +128,18 @@ export function TaskComments({ taskId }: { taskId: string }) {
       <div className="flex gap-2 items-end">
         <Textarea
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          maxLength={COMMENT_MAX}
+          onChange={(e) => setBody(e.target.value.slice(0, COMMENT_MAX))}
           placeholder="Escreva um comentário..."
           rows={2}
           className="resize-none"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && body.trim()) {
+            if (
+              e.key === "Enter" &&
+              (e.metaKey || e.ctrlKey) &&
+              body.trim() &&
+              !addMutation.isPending
+            ) {
               addMutation.mutate(body.trim());
             }
           }}
@@ -151,7 +157,12 @@ export function TaskComments({ taskId }: { taskId: string }) {
           )}
         </Button>
       </div>
-      <p className="text-[10px] text-muted-foreground mt-1">Dica: Ctrl/⌘ + Enter para enviar</p>
+      <div className="flex items-center justify-between mt-1">
+        <p className="text-[10px] text-muted-foreground">Dica: Ctrl/⌘ + Enter para enviar</p>
+        <p className="text-[10px] text-muted-foreground">
+          {body.length}/{COMMENT_MAX}
+        </p>
+      </div>
     </div>
   );
 }
