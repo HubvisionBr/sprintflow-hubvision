@@ -140,10 +140,16 @@ export default function Dashboard() {
 
   const createProject = useMutation({
     mutationFn: async (data: { name: string; description: string }) => {
-      if (!user?.id) throw new Error("Usuário não autenticado");
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = projectSchema.safeParse(data);
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { data: projData, error: projErr } = await supabase
         .from("projects")
-        .insert({ name: data.name, description: data.description || null, user_id: user.id })
+        .insert({
+          name: parsed.data.name,
+          description: parsed.data.description || null,
+          user_id: user.id,
+        })
         .select()
         .single();
       if (projErr) throw projErr;
