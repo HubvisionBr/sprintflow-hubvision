@@ -54,10 +54,13 @@ export function TaskComments({ taskId }: { taskId: string }) {
 
   const addMutation = useMutation({
     mutationFn: async (text: string) => {
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = commentSchema.safeParse(text);
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error, "Comentário inválido."));
       const { error } = await (supabase as any).from("task_comments").insert({
         roadmap_item_id: taskId,
-        author_id: user!.id,
-        body: text,
+        author_id: user.id,
+        body: parsed.data,
       });
       if (error) throw error;
     },
@@ -65,7 +68,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
       setBody("");
       qc.invalidateQueries({ queryKey: ["task-comments", taskId] });
     },
-    onError: (err) => notifyError(err),
+    onError: (err) => notifyError(err, "Não foi possível enviar o comentário."),
   });
 
   const deleteMutation = useMutation({
