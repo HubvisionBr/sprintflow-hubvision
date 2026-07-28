@@ -130,10 +130,14 @@ export default function Sprints() {
   const createMutation = useMutation({
     mutationFn: async (data: typeof newSprint) => {
       const { data: userData } = await supabase.auth.getUser();
+      const uid = userData.user?.id;
+      if (!uid) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = sprintSchema.safeParse(data);
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { error } = await supabase.from("sprints").insert({
-        ...data,
+        ...parsed.data,
         project_id: projectId,
-        user_id: userData.user!.id,
+        user_id: uid,
         status: "active",
       });
       if (error) throw error;
