@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -59,6 +59,9 @@ import {
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { notifyError } from "@/lib/errors";
+import { projectSchema, firstZodMessage } from "@/lib/validation";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 
 type Profile = { id: string; email: string | null };
 type ProjectMember = { user_id: string };
@@ -88,6 +91,7 @@ export default function Dashboard() {
   const [newProject, setNewProject] = useState({ name: "", description: "" });
   const [selectedMembers, setSelectedMembers] = useState<Profile[]>([]);
   const [memberSearch, setMemberSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(memberSearch, 350);
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
 
@@ -103,13 +107,13 @@ export default function Dashboard() {
 
   // Search results for the invite picker (requires >= 2 chars)
   const { data: searchResults = [], isFetching: searching } = useQuery({
-    queryKey: ["search-profiles", memberSearch],
+    queryKey: ["search-profiles", debouncedSearch],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("search_profiles", { _search: memberSearch });
+      const { data, error } = await supabase.rpc("search_profiles", { _search: debouncedSearch });
       if (error) throw error;
       return (data ?? []) as Profile[];
     },
-    enabled: memberSearch.trim().length >= 2,
+    enabled: debouncedSearch.trim().length >= 2,
   });
 
   const { data: projects = [], isLoading } = useQuery({
@@ -124,7 +128,9 @@ export default function Dashboard() {
     },
   });
 
-  const profileById = (uid: string) => profiles.find((p) => p.id === uid);
+  // Índice O(1) em vez de varrer a lista de perfis a cada avatar renderizado
+  const profileIndex = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
+  const profileById = (uid: string) => profileIndex.get(uid);
 
   const resetCreate = () => {
     setNewProject({ name: "", description: "" });
@@ -134,10 +140,16 @@ export default function Dashboard() {
 
   const createProject = useMutation({
     mutationFn: async (data: { name: string; description: string }) => {
-      if (!user?.id) throw new Error("Usuário não autenticado");
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = projectSchema.safeParse(data);
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { data: projData, error: projErr } = await supabase
         .from("projects")
-        .insert({ name: data.name, description: data.description || null, user_id: user.id })
+        .insert({
+          name: parsed.data.name,
+          description: parsed.data.description || null,
+          user_id: user.id,
+        })
         .select()
         .single();
       if (projErr) throw projErr;
@@ -155,15 +167,17 @@ export default function Dashboard() {
       resetCreate();
       toast.success("Projeto criado!");
     },
-    onError: (e: Error) => toast.error("Erro ao criar projeto: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível criar o projeto."),
   });
 
   const updateProject = useMutation({
     mutationFn: async (p: Project) => {
-      if (!user?.id) throw new Error("Usuário não autenticado");
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = projectSchema.safeParse({ name: p.name, description: p.description ?? "" });
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { error: updErr } = await supabase
         .from("projects")
-        .update({ name: p.name, description: p.description })
+        .update({ name: parsed.data.name, description: parsed.data.description || null })
         .eq("id", p.id);
       if (updErr) throw updErr;
 
@@ -188,7 +202,7 @@ export default function Dashboard() {
       setMemberSearch("");
       toast.success("Projeto atualizado!");
     },
-    onError: (e: Error) => toast.error("Erro ao atualizar: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível atualizar o projeto."),
   });
 
   const deleteProject = useMutation({
@@ -201,7 +215,7 @@ export default function Dashboard() {
       setDeleting(null);
       toast.success("Projeto excluído!");
     },
-    onError: (e: Error) => toast.error("Erro ao excluir: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível excluir o projeto."),
   });
 
   const setStatus = useMutation({
@@ -215,7 +229,7 @@ export default function Dashboard() {
         v.status === "completed" ? "concluído" : v.status === "suspended" ? "suspenso" : "reativado";
       toast.success(`Projeto ${label}!`);
     },
-    onError: (e: Error) => toast.error("Erro ao atualizar status: " + e.message),
+    onError: (e) => notifyError(e, "Não foi possível atualizar o status."),
   });
 
   const addMember = (p: Profile) => {

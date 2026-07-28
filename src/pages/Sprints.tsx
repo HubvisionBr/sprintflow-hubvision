@@ -54,6 +54,8 @@ import { toast } from "sonner";
 import { format, differenceInCalendarDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
+import { notifyError } from "@/lib/errors";
+import { sprintSchema, firstZodMessage } from "@/lib/validation";
 
 type SprintRow = {
   id: string;
@@ -129,10 +131,17 @@ export default function Sprints() {
   const createMutation = useMutation({
     mutationFn: async (data: typeof newSprint) => {
       const { data: userData } = await supabase.auth.getUser();
+      const uid = userData.user?.id;
+      if (!uid) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = sprintSchema.safeParse(data);
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { error } = await supabase.from("sprints").insert({
-        ...data,
-        project_id: projectId,
-        user_id: userData.user!.id,
+        title: parsed.data.title,
+        goal: parsed.data.goal || null,
+        start_date: parsed.data.start_date,
+        end_date: parsed.data.end_date,
+        project_id: projectId ?? undefined,
+        user_id: uid,
         status: "active",
       });
       if (error) throw error;
@@ -143,7 +152,7 @@ export default function Sprints() {
       setNewSprint({ title: "", goal: "", start_date: "", end_date: "" });
       toast.success("Sprint criada!");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   const updateMutation = useMutation({
@@ -156,7 +165,7 @@ export default function Sprints() {
       setEditing(null);
       toast.success("Sprint atualizada!");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   const deleteMutation = useMutation({
@@ -168,7 +177,7 @@ export default function Sprints() {
       queryClient.invalidateQueries({ queryKey: ["sprints"] });
       toast.success("Sprint excluída!");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   if (!projectId) {

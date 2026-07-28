@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { notifyError } from "@/lib/errors";
 
 export default function ForgotPassword() {
   const { user, loading } = useAuth();
@@ -34,8 +35,8 @@ export default function ForgotPassword() {
       if (error) throw error;
       setSent(true);
       toast.success("Email enviado! Verifique sua caixa de entrada.");
-    } catch (err: any) {
-      toast.error(err.message);
+    } catch (err) {
+      notifyError(err);
     } finally {
       setSubmitting(false);
     }

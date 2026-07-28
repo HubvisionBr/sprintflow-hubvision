@@ -53,6 +53,7 @@ import {
   taskTypeColors,
 } from "@/lib/task-constants";
 import { useProfileMap } from "@/hooks/useProfiles";
+import { notifyError } from "@/lib/errors";
 
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
@@ -81,7 +82,12 @@ export default function SprintBoard() {
     queryKey: ["sprint", sprintId],
     queryFn: async () => {
       if (!sprintId) return null;
-      const { data } = await supabase.from("sprints").select("*").eq("id", sprintId).single();
+      const { data, error } = await supabase
+        .from("sprints")
+        .select("*")
+        .eq("id", sprintId)
+        .single();
+      if (error) throw error;
       return data;
     },
     enabled: !!sprintId,
@@ -120,6 +126,7 @@ export default function SprintBoard() {
 
   const createMutation = useMutation({
     mutationFn: async (data: NewTaskDraft) => {
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       const { error } = await supabase.from("roadmap_items").insert({
         title: data.title,
         description: data.description || null,
@@ -129,7 +136,7 @@ export default function SprintBoard() {
         task_type: data.task_type === "none" ? null : data.task_type,
         project_id: projectId,
         sprint_id: sprintId,
-        user_id: user!.id,
+        user_id: user.id,
         assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
         estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
       });
@@ -140,7 +147,7 @@ export default function SprintBoard() {
       setDialogOpen(false);
       toast.success("Tarefa adicionada!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const handleStatusChange = useMutation({
@@ -149,7 +156,7 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] }),
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const deleteMutation = useMutation({
@@ -161,7 +168,7 @@ export default function SprintBoard() {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
       toast.success("Tarefa excluída!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   const updateSprintMutation = useMutation({
@@ -182,7 +189,7 @@ export default function SprintBoard() {
       setEditingSprint(null);
       toast.success("Sprint atualizada!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   if (!sprintId || !projectId) {

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
+import { notifyError } from "@/lib/errors";
 
 export default function Login() {
   const { user, loading } = useAuth();
@@ -43,8 +44,8 @@ export default function Login() {
         if (error) throw error;
         toast.success("Login realizado!");
       }
-    } catch (error: any) {
-      toast.error(error.message);
+    } catch (error) {
+      notifyError(error);
     } finally {
       setSubmitting(false);
     }

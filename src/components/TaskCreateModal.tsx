@@ -19,6 +19,8 @@ import {
   taskTypes,
   TypeBadge,
 } from "@/lib/task-constants";
+import { taskDraftSchema, firstZodMessage } from "@/lib/validation";
+import { toast } from "sonner";
 
 export interface NewTaskDraft {
   title: string;
@@ -43,6 +45,7 @@ const DEFAULT_DRAFT: NewTaskDraft = {
 };
 
 const DESC_MAX = 2000;
+const TITLE_MAX = 160;
 
 export function TaskCreateModal({
   open,
@@ -68,7 +71,21 @@ export function TaskCreateModal({
   }, [open, defaultStatus]);
 
   const titleTrimmed = draft.title.trim();
-  const canSubmit = titleTrimmed.length > 0 && !submitting;
+  const validation = taskDraftSchema.safeParse({
+    title: draft.title,
+    description: draft.description,
+    estimated_hours: draft.estimated_hours,
+  });
+  const validationError = validation.success ? null : firstZodMessage(validation.error);
+  const canSubmit = validation.success && !submitting;
+
+  const handleSubmit = () => {
+    if (!validation.success) {
+      toast.error(firstZodMessage(validation.error));
+      return;
+    }
+    onSubmit({ ...draft, title: titleTrimmed, description: draft.description.trim() });
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -85,11 +102,16 @@ export function TaskCreateModal({
             <Input
               id="task-title"
               autoFocus
+              maxLength={TITLE_MAX}
               value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              onChange={(e) => setDraft({ ...draft, title: e.target.value.slice(0, TITLE_MAX) })}
               placeholder="Ex: Implementar login com Google"
               aria-required="true"
+              aria-invalid={!!validationError && draft.title.length > 0}
             />
+            {validationError && draft.title.length > 0 && (
+              <p className="text-[11px] text-destructive">{validationError}</p>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -232,7 +254,7 @@ export function TaskCreateModal({
             Cancelar
           </Button>
           <Button
-            onClick={() => canSubmit && onSubmit({ ...draft, title: titleTrimmed })}
+            onClick={handleSubmit}
             disabled={!canSubmit}
             className={
               !canSubmit

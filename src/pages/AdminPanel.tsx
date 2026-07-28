@@ -20,6 +20,7 @@ import {
 import { Shield, Trash2, UserX, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Navigate } from "react-router-dom";
+import { notifyError } from "@/lib/errors";
 
 interface AdminUser {
   id: string;
@@ -59,7 +60,7 @@ export default function AdminPanel() {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       toast.success("Usuário excluído com sucesso");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   const toggleActiveMutation = useMutation({
@@ -71,7 +72,7 @@ export default function AdminPanel() {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       toast.success("Status atualizado");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   const setRoleMutation = useMutation({
@@ -83,7 +84,7 @@ export default function AdminPanel() {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       toast.success("Perfil atualizado");
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (e) => notifyError(e),
   });
 
   if (adminLoading) {

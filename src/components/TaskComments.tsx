@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MessageSquare, Trash2, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
+import { notifyError } from "@/lib/errors";
+import { commentSchema, firstZodMessage, COMMENT_MAX } from "@/lib/validation";
 
 interface Comment {
   id: string;
@@ -53,10 +55,13 @@ export function TaskComments({ taskId }: { taskId: string }) {
 
   const addMutation = useMutation({
     mutationFn: async (text: string) => {
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = commentSchema.safeParse(text);
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error, "Comentário inválido."));
       const { error } = await (supabase as any).from("task_comments").insert({
         roadmap_item_id: taskId,
-        author_id: user!.id,
-        body: text,
+        author_id: user.id,
+        body: parsed.data,
       });
       if (error) throw error;
     },
@@ -64,7 +69,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
       setBody("");
       qc.invalidateQueries({ queryKey: ["task-comments", taskId] });
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err, "Não foi possível enviar o comentário."),
   });
 
   const deleteMutation = useMutation({
@@ -73,7 +78,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["task-comments", taskId] }),
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   return (
@@ -123,12 +128,18 @@ export function TaskComments({ taskId }: { taskId: string }) {
       <div className="flex gap-2 items-end">
         <Textarea
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          maxLength={COMMENT_MAX}
+          onChange={(e) => setBody(e.target.value.slice(0, COMMENT_MAX))}
           placeholder="Escreva um comentário..."
           rows={2}
           className="resize-none"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && body.trim()) {
+            if (
+              e.key === "Enter" &&
+              (e.metaKey || e.ctrlKey) &&
+              body.trim() &&
+              !addMutation.isPending
+            ) {
               addMutation.mutate(body.trim());
             }
           }}
@@ -146,7 +157,12 @@ export function TaskComments({ taskId }: { taskId: string }) {
           )}
         </Button>
       </div>
-      <p className="text-[10px] text-muted-foreground mt-1">Dica: Ctrl/⌘ + Enter para enviar</p>
+      <div className="flex items-center justify-between mt-1">
+        <p className="text-[10px] text-muted-foreground">Dica: Ctrl/⌘ + Enter para enviar</p>
+        <p className="text-[10px] text-muted-foreground">
+          {body.length}/{COMMENT_MAX}
+        </p>
+      </div>
     </div>
   );
 }

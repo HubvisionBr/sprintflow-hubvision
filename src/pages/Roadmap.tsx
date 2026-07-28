@@ -17,6 +17,7 @@ import { SprintRetrospective } from "@/components/roadmap/SprintRetrospective";
 import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchive";
 import { ProjectBacklog } from "@/components/roadmap/ProjectBacklog";
 import { UpcomingMilestones } from "@/components/roadmap/UpcomingMilestones";
+import { notifyError } from "@/lib/errors";
 import {
   averageCompletionRate,
   averageSprintDurationDays,
@@ -86,6 +87,7 @@ export default function Roadmap() {
 
   const createMutation = useMutation({
     mutationFn: async (draft: NewTaskDraft) => {
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       const { error } = await supabase.from("roadmap_items").insert({
         title: draft.title,
         description: draft.description || null,
@@ -94,7 +96,7 @@ export default function Roadmap() {
         difficulty_level: draft.difficulty_level,
         task_type: draft.task_type === "none" ? null : draft.task_type,
         project_id: projectId,
-        user_id: user!.id,
+        user_id: user.id,
         sprint_id: null,
         assignee_id: draft.assignee_id === "none" ? null : draft.assignee_id,
         estimated_hours: draft.estimated_hours ? parseFloat(draft.estimated_hours) : null,
@@ -106,7 +108,7 @@ export default function Roadmap() {
       setCreateOpen(false);
       toast.success("Item adicionado ao backlog!");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   // Derived metrics

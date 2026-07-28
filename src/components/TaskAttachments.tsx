@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Paperclip, Upload, Trash2, Loader2, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { notifyError } from "@/lib/errors";
+import { validateAttachment } from "@/lib/validation";
 
 const BUCKET = "task-attachments";
 
@@ -117,20 +119,22 @@ export function TaskAttachments({
     if (list.length === 0) return;
     setUploading(true);
     try {
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       for (const file of list) {
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error(`"${file.name}" excede 10MB.`);
+        const problem = validateAttachment(file);
+        if (problem) {
+          toast.error(problem);
           continue;
         }
-        const ext = file.name.split(".").pop() || "bin";
-        const path = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const path = `${taskId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext || "bin"}`;
         const { error: upErr } = await supabase.storage
           .from(BUCKET)
           .upload(path, file, { cacheControl: "3600", upsert: false });
         if (upErr) throw upErr;
         const { error: dbErr } = await (supabase as any).from("task_attachments").insert({
           roadmap_item_id: taskId,
-          uploaded_by: user!.id,
+          uploaded_by: user.id,
           storage_path: path,
           file_name: file.name,
           mime_type: file.type,
@@ -140,8 +144,8 @@ export function TaskAttachments({
       }
       qc.invalidateQueries({ queryKey: ["task-attachments", taskId] });
       toast.success("Anexos enviados!");
-    } catch (err: any) {
-      toast.error(err.message || "Falha ao enviar.");
+    } catch (err) {
+      notifyError(err, "Falha ao enviar.");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -158,7 +162,7 @@ export function TaskAttachments({
       qc.invalidateQueries({ queryKey: ["task-attachments", taskId] });
       toast.success("Anexo removido.");
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (err) => notifyError(err),
   });
 
   return (
