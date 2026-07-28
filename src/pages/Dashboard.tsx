@@ -172,10 +172,12 @@ export default function Dashboard() {
 
   const updateProject = useMutation({
     mutationFn: async (p: Project) => {
-      if (!user?.id) throw new Error("Usuário não autenticado");
+      if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
+      const parsed = projectSchema.safeParse({ name: p.name, description: p.description ?? "" });
+      if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { error: updErr } = await supabase
         .from("projects")
-        .update({ name: p.name, description: p.description })
+        .update({ name: parsed.data.name, description: parsed.data.description || null })
         .eq("id", p.id);
       if (updErr) throw updErr;
 
