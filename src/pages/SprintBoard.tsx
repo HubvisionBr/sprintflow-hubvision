@@ -82,7 +82,12 @@ export default function SprintBoard() {
     queryKey: ["sprint", sprintId],
     queryFn: async () => {
       if (!sprintId) return null;
-      const { data } = await supabase.from("sprints").select("*").eq("id", sprintId).single();
+      const { data, error } = await supabase
+        .from("sprints")
+        .select("*")
+        .eq("id", sprintId)
+        .single();
+      if (error) throw error;
       return data;
     },
     enabled: !!sprintId,
