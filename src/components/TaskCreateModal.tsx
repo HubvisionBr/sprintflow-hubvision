@@ -43,6 +43,7 @@ const DEFAULT_DRAFT: NewTaskDraft = {
 };
 
 const DESC_MAX = 2000;
+const TITLE_MAX = 160;
 
 export function TaskCreateModal({
   open,
@@ -68,7 +69,21 @@ export function TaskCreateModal({
   }, [open, defaultStatus]);
 
   const titleTrimmed = draft.title.trim();
-  const canSubmit = titleTrimmed.length > 0 && !submitting;
+  const validation = taskDraftSchema.safeParse({
+    title: draft.title,
+    description: draft.description,
+    estimated_hours: draft.estimated_hours,
+  });
+  const validationError = validation.success ? null : firstZodMessage(validation.error);
+  const canSubmit = validation.success && !submitting;
+
+  const handleSubmit = () => {
+    if (!validation.success) {
+      toast.error(firstZodMessage(validation.error));
+      return;
+    }
+    onSubmit({ ...draft, title: titleTrimmed, description: draft.description.trim() });
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
