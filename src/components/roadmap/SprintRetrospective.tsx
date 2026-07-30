@@ -101,7 +101,7 @@ export function SprintRetrospective({ metrics }: Props) {
         </Badge>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <div className="text-xs text-muted-foreground">Taxa de conclusão</div>
           <div className="flex items-baseline gap-2">
@@ -121,16 +121,7 @@ export function SprintRetrospective({ metrics }: Props) {
           )}
         </div>
 
-        <div className="space-y-2">
-          <div className="text-xs text-muted-foreground">Tempo estimado (concluídas)</div>
-          <div className="text-3xl font-bold tabular-nums">
-            {last.estimatedHours || 0}
-            <span className="text-base font-normal text-muted-foreground">h</span>
-          </div>
-          <div className="text-xs text-muted-foreground">
-            Soma das estimativas nas tarefas entregues
-          </div>
-        </div>
+
 
         <div className="space-y-2">
           <div className="text-xs text-muted-foreground">Prioridades críticas</div>
