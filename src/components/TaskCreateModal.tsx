@@ -264,7 +264,7 @@ export function TaskCreateModal({
           <div className="space-y-1.5">
             <Label>Depende de (opcional)</Label>
             <div className="flex items-center gap-2">
-              <Popover open={depOpen} onOpenChange={setDepOpen}>
+              <Popover open={depOpen} onOpenChange={setDepOpen} modal>
                 <PopoverTrigger asChild>
                   <Button
                     variant="outline"
@@ -278,12 +278,18 @@ export function TaskCreateModal({
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-[min(28rem,calc(100vw-3rem))] p-0 bg-popover z-50" align="start">
+                <PopoverContent
+                  className="w-[min(28rem,calc(100vw-3rem))] p-0 bg-popover z-[60]"
+                  align="start"
+                  onWheel={(e) => e.stopPropagation()}
+                  onTouchMove={(e) => e.stopPropagation()}
+                >
                   <Command>
                     <CommandInput placeholder="Buscar tarefa do projeto..." />
-                    <CommandList>
+                    <CommandList className="max-h-[280px] overflow-y-auto overscroll-contain">
                       <CommandEmpty>Nenhuma tarefa encontrada.</CommandEmpty>
                       <CommandGroup>
+
                         {dependencyOptions.map((opt) => (
                           <CommandItem
                             key={opt.id}
