@@ -160,14 +160,22 @@ export function ProjectsComparisonTable({
     align?: "left" | "right";
     hint?: string;
   }) => {
-    const arrow =
-      sortKey !== k ? (
+    const arrow = (
+      <button
+        type="button"
+        onClick={() => toggle(k)}
+        className="inline-flex text-muted-foreground hover:text-foreground transition-colors"
+        aria-label={`Ordenar por ${label}`}
+      >
+      {sortKey !== k ? (
         <ArrowUpDown className="h-3 w-3 opacity-50" />
       ) : asc ? (
         <ArrowUp className="h-3 w-3" />
       ) : (
         <ArrowDown className="h-3 w-3" />
-      );
+      )}
+      </button>
+    );
     const info = hint ? (
       <Tooltip>
         <TooltipTrigger asChild>
@@ -319,6 +327,11 @@ export function ProjectsComparisonTable({
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <span className="inline-flex items-center gap-1.5 justify-end">
+                        {health.partial && (
+                          <span className="text-[9px] uppercase tracking-wide text-muted-foreground">
+                            parcial
+                          </span>
+                        )}
                         <span className={cn("h-2 w-2 rounded-full", healthDot[health.tone])} />
                         <span className="tabular-nums">
                           {health.sampleSize === 0 ? "—" : health.score}
@@ -340,11 +353,6 @@ export function ProjectsComparisonTable({
                               base em sprints marcadas como concluídas.
                             </TooltipContent>
                           </Tooltip>
-                        )}
-                        {health.partial && (
-                          <span className="text-[9px] uppercase tracking-wide text-muted-foreground">
-                            parcial
-                          </span>
                         )}
                       </span>
                     </td>
