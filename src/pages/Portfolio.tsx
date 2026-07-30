@@ -321,7 +321,7 @@ export default function Portfolio() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-print flex flex-wrap items-center gap-2">
             <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
               <SelectTrigger className="h-9 w-[180px] text-xs">
                 <SelectValue />
