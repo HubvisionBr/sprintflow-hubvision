@@ -102,7 +102,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
-                setLimit(PAGE_SIZE);
+                setPage(1);
               }}
               placeholder="Buscar tarefa..."
               className="pl-8 h-9"
@@ -111,7 +111,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
         </div>
         <div className={cn("grid grid-cols-2 gap-2", projects ? "md:grid-cols-5" : "md:grid-cols-4")}>
           {projects && (
-            <Select value={projectId} onValueChange={(v) => { setProjectId(v); setLimit(PAGE_SIZE); }}>
+            <Select value={projectId} onValueChange={(v) => { setProjectId(v); setPage(1); }}>
               <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Projeto" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os projetos</SelectItem>
@@ -122,7 +122,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
             </Select>
           )}
 
-          <Select value={type} onValueChange={(v) => { setType(v); setLimit(PAGE_SIZE); }}>
+          <Select value={type} onValueChange={(v) => { setType(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Tipo" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os tipos</SelectItem>
@@ -132,7 +132,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
               <SelectItem value="N8N">N8N</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={priority} onValueChange={(v) => { setPriority(v); setLimit(PAGE_SIZE); }}>
+          <Select value={priority} onValueChange={(v) => { setPriority(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Prioridade" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas prioridades</SelectItem>
@@ -142,7 +142,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
               <SelectItem value="low">Baixa</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={period} onValueChange={(v) => { setPeriod(v); setLimit(PAGE_SIZE); }}>
+          <Select value={period} onValueChange={(v) => { setPeriod(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Período" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todo o período</SelectItem>
@@ -150,7 +150,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
               <SelectItem value="90d">Últimos 90 dias</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={sprintId} onValueChange={(v) => { setSprintId(v); setLimit(PAGE_SIZE); }}>
+          <Select value={sprintId} onValueChange={(v) => { setSprintId(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Sprint" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas as sprints</SelectItem>
