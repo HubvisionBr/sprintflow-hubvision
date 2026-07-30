@@ -221,6 +221,7 @@ export type Database = {
           assignee_id: string | null
           attachment_path: string | null
           created_at: string
+          depends_on_task_id: string | null
           description: string | null
           difficulty_level: string | null
           due_date: string | null
@@ -240,6 +241,7 @@ export type Database = {
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string
+          depends_on_task_id?: string | null
           description?: string | null
           difficulty_level?: string | null
           due_date?: string | null
@@ -259,6 +261,7 @@ export type Database = {
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string
+          depends_on_task_id?: string | null
           description?: string | null
           difficulty_level?: string | null
           due_date?: string | null
@@ -280,6 +283,13 @@ export type Database = {
             columns: ["assignee_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "roadmap_items_depends_on_task_id_fkey"
+            columns: ["depends_on_task_id"]
+            isOneToOne: false
+            referencedRelation: "roadmap_items"
             referencedColumns: ["id"]
           },
           {
