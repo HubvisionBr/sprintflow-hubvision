@@ -65,12 +65,22 @@ export function ProjectKpis({
         <div className="min-w-0">
           <div className="text-xs opacity-80 truncate">Health Score</div>
           <div className="text-xl font-bold tabular-nums">
-            {health.score}
-            <span className="text-sm font-normal opacity-80">/100</span>
+            {health.sampleSize === 0 ? "—" : health.score}
+            {health.sampleSize > 0 && (
+              <span className="text-sm font-normal opacity-80">/100</span>
+            )}
           </div>
-          <div className="text-[11px] font-medium">{health.label}</div>
+          <div className="text-[11px] font-medium flex items-center gap-1 flex-wrap">
+            {health.label}
+            {health.partial && (
+              <span className="rounded-full bg-background/60 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide">
+                Dados parciais
+              </span>
+            )}
+          </div>
         </div>
       </Card>
+
       <Kpi icon={ListTodo} label="Sprints executadas" value={sprintsCount} />
       <Kpi icon={CheckCircle2} label="Tarefas concluídas" value={completedTasks} />
       <Kpi
