@@ -232,14 +232,56 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
           </ul>
         )}
 
-        {visible.length < filtered.length && (
-          <div className="pt-4 flex justify-center">
-            <Button variant="outline" size="sm" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
-              Carregar mais
+      </div>
+
+      {filtered.length > PAGE_SIZE && (
+        <div className="border-t bg-card px-3 py-2 md:px-4 flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {start + 1}–{start + visible.length} de {filtered.length}
+          </span>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2"
+              disabled={currentPage <= 1}
+              onClick={() => setPage(currentPage - 1)}
+              aria-label="Página anterior"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            {pageNumbers.map((p, idx) =>
+              p === "…" ? (
+                <span key={`gap-${idx}`} className="px-1 text-xs text-muted-foreground">
+                  …
+                </span>
+              ) : (
+                <Button
+                  key={p}
+                  variant={p === currentPage ? "default" : "outline"}
+                  size="sm"
+                  className="h-8 min-w-8 px-2 tabular-nums"
+                  onClick={() => setPage(p as number)}
+                  aria-current={p === currentPage ? "page" : undefined}
+                >
+                  {p}
+                </Button>
+              )
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage(currentPage + 1)}
+              aria-label="Próxima página"
+            >
+              <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Card>
+
   );
 }
