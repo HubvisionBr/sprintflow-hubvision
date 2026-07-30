@@ -66,7 +66,9 @@ const App = () => (
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                <Route path="/portfolio" element={<ProtectedRoute><Portfolio /></ProtectedRoute>} />
                 <Route path="/roadmap" element={<ProtectedRoute><Roadmap /></ProtectedRoute>} />
+
                 <Route path="/sprints" element={<ProtectedRoute><Sprints /></ProtectedRoute>} />
                 <Route path="/sprint-board" element={<ProtectedRoute><SprintBoard /></ProtectedRoute>} />
                 <Route path="/project/:projectId" element={<ProtectedRoute><ProjectDetails /></ProtectedRoute>} />
