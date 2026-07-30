@@ -33,24 +33,35 @@ type Item = {
   assignee_id: string | null;
   estimated_hours: number | null;
   difficulty_level: string | null;
+  project_id?: string | null;
 };
 
 type Props = {
   items: Item[];
   sprints: { id: string; title: string }[];
   onOpenTask?: (item: any) => void;
+  /** Quando informado, habilita a coluna e o filtro de projeto (modo portfólio). */
+  projects?: { id: string; name: string }[];
+  title?: string;
 };
 
 const PAGE_SIZE = 15;
 
-export function CompletedTasksArchive({ items, sprints, onOpenTask }: Props) {
+export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, title }: Props) {
   const profileMap = useProfileMap();
   const [q, setQ] = useState("");
   const [type, setType] = useState<string>("all");
   const [priority, setPriority] = useState<string>("all");
   const [period, setPeriod] = useState<string>("all");
   const [sprintId, setSprintId] = useState<string>("all");
+  const [projectId, setProjectId] = useState<string>("all");
   const [limit, setLimit] = useState(PAGE_SIZE);
+
+  const projectNameById = useMemo(
+    () => new Map((projects ?? []).map((p) => [p.id, p.name])),
+    [projects]
+  );
+
 
   const filtered = useMemo(() => {
     const now = Date.now();
@@ -64,12 +75,13 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask }: Props) {
       .filter((i) => (type === "all" ? true : (i.task_type ?? "") === type))
       .filter((i) => (priority === "all" ? true : i.priority === priority))
       .filter((i) => (sprintId === "all" ? true : i.sprint_id === sprintId))
+      .filter((i) => (projectId === "all" ? true : i.project_id === projectId))
       .filter((i) => (cutoff ? new Date(i.updated_at).getTime() >= cutoff : true))
       .filter((i) => (q ? i.title.toLowerCase().includes(q.toLowerCase()) : true))
       .sort(
         (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
       );
-  }, [items, q, type, priority, period, sprintId]);
+  }, [items, q, type, priority, period, sprintId, projectId]);
 
   const visible = filtered.slice(0, limit);
 
@@ -78,7 +90,8 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask }: Props) {
       <div className="sticky top-0 z-10 bg-card border-b p-3 md:p-4 space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h3 className="font-semibold">Histórico de tarefas concluídas</h3>
+            <h3 className="font-semibold">{title ?? "Histórico de tarefas concluídas"}</h3>
+
             <p className="text-xs text-muted-foreground">
               {filtered.length} tarefa{filtered.length === 1 ? "" : "s"} — mostrando {Math.min(limit, filtered.length)}
             </p>
@@ -96,7 +109,19 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask }: Props) {
             />
           </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <div className={cn("grid grid-cols-2 gap-2", projects ? "md:grid-cols-5" : "md:grid-cols-4")}>
+          {projects && (
+            <Select value={projectId} onValueChange={(v) => { setProjectId(v); setLimit(PAGE_SIZE); }}>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Projeto" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os projetos</SelectItem>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
           <Select value={type} onValueChange={(v) => { setType(v); setLimit(PAGE_SIZE); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Tipo" /></SelectTrigger>
             <SelectContent>
@@ -163,7 +188,13 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask }: Props) {
                         <Badge variant="outline" className={cn("text-[10px]", priorityColors[i.priority])}>
                           {priorityLabels[i.priority]}
                         </Badge>
+                        {projects && i.project_id && (
+                          <Badge variant="secondary" className="text-[10px] max-w-[160px] truncate">
+                            {projectNameById.get(i.project_id) ?? "Projeto"}
+                          </Badge>
+                        )}
                       </div>
+
                       <div className="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap">
                         {i.assignee_id && (
                           <span className="inline-flex items-center gap-1">

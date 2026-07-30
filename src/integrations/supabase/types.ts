@@ -540,6 +540,37 @@ export type Database = {
         }
         Returns: number
       }
+      portfolio_kpis: {
+        Args: {
+          _from?: string
+          _project_ids?: string[]
+          _statuses?: string[]
+          _to?: string
+        }
+        Returns: {
+          avg_delivery_days: number
+          avg_health: number
+          projects_completed: number
+          tasks_done: number
+        }[]
+      }
+      portfolio_projects: {
+        Args: { _from?: string; _to?: string }
+        Returns: {
+          completed_at: string
+          created_at: string
+          duration_days: number
+          health_score: number
+          health_sprints: number
+          name: string
+          project_id: string
+          sprints_completed: number
+          sprints_total: number
+          status: string
+          tasks_done: number
+          tasks_total: number
+        }[]
+      }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {
