@@ -247,7 +247,7 @@ export function TaskDetailModal({
       setDescDraft(task.description ?? "");
       setEditingTitle(false);
       setEditingDesc(false);
-      setEditingHours(false);
+      
     }
   }, [task?.id]);
 
