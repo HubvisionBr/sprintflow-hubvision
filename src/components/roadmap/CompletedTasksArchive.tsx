@@ -10,7 +10,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Search, Clock, User as UserIcon, Gauge } from "lucide-react";
+import {
+  Search,
+  Clock,
+  User as UserIcon,
+  Gauge,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
