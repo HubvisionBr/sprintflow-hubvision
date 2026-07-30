@@ -47,7 +47,6 @@ import {
   Search,
   Zap,
   CheckCircle2,
-  Home,
   ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -366,25 +365,9 @@ export default function Sprints() {
 
   return (
     <AppLayout>
-      <div className="flex flex-col gap-6 sm:gap-8 animate-fade-in">
-        {/* Breadcrumb + header */}
+      <div className="flex flex-col gap-4 animate-fade-in">
         <div className="flex flex-col gap-4">
-          <nav className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground">
-            <button
-              onClick={() => navigate("/dashboard")}
-              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
-            >
-              <Home className="h-3.5 w-3.5" /> Projetos
-            </button>
-            <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            <span className="text-foreground font-medium truncate max-w-[60vw]">
-              {project?.name ?? "Projeto"}
-            </span>
-            <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            <span className="text-foreground/80">Sprints</span>
-          </nav>
-
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3 min-w-0">
               <Button
                 variant="ghost"
@@ -396,7 +379,7 @@ export default function Sprints() {
                 <ArrowLeft className="h-4 w-4" />
               </Button>
               <div className="min-w-0">
-                <h1 className="font-display font-bold tracking-tight text-[clamp(1.5rem,3vw,2rem)]">
+                <h1 className="text-2xl font-bold tracking-tight truncate">
                   {project?.name ?? "Projeto"}
                 </h1>
                 <p className="text-sm text-muted-foreground/90 mt-1">
