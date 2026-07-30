@@ -67,11 +67,11 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
   }, {});
 
   return (
-    <div>
-      <h4 className="text-sm font-semibold text-muted-foreground mb-2 flex items-center gap-1.5">
-        <History className="h-4 w-4" /> Histórico
+    <section className="rounded-xl border border-border/60 bg-muted/20 p-4">
+      <h4 className="mb-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+        <History className="h-3.5 w-3.5" /> Histórico
       </h4>
-      <div className="bg-muted/20 p-3 rounded-lg border border-border/50 max-h-56 overflow-y-auto space-y-3">
+      <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
         {isLoading && <p className="text-xs text-muted-foreground">Carregando...</p>}
         {!isLoading && activities.length === 0 && (
           <p className="text-xs text-muted-foreground">Sem registros ainda.</p>
