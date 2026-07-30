@@ -75,17 +75,37 @@ export function movingAverage(values: number[], window = 3): (number | null)[] {
   });
 }
 
-export type HealthScore = { score: number; label: "Saudável" | "Atenção" | "Crítico"; tone: "success" | "warning" | "destructive" };
+export type HealthScore = {
+  score: number;
+  label: "Saudável" | "Atenção" | "Crítico" | "Sem dados";
+  tone: "success" | "warning" | "destructive" | "muted";
+  /** true quando há 1 ou 2 sprints finalizadas — nota calculada com dados parciais. */
+  partial: boolean;
+  /** quantas sprints finalizadas entraram no cálculo (0..3). */
+  sampleSize: number;
+};
+
+/** Converte uma nota 0..100 em rótulo/tom, preservando metadados de amostra. */
+export function healthFromScore(score: number | null, sampleSize: number): HealthScore {
+  if (score == null || sampleSize === 0) {
+    return { score: 0, label: "Sem dados", tone: "muted", partial: false, sampleSize: 0 };
+  }
+  const partial = sampleSize < 3;
+  const rounded = Math.round(score);
+  if (rounded >= 80) return { score: rounded, label: "Saudável", tone: "success", partial, sampleSize };
+  if (rounded >= 60) return { score: rounded, label: "Atenção", tone: "warning", partial, sampleSize };
+  return { score: rounded, label: "Crítico", tone: "destructive", partial, sampleSize };
+}
 
 export function computeHealthScore(recent: SprintMetrics[]): HealthScore {
-  if (!recent.length) return { score: 0, label: "Atenção", tone: "warning" };
+  // Regra: usa até as 3 últimas sprints finalizadas. Com 1 ou 2, calcula com o que
+  // existe e sinaliza "dados parciais" — nunca devolve 0 artificial.
+  if (!recent.length) return healthFromScore(null, 0);
   const last3 = recent.slice(-3);
   const avg = last3.reduce((a, m) => a + m.completionRate, 0) / last3.length;
-  const score = Math.round(avg * 100);
-  if (score >= 80) return { score, label: "Saudável", tone: "success" };
-  if (score >= 60) return { score, label: "Atenção", tone: "warning" };
-  return { score, label: "Crítico", tone: "destructive" };
+  return healthFromScore(avg * 100, last3.length);
 }
+
 
 export function generateInsight(metrics: SprintMetrics, historyAvg: number): string {
   const pct = Math.round(metrics.completionRate * 100);
