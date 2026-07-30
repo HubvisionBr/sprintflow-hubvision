@@ -384,7 +384,6 @@ export default function Sprints() {
                   {project?.name ?? "Projeto"}
                 </h1>
                 <p className="text-sm text-muted-foreground/90 mt-1">
-                <p className="text-sm text-muted-foreground/90 mt-1">
                   Ciclos de trabalho ativos e concluídos
                 </p>
               </div>
