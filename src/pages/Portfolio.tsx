@@ -44,7 +44,9 @@ import { cn } from "@/lib/utils";
 import { healthFromScore } from "@/lib/roadmap-metrics";
 import {
   ProjectsComparisonTable,
+  HEALTH_EXPLANATION,
   type PortfolioProjectRow,
+
 } from "@/components/portfolio/ProjectsComparisonTable";
 import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchive";
 
