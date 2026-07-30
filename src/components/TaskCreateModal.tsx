@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,21 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { Check, ChevronsUpDown, Lock, X } from "lucide-react";
+import {
+  AlignLeft,
+  Check,
+  ChevronsUpDown,
+  CircleDot,
+  Clock3,
+  FileText,
+  Flag,
+  Link2,
+  Lock,
+  Mountain,
+  Tag,
+  User,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -66,6 +80,51 @@ const DEFAULT_DRAFT: NewTaskDraft = {
 const DESC_MAX = 2000;
 const TITLE_MAX = 160;
 
+/** Estilos compartilhados de campo — borda refinada, hover suave e focus com glow. */
+const fieldClass =
+  "h-10 rounded-lg border-border/70 bg-background shadow-none transition-all duration-200 ease-out " +
+  "placeholder:text-muted-foreground/50 hover:border-border " +
+  "focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:border-primary focus-visible:ring-offset-0";
+
+const triggerClass =
+  "h-10 rounded-lg border-border/70 bg-background shadow-none transition-all duration-200 ease-out " +
+  "hover:border-border focus:ring-2 focus:ring-primary/25 focus:border-primary focus:ring-offset-0";
+
+function FieldLabel({
+  icon: Icon,
+  children,
+  htmlFor,
+  required,
+  className,
+}: {
+  icon: React.ElementType;
+  children: ReactNode;
+  htmlFor?: string;
+  required?: boolean;
+  className?: string;
+}) {
+  return (
+    <Label
+      htmlFor={htmlFor}
+      className={cn(
+        "flex items-center gap-1.5 text-[13px] font-medium text-foreground/90",
+        className
+      )}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" strokeWidth={2} />
+      <span>{children}</span>
+      {required && <span className="text-primary">*</span>}
+    </Label>
+  );
+}
+
+function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+      {children}
+    </p>
+  );
+}
 
 export function TaskCreateModal({
   open,
@@ -95,7 +154,6 @@ export function TaskCreateModal({
     [dependencyOptions, draft.depends_on_task_id]
   );
 
-
   const titleTrimmed = draft.title.trim();
   const validation = taskDraftSchema.safeParse({
     title: draft.title,
@@ -115,129 +173,145 @@ export function TaskCreateModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[620px] max-h-[90vh] p-0 flex flex-col gap-0">
-        <DialogHeader className="p-5 pb-3 border-b">
-          <DialogTitle>Nova Tarefa</DialogTitle>
+      <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[620px] max-h-[90vh] p-0 flex flex-col gap-0 rounded-xl border-border/70 overflow-hidden">
+        <DialogHeader className="px-6 py-5 border-b border-border/60">
+          <DialogTitle className="text-[22px] font-semibold tracking-[-0.02em]">
+            Nova Tarefa
+          </DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="task-title">
-              Título <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              id="task-title"
-              autoFocus
-              maxLength={TITLE_MAX}
-              value={draft.title}
-              onChange={(e) => setDraft({ ...draft, title: e.target.value.slice(0, TITLE_MAX) })}
-              placeholder="Ex: Implementar login com Google"
-              aria-required="true"
-              aria-invalid={!!validationError && draft.title.length > 0}
-            />
-            {validationError && draft.title.length > 0 && (
-              <p className="text-[11px] text-destructive">{validationError}</p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="task-desc">Descrição</Label>
-            <Textarea
-              id="task-desc"
-              value={draft.description}
-              onChange={(e) =>
-                setDraft({ ...draft, description: e.target.value.slice(0, DESC_MAX) })
-              }
-              rows={5}
-              placeholder="Contexto, critérios de aceitação, links úteis..."
-              className="min-h-[110px]"
-            />
-            <p className="text-[10px] text-muted-foreground text-right">
-              {draft.description.length}/{DESC_MAX}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-8">
+          {/* Grupo 1 — Informações principais */}
+          <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Responsável</Label>
-              <Select
-                value={draft.assignee_id}
-                onValueChange={(v) => setDraft({ ...draft, assignee_id: v })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Não atribuído</SelectItem>
-                  {profiles.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.email}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Tempo estimado (h)</Label>
+              <FieldLabel icon={FileText} htmlFor="task-title" required>
+                Título
+              </FieldLabel>
               <Input
-                type="number"
-                min="0"
-                step="0.5"
-                value={draft.estimated_hours}
-                onChange={(e) => setDraft({ ...draft, estimated_hours: e.target.value })}
-                placeholder="Ex: 2.5"
+                id="task-title"
+                autoFocus
+                maxLength={TITLE_MAX}
+                value={draft.title}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value.slice(0, TITLE_MAX) })}
+                placeholder="Ex: Implementar login com Google"
+                aria-required="true"
+                aria-invalid={!!validationError && draft.title.length > 0}
+                className={fieldClass}
               />
+              {validationError && draft.title.length > 0 && (
+                <p className="text-[11px] text-destructive">{validationError}</p>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel icon={AlignLeft} htmlFor="task-desc">
+                Descrição
+              </FieldLabel>
+              <Textarea
+                id="task-desc"
+                value={draft.description}
+                onChange={(e) =>
+                  setDraft({ ...draft, description: e.target.value.slice(0, DESC_MAX) })
+                }
+                rows={5}
+                placeholder="Contexto, critérios de aceitação, links úteis..."
+                className={cn(
+                  "min-h-[112px] rounded-lg border-border/70 bg-background shadow-none leading-relaxed",
+                  "transition-all duration-200 ease-out placeholder:text-muted-foreground/50 hover:border-border",
+                  "focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:border-primary focus-visible:ring-offset-0"
+                )}
+              />
+              <p className="text-[10px] tabular-nums text-muted-foreground/60 text-right">
+                {draft.description.length}/{DESC_MAX}
+              </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <Label>Prioridade</Label>
-              <Select
-                value={draft.priority}
-                onValueChange={(v) => setDraft({ ...draft, priority: v })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(priorityLabels).map(([k, v]) => (
-                    <SelectItem key={k} value={k}>
-                      {v}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Dificuldade</Label>
-              <Select
-                value={draft.difficulty_level}
-                onValueChange={(v) => setDraft({ ...draft, difficulty_level: v })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(difficultyLabels).map(([k, v]) => (
-                    <SelectItem key={k} value={k}>
-                      {v}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+          {/* Grupo 2 — Configurações */}
+          <section className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
+            <SectionTitle>Configurações</SectionTitle>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <FieldLabel icon={User}>Responsável</FieldLabel>
+                <Select
+                  value={draft.assignee_id}
+                  onValueChange={(v) => setDraft({ ...draft, assignee_id: v })}
+                >
+                  <SelectTrigger className={triggerClass}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Não atribuído</SelectItem>
+                    {profiles.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.email}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel icon={Clock3}>Tempo estimado (h)</FieldLabel>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={draft.estimated_hours}
+                  onChange={(e) => setDraft({ ...draft, estimated_hours: e.target.value })}
+                  placeholder="Ex: 2.5"
+                  className={fieldClass}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <FieldLabel icon={Flag}>Prioridade</FieldLabel>
+                <Select
+                  value={draft.priority}
+                  onValueChange={(v) => setDraft({ ...draft, priority: v })}
+                >
+                  <SelectTrigger className={triggerClass}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(priorityLabels).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel icon={Mountain}>Dificuldade</FieldLabel>
+                <Select
+                  value={draft.difficulty_level}
+                  onValueChange={(v) => setDraft({ ...draft, difficulty_level: v })}
+                >
+                  <SelectTrigger className={triggerClass}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(difficultyLabels).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>
+                        {v}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
             <div className="space-y-1.5">
-              <Label>Tipo</Label>
+              <FieldLabel icon={Tag}>Tipo</FieldLabel>
               <div className="flex items-center gap-2">
                 <Select
                   value={draft.task_type}
                   onValueChange={(v) => setDraft({ ...draft, task_type: v })}
                 >
-                  <SelectTrigger className="flex-1">
+                  <SelectTrigger className={cn(triggerClass, "flex-1")}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -252,112 +326,136 @@ export function TaskCreateModal({
                 {draft.task_type !== "none" && <TypeBadge type={draft.task_type} />}
               </div>
             </div>
+          </section>
+
+          {/* Grupo 3 — Fluxo */}
+          <section className="space-y-4">
+            <SectionTitle>Fluxo</SectionTitle>
+
             <div className="space-y-1.5">
-              <Label className="text-muted-foreground">Status inicial</Label>
-              <p className="flex h-10 items-center text-xs text-muted-foreground">
-                Esta tarefa iniciará na coluna "A Fazer".
-              </p>
+              <FieldLabel icon={CircleDot}>Status inicial</FieldLabel>
+              <div className="flex h-10 items-center gap-2 rounded-lg border border-dashed border-border/70 bg-muted/20 px-3">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary/70" />
+                <span className="text-xs text-muted-foreground">
+                  Esta tarefa iniciará na coluna “A Fazer”.
+                </span>
+              </div>
             </div>
-          </div>
 
-
-          <div className="space-y-1.5">
-            <Label>Depende de (opcional)</Label>
-            <div className="flex items-center gap-2">
-              <Popover open={depOpen} onOpenChange={setDepOpen} modal>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    role="combobox"
-                    aria-expanded={depOpen}
-                    className="flex-1 justify-between font-normal min-w-0"
+            <div className="space-y-1.5 rounded-lg border-l-2 border-primary/40 bg-muted/20 py-3 pl-3 pr-3">
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel icon={Link2}>Depende de</FieldLabel>
+                <span className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  Opcional
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Popover open={depOpen} onOpenChange={setDepOpen} modal>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={depOpen}
+                      className={cn(triggerClass, "flex-1 justify-between font-normal min-w-0")}
+                    >
+                      <span
+                        className={cn(
+                          "truncate",
+                          !selectedDep && "text-muted-foreground/70"
+                        )}
+                      >
+                        {selectedDep ? selectedDep.title : "Nenhuma dependência"}
+                      </span>
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    className="w-[min(28rem,calc(100vw-3rem))] p-0 bg-popover z-[60] rounded-lg border-border/70"
+                    align="start"
+                    onWheel={(e) => e.stopPropagation()}
+                    onTouchMove={(e) => e.stopPropagation()}
                   >
-                    <span className="truncate">
-                      {selectedDep ? selectedDep.title : "Nenhuma dependência"}
-                    </span>
-                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  className="w-[min(28rem,calc(100vw-3rem))] p-0 bg-popover z-[60]"
-                  align="start"
-                  onWheel={(e) => e.stopPropagation()}
-                  onTouchMove={(e) => e.stopPropagation()}
-                >
-                  <Command>
-                    <CommandInput placeholder="Buscar tarefa do projeto..." />
-                    <CommandList className="max-h-[280px] overflow-y-auto overscroll-contain">
-                      <CommandEmpty>Nenhuma tarefa encontrada.</CommandEmpty>
-                      <CommandGroup>
-
-                        {dependencyOptions.map((opt) => (
-                          <CommandItem
-                            key={opt.id}
-                            value={`${opt.title} ${opt.id}`}
-                            onSelect={() => {
-                              setDraft((d) => ({
-                                ...d,
-                                depends_on_task_id: d.depends_on_task_id === opt.id ? null : opt.id,
-                              }));
-                              setDepOpen(false);
-                            }}
-                          >
-                            <Check
-                              className={cn(
-                                "mr-2 h-4 w-4 shrink-0",
-                                draft.depends_on_task_id === opt.id ? "opacity-100" : "opacity-0"
-                              )}
-                            />
-                            <span className="truncate flex-1 min-w-0">{opt.title}</span>
-                            <span
-                              className={cn(
-                                "ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px]",
-                                statusBadgeColors[opt.status]
-                              )}
+                    <Command>
+                      <CommandInput placeholder="Buscar tarefa do projeto..." />
+                      <CommandList className="max-h-[280px] overflow-y-auto overscroll-contain">
+                        <CommandEmpty>Nenhuma tarefa encontrada.</CommandEmpty>
+                        <CommandGroup>
+                          {dependencyOptions.map((opt) => (
+                            <CommandItem
+                              key={opt.id}
+                              value={`${opt.title} ${opt.id}`}
+                              onSelect={() => {
+                                setDraft((d) => ({
+                                  ...d,
+                                  depends_on_task_id:
+                                    d.depends_on_task_id === opt.id ? null : opt.id,
+                                }));
+                                setDepOpen(false);
+                              }}
                             >
-                              {statusLabels[opt.status] ?? opt.status}
-                            </span>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-              {selectedDep && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Limpar dependência"
-                  onClick={() => setDraft({ ...draft, depends_on_task_id: null })}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4 shrink-0 text-primary",
+                                  draft.depends_on_task_id === opt.id ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <span className="truncate flex-1 min-w-0">{opt.title}</span>
+                              <span
+                                className={cn(
+                                  "ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px]",
+                                  statusBadgeColors[opt.status]
+                                )}
+                              >
+                                {statusLabels[opt.status] ?? opt.status}
+                              </span>
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
+                {selectedDep && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Limpar dependência"
+                    className="h-10 w-10 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+                    onClick={() => setDraft({ ...draft, depends_on_task_id: null })}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+              {selectedDep && selectedDep.status !== "done" && (
+                <p className="flex items-start gap-1.5 text-[11px] text-warning">
+                  <Lock className="h-3 w-3 mt-0.5 shrink-0" />
+                  Esta tarefa ficará bloqueada até "{selectedDep.title}" ser concluída.
+                </p>
               )}
             </div>
-            {selectedDep && selectedDep.status !== "done" && (
-              <p className="flex items-start gap-1.5 text-[11px] text-warning">
-                <Lock className="h-3 w-3 mt-0.5 shrink-0" />
-                Esta tarefa ficará bloqueada até "{selectedDep.title}" ser concluída.
-              </p>
-            )}
-          </div>
+          </section>
         </div>
 
-
-        <DialogFooter className="p-5 pt-3 border-t flex-row justify-end gap-2 sm:gap-2">
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+        <DialogFooter className="px-6 py-4 border-t border-border/60 bg-muted/20 flex-row justify-end gap-2 sm:gap-2">
+          <Button
+            variant="ghost"
+            onClick={() => onOpenChange(false)}
+            className="h-10 rounded-lg text-muted-foreground hover:text-foreground transition-colors duration-200"
+          >
             Cancelar
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={!canSubmit}
-            className={
+            className={cn(
+              "h-10 gap-1.5 rounded-lg transition-all duration-200 ease-out",
               !canSubmit
                 ? "opacity-50 cursor-not-allowed"
-                : "bg-primary hover:bg-primary/90 shadow-sm"
-            }
+                : "bg-primary hover:bg-primary/90 shadow-sm hover:shadow-md hover:shadow-primary/20"
+            )}
           >
+            <Check className="h-4 w-4" />
             {submitting ? "Salvando..." : "Criar tarefa"}
           </Button>
         </DialogFooter>
