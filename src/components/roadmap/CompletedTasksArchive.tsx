@@ -97,6 +97,20 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
   const start = (currentPage - 1) * PAGE_SIZE;
   const visible = filtered.slice(start, start + PAGE_SIZE);
 
+  /** Janela de páginas: 1 … n-1 [n] n+1 … total */
+  const pageNumbers = useMemo<(number | "…")[]>(() => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const set = new Set<number>([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+    const pages = [...set].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+    const out: (number | "…")[] = [];
+    pages.forEach((p, i) => {
+      if (i > 0 && p - (pages[i - 1] as number) > 1) out.push("…");
+      out.push(p);
+    });
+    return out;
+  }, [totalPages, currentPage]);
+
+
   return (
     <Card className="flex flex-col overflow-hidden h-[60vh] min-h-[420px]">
       <div className="sticky top-0 z-10 bg-card border-b p-3 md:p-4 space-y-3">
