@@ -149,34 +149,94 @@ export function ProjectsComparisonTable({
   };
 
 
-  const Th = ({ k, label, align = "left" }: { k: SortKey; label: string; align?: "left" | "right" }) => (
+  const Th = ({
+    k,
+    label,
+    align = "left",
+    hint,
+  }: {
+    k: SortKey;
+    label: string;
+    align?: "left" | "right";
+    hint?: string;
+  }) => (
     <th className={cn("px-3 py-2 font-medium", align === "right" && "text-right")}>
-      <button
-        onClick={() => toggle(k)}
-        className={cn(
-          "inline-flex items-center gap-1 hover:text-foreground transition-colors",
-          sortKey === k ? "text-foreground" : "text-muted-foreground"
+      <span className={cn("inline-flex items-center gap-1", align === "right" && "justify-end")}>
+        <button
+          onClick={() => toggle(k)}
+          className={cn(
+            "inline-flex items-center gap-1 hover:text-foreground transition-colors",
+            sortKey === k ? "text-foreground" : "text-muted-foreground"
+          )}
+        >
+          {label}
+          {sortKey !== k ? (
+            <ArrowUpDown className="h-3 w-3 opacity-50" />
+          ) : asc ? (
+            <ArrowUp className="h-3 w-3" />
+          ) : (
+            <ArrowDown className="h-3 w-3" />
+          )}
+        </button>
+        {hint && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={hint}
+                className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+              >
+                <Info className="h-3 w-3" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-[260px] text-xs">{hint}</TooltipContent>
+          </Tooltip>
         )}
-      >
-        {label}
-        {sortKey !== k ? (
-          <ArrowUpDown className="h-3 w-3 opacity-50" />
-        ) : asc ? (
-          <ArrowUp className="h-3 w-3" />
-        ) : (
-          <ArrowDown className="h-3 w-3" />
-        )}
-      </button>
+      </span>
     </th>
   );
 
   return (
     <Card className="overflow-hidden">
-      <div className="border-b p-3 md:p-4">
-        <h3 className="font-semibold">Comparativo de projetos</h3>
-        <p className="text-xs text-muted-foreground">
-          Clique em uma linha para abrir o Roadmap do projeto.
-        </p>
+      <div className="border-b p-3 md:p-4 flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h3 className="font-semibold flex items-center gap-1.5">
+            Comparativo de projetos
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Como o Health Score é calculado"
+                  className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+                >
+                  <Info className="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-[320px] text-xs leading-relaxed">
+                {HEALTH_EXPLANATION}
+              </TooltipContent>
+            </Tooltip>
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            Clique em uma linha para abrir o Roadmap do projeto.
+            {filterSummary ? ` · ${filterSummary}` : ""}
+          </p>
+        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 text-xs no-print">
+              <Download className="mr-2 h-3.5 w-3.5" /> Exportar
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => exportCsv()}>
+              <FileSpreadsheet className="mr-2 h-4 w-4" /> Exportar CSV
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setTimeout(() => window.print(), 50)}>
+              <Printer className="mr-2 h-4 w-4" /> Exportar PDF / Imprimir
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {sorted.length === 0 ? (
         <div className="py-14 text-center text-sm text-muted-foreground">
@@ -189,8 +249,18 @@ export function ProjectsComparisonTable({
               <tr>
                 <Th k="name" label="Projeto" />
                 <Th k="status" label="Status" />
-                <Th k="sprints_completed" label="Sprints" align="right" />
-                <Th k="tasks_done" label="Tarefas" align="right" />
+                <Th
+                  k="sprints_completed"
+                  label="Sprints (fin./total)"
+                  align="right"
+                  hint="Formato X/Y: X sprints finalizadas de Y sprints criadas no projeto."
+                />
+                <Th
+                  k="tasks_done"
+                  label="Tarefas"
+                  align="right"
+                  hint="Formato X/Y: X tarefas concluídas no período filtrado, de Y tarefas do projeto."
+                />
                 <Th k="duration_days" label="Duração" align="right" />
                 <Th k="health_score" label="Health" align="right" />
               </tr>
@@ -198,11 +268,15 @@ export function ProjectsComparisonTable({
             <tbody>
               {sorted.map((r) => {
                 const health = healthFromScore(r.health_score, r.health_sprints);
+                const suspended = r.status === "suspended";
                 return (
                   <tr
                     key={r.project_id}
                     onClick={() => onSelect?.(r.project_id)}
-                    className="border-t hover:bg-muted/40 cursor-pointer transition-colors"
+                    className={cn(
+                      "border-t hover:bg-muted/40 cursor-pointer transition-colors",
+                      suspended && "opacity-60 hover:opacity-100"
+                    )}
                   >
                     <td className="px-3 py-2.5 max-w-[240px]">
                       <span className="block truncate font-medium">{r.name}</span>
@@ -229,6 +303,24 @@ export function ProjectsComparisonTable({
                         <span className="tabular-nums">
                           {health.sampleSize === 0 ? "—" : health.score}
                         </span>
+                        {health.sampleSize === 0 && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type="button"
+                                aria-label="Por que não há Health Score?"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+                              >
+                                <Info className="h-3 w-3" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-[260px] text-xs leading-relaxed">
+                              Nenhuma sprint finalizada ainda. O Health Score é calculado apenas com
+                              base em sprints marcadas como concluídas.
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
                         {health.partial && (
                           <span className="text-[9px] uppercase tracking-wide text-muted-foreground">
                             parcial
@@ -243,6 +335,7 @@ export function ProjectsComparisonTable({
           </table>
         </div>
       )}
+
     </Card>
   );
 }
