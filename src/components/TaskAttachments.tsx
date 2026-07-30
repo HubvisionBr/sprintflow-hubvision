@@ -265,6 +265,6 @@ export function TaskAttachments({
           <img src={lightbox} alt="Anexo" className="max-h-full max-w-full object-contain rounded-lg" />
         </div>
       )}
-    </div>
+    </section>
   );
 }
