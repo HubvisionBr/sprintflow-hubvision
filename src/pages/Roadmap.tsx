@@ -172,40 +172,23 @@ export default function Roadmap() {
     <AppLayout>
       <div className="flex flex-col gap-6 animate-fade-in">
         {/* Header */}
-        <div className="flex flex-col gap-3">
-          <nav className="flex items-center gap-1.5 text-xs sm:text-sm text-muted-foreground">
-            <button
-              onClick={() => navigate("/dashboard")}
-              className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
-            >
-              <Home className="h-3.5 w-3.5" /> Projetos
-            </button>
-            <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            <span className="text-foreground font-medium truncate max-w-[60vw]">
+        <div className="flex items-center gap-3 min-w-0">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate("/dashboard")}
+            aria-label="Voltar para projetos"
+            className="shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight truncate">
               {project?.name ?? "Projeto"}
-            </span>
-            <ChevronRight className="h-3.5 w-3.5 opacity-60" />
-            <span className="text-foreground/80">Roadmap</span>
-          </nav>
-
-          <div className="flex items-center gap-3 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate("/dashboard")}
-              aria-label="Voltar para projetos"
-              className="shrink-0"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div className="min-w-0">
-              <h1 className="font-display font-bold tracking-tight text-[clamp(1.5rem,3vw,2rem)]">
-                {project?.name ?? "Projeto"}
-              </h1>
-              <p className="text-sm text-muted-foreground/90 mt-0.5">
-                Roadmap e performance — trajetória do projeto
-              </p>
-            </div>
+            </h1>
+            <p className="text-sm text-muted-foreground/90 mt-1">
+              Roadmap e performance — trajetória do projeto
+            </p>
           </div>
         </div>
 
