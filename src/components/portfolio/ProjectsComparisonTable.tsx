@@ -68,12 +68,18 @@ const healthDot: Record<string, string> = {
   muted: "bg-muted-foreground/40",
 };
 
+export const HEALTH_EXPLANATION =
+  "O Health Score de cada projeto é a média de conclusão das suas 3 últimas sprints finalizadas. Projetos com 1 ou 2 sprints finalizadas usam as sprints disponíveis e recebem o selo \"Dados parciais\" — em vez de uma nota baixa artificial. Projetos sem nenhuma sprint finalizada aparecem como \"—\" (sem dados). A variação nos KPIs compara com o período imediatamente anterior de mesmo tamanho.";
+
 export function ProjectsComparisonTable({
   rows,
   onSelect,
+  filterSummary,
 }: {
   rows: PortfolioProjectRow[];
   onSelect?: (projectId: string) => void;
+  /** Descrição dos filtros ativos, usada no nome do CSV e no cabeçalho de impressão. */
+  filterSummary?: string;
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("health_score");
   const [asc, setAsc] = useState(false);
@@ -97,6 +103,51 @@ export function ProjectsComparisonTable({
       setAsc(key === "name");
     }
   };
+
+  /** CSV das linhas já filtradas + ordenadas, com as mesmas colunas da tabela. */
+  const exportCsv = () => {
+    const headers = [
+      "Projeto",
+      "Status",
+      "Sprints finalizadas",
+      "Sprints totais",
+      "Tarefas concluídas",
+      "Tarefas totais",
+      "Duração (dias)",
+      "Health Score",
+      "Sprints no cálculo do Health",
+    ];
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [
+      headers.map(esc).join(";"),
+      ...sorted.map((r) =>
+        [
+          r.name,
+          statusLabels[r.status] ?? r.status,
+          r.sprints_completed,
+          r.sprints_total,
+          r.tasks_done,
+          r.tasks_total,
+          r.duration_days,
+          r.health_sprints === 0 ? "sem dados" : r.health_score,
+          r.health_sprints,
+        ]
+          .map(esc)
+          .join(";")
+      ),
+    ];
+    // BOM garante acentuação correta ao abrir no Excel.
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
 
   const Th = ({ k, label, align = "left" }: { k: SortKey; label: string; align?: "left" | "right" }) => (
     <th className={cn("px-3 py-2 font-medium", align === "right" && "text-right")}>
