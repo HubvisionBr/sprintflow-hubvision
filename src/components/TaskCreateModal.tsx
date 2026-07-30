@@ -73,22 +73,28 @@ export function TaskCreateModal({
   onSubmit,
   submitting,
   profiles,
-  allowStatusPick = true,
-  defaultStatus = "backlog",
+  dependencyOptions = [],
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onSubmit: (draft: NewTaskDraft) => void;
   submitting?: boolean;
   profiles: { id: string; email: string | null }[];
-  allowStatusPick?: boolean;
-  defaultStatus?: string;
+  /** Tarefas do mesmo projeto que podem ser usadas como dependência. */
+  dependencyOptions?: DependencyOption[];
 }) {
-  const [draft, setDraft] = useState<NewTaskDraft>({ ...DEFAULT_DRAFT, status: defaultStatus });
+  const [draft, setDraft] = useState<NewTaskDraft>({ ...DEFAULT_DRAFT });
+  const [depOpen, setDepOpen] = useState(false);
 
   useEffect(() => {
-    if (open) setDraft({ ...DEFAULT_DRAFT, status: defaultStatus });
-  }, [open, defaultStatus]);
+    if (open) setDraft({ ...DEFAULT_DRAFT });
+  }, [open]);
+
+  const selectedDep = useMemo(
+    () => dependencyOptions.find((d) => d.id === draft.depends_on_task_id) ?? null,
+    [dependencyOptions, draft.depends_on_task_id]
+  );
+
 
   const titleTrimmed = draft.title.trim();
   const validation = taskDraftSchema.safeParse({
