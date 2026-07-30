@@ -414,14 +414,22 @@ export default function SprintBoard() {
               getItemStatus={(item) => items.find((i) => i.id === item.id)?.status ?? "backlog"}
               onStatusChange={(id, status) => handleStatusChange.mutate({ id, status })}
               canDrop={(item, colKey) => {
-                if (colKey !== "done") return true;
                 const orig = items.find((i) => i.id === item.id);
                 if (!orig) return false;
+                if (orig.status === "backlog" && colKey !== "backlog" && getBlocker(orig)) return false;
+                if (colKey !== "done") return true;
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
-              onDropDenied={() =>
-                toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.")
-              }
+              onDropDenied={(item) => {
+                const orig = items.find((i) => i.id === item.id);
+                const blocker = orig ? getBlocker(orig) : null;
+                if (blocker) {
+                  blockedToast(blocker.title);
+                  return;
+                }
+                toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
+              }}
+
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
               renderColumnHeaderExtra={(key) =>
