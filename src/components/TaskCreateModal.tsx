@@ -231,7 +231,8 @@ export function TaskCreateModal({
           <section className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
             <SectionTitle>Configurações</SectionTitle>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4">
+
               <div className="space-y-1.5">
                 <FieldLabel icon={User}>Responsável</FieldLabel>
                 <Select
