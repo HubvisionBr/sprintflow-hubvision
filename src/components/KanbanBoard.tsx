@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface KanbanItem {
@@ -7,11 +8,14 @@ export interface KanbanItem {
   subtitle?: string;
   badge?: { label: string; className?: string };
   tag?: { label: string; className?: string };
+  /** Quando presente, exibe um cadeado indicando dependência não concluída. */
+  blockedBy?: string;
   meta?: React.ReactNode;
   userId: string;
   actions?: React.ReactNode;
   onClick?: () => void;
 }
+
 
 export type KanbanColumn = {
   key: string;
