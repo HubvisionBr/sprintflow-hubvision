@@ -159,42 +159,70 @@ export function ProjectsComparisonTable({
     label: string;
     align?: "left" | "right";
     hint?: string;
-  }) => (
-    <th className={cn("px-3 py-2 font-medium", align === "right" && "text-right")}>
-      <span className={cn("inline-flex items-center gap-1", align === "right" && "justify-end")}>
-        <button
-          onClick={() => toggle(k)}
+  }) => {
+    const arrow = (
+      <button
+        type="button"
+        onClick={() => toggle(k)}
+        className="inline-flex text-muted-foreground hover:text-foreground transition-colors"
+        aria-label={`Ordenar por ${label}`}
+      >
+      {sortKey !== k ? (
+        <ArrowUpDown className="h-3 w-3 opacity-50" />
+      ) : asc ? (
+        <ArrowUp className="h-3 w-3" />
+      ) : (
+        <ArrowDown className="h-3 w-3" />
+      )}
+      </button>
+    );
+    const info = hint ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={hint}
+            onClick={(e) => e.stopPropagation()}
+            className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+          >
+            <Info className="h-3 w-3" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-[260px] text-xs">{hint}</TooltipContent>
+      </Tooltip>
+    ) : null;
+
+    return (
+      <th
+        className={cn(
+          "px-3 py-2 font-medium whitespace-nowrap align-middle",
+          align === "right" ? "text-right" : "text-left"
+        )}
+      >
+        <span
           className={cn(
-            "inline-flex items-center gap-1 hover:text-foreground transition-colors",
-            sortKey === k ? "text-foreground" : "text-muted-foreground"
+            "inline-flex items-center gap-1",
+            align === "right" ? "justify-end" : "justify-start"
           )}
         >
-          {label}
-          {sortKey !== k ? (
-            <ArrowUpDown className="h-3 w-3 opacity-50" />
-          ) : asc ? (
-            <ArrowUp className="h-3 w-3" />
-          ) : (
-            <ArrowDown className="h-3 w-3" />
-          )}
-        </button>
-        {hint && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={hint}
-                className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
-              >
-                <Info className="h-3 w-3" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-[260px] text-xs">{hint}</TooltipContent>
-          </Tooltip>
-        )}
-      </span>
-    </th>
-  );
+          {align === "right" && info}
+          {align === "right" && arrow}
+          <button
+            onClick={() => toggle(k)}
+            className={cn(
+              "hover:text-foreground transition-colors",
+              sortKey === k ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            {label}
+          </button>
+          {align === "left" && arrow}
+          {align === "left" && info}
+        </span>
+      </th>
+    );
+  };
+
 
   return (
     <Card className="overflow-hidden">
@@ -299,6 +327,11 @@ export function ProjectsComparisonTable({
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <span className="inline-flex items-center gap-1.5 justify-end">
+                        {health.partial && (
+                          <span className="text-[9px] uppercase tracking-wide text-muted-foreground">
+                            parcial
+                          </span>
+                        )}
                         <span className={cn("h-2 w-2 rounded-full", healthDot[health.tone])} />
                         <span className="tabular-nums">
                           {health.sampleSize === 0 ? "—" : health.score}
@@ -320,11 +353,6 @@ export function ProjectsComparisonTable({
                               base em sprints marcadas como concluídas.
                             </TooltipContent>
                           </Tooltip>
-                        )}
-                        {health.partial && (
-                          <span className="text-[9px] uppercase tracking-wide text-muted-foreground">
-                            parcial
-                          </span>
                         )}
                       </span>
                     </td>
