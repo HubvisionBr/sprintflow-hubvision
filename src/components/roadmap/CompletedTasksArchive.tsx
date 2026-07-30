@@ -55,7 +55,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
   const [period, setPeriod] = useState<string>("all");
   const [sprintId, setSprintId] = useState<string>("all");
   const [projectId, setProjectId] = useState<string>("all");
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [page, setPage] = useState(1);
 
   const projectNameById = useMemo(
     () => new Map((projects ?? []).map((p) => [p.id, p.name])),
