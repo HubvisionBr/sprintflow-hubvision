@@ -288,14 +288,9 @@ export default function SprintBoard() {
         : undefined,
 
       meta:
-        item.estimated_hours || item.difficulty_level ? (
+        item.difficulty_level ? (
           <>
-            {item.estimated_hours != null && (
-              <span className="inline-flex items-center gap-1">
-                <Clock className="h-3 w-3" />
-                {item.estimated_hours}h
-              </span>
-            )}
+
             {item.difficulty_level && (
               <span className="inline-flex items-center gap-1">
                 <Gauge className="h-3 w-3" />

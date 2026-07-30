@@ -77,11 +77,8 @@ export function ProjectBacklog({ items, onCreate, onOpenTask }: Props) {
                     {i.description}
                   </p>
                 )}
-                {i.estimated_hours != null && (
-                  <div className="mt-2 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                    <Clock className="h-3 w-3" /> {i.estimated_hours}h
-                  </div>
-                )}
+                {null}
+
               </button>
             </li>
           ))}
