@@ -164,6 +164,6 @@ export function TaskComments({ taskId }: { taskId: string }) {
           {body.length}/{COMMENT_MAX}
         </p>
       </div>
-    </div>
+    </section>
   );
 }
