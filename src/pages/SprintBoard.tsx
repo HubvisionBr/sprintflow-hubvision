@@ -317,17 +317,17 @@ export default function SprintBoard() {
             <DropdownMenuContent align="end" className="w-48 bg-popover z-50">
               <DropdownMenuLabel>Mover para</DropdownMenuLabel>
               {item.status !== "backlog" && (
-                <DropdownMenuItem onClick={() => handleStatusChange.mutate({ id: item.id, status: "backlog" })}>
+                <DropdownMenuItem onClick={() => moveTo("backlog")}>
                   A Fazer
                 </DropdownMenuItem>
               )}
               {item.status !== "in_progress" && (
-                <DropdownMenuItem onClick={() => handleStatusChange.mutate({ id: item.id, status: "in_progress" })}>
+                <DropdownMenuItem onClick={() => moveTo("in_progress")}>
                   Fazendo
                 </DropdownMenuItem>
               )}
               {item.status !== "testing" && (
-                <DropdownMenuItem onClick={() => handleStatusChange.mutate({ id: item.id, status: "testing" })}>
+                <DropdownMenuItem onClick={() => moveTo("testing")}>
                   Testando
                 </DropdownMenuItem>
               )}
@@ -339,10 +339,11 @@ export default function SprintBoard() {
                       toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
                       return;
                     }
-                    handleStatusChange.mutate({ id: item.id, status: "done" });
+                    moveTo("done");
                   }}
                   className={!canComplete ? "opacity-50" : ""}
                 >
+
                   <CheckCircle2 className="mr-2 h-4 w-4" /> Concluído
                 </DropdownMenuItem>
               )}
