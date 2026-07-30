@@ -229,12 +229,8 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
                             {profileMap.get(i.assignee_id) ?? "—"}
                           </span>
                         )}
-                        {i.estimated_hours != null && (
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3 w-3" />
-                            {i.estimated_hours}h
-                          </span>
-                        )}
+                        {null}
+
                         {i.difficulty_level && (
                           <span className="inline-flex items-center gap-1">
                             <Gauge className="h-3 w-3" />
