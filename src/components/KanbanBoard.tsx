@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface KanbanItem {
@@ -7,11 +8,14 @@ export interface KanbanItem {
   subtitle?: string;
   badge?: { label: string; className?: string };
   tag?: { label: string; className?: string };
+  /** Quando presente, exibe um cadeado indicando dependência não concluída. */
+  blockedBy?: string;
   meta?: React.ReactNode;
   userId: string;
   actions?: React.ReactNode;
   onClick?: () => void;
 }
+
 
 export type KanbanColumn = {
   key: string;
@@ -135,16 +139,30 @@ export function KanbanBoard({
                     )}
                   >
                     <div className="pr-7">
-                      {item.tag && (
-                        <span
-                          className={cn(
-                            "inline-block mb-1.5 px-1.5 py-0.5 text-[10px] font-bold tracking-wide rounded uppercase",
-                            item.tag.className
+                      {(item.tag || item.blockedBy) && (
+                        <div className="mb-1.5 flex items-center gap-1.5">
+                          {item.tag && (
+                            <span
+                              className={cn(
+                                "inline-block px-1.5 py-0.5 text-[10px] font-bold tracking-wide rounded uppercase",
+                                item.tag.className
+                              )}
+                            >
+                              {item.tag.label}
+                            </span>
                           )}
-                        >
-                          {item.tag.label}
-                        </span>
+                          {item.blockedBy && (
+                            <span
+                              title={`Bloqueada por: ${item.blockedBy}`}
+                              aria-label={`Bloqueada por: ${item.blockedBy}`}
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-warning/15 text-warning border border-warning/30"
+                            >
+                              <Lock className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
                       )}
+
                       <p
                         className="text-sm font-medium leading-snug break-words line-clamp-2"
                         title={item.title}

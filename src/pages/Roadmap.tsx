@@ -91,7 +91,7 @@ export default function Roadmap() {
       const { error } = await supabase.from("roadmap_items").insert({
         title: draft.title,
         description: draft.description || null,
-        status: draft.status,
+        status: "backlog",
         priority: draft.priority,
         difficulty_level: draft.difficulty_level,
         task_type: draft.task_type === "none" ? null : draft.task_type,
@@ -100,6 +100,7 @@ export default function Roadmap() {
         sprint_id: null,
         assignee_id: draft.assignee_id === "none" ? null : draft.assignee_id,
         estimated_hours: draft.estimated_hours ? parseFloat(draft.estimated_hours) : null,
+        depends_on_task_id: draft.depends_on_task_id,
       });
       if (error) throw error;
     },
@@ -110,6 +111,7 @@ export default function Roadmap() {
     },
     onError: (err) => notifyError(err),
   });
+
 
   // Derived metrics
   const metricsAll = useMemo(() => {
@@ -260,6 +262,12 @@ export default function Roadmap() {
         onSubmit={(draft) => createMutation.mutate(draft)}
         submitting={createMutation.isPending}
         profiles={profiles as any}
+        dependencyOptions={(items as any[]).map((i) => ({
+          id: i.id,
+          title: i.title,
+          status: i.status,
+        }))}
+
       />
 
       <TaskDetailModal

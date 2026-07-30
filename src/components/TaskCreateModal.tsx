@@ -1,9 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Check, ChevronsUpDown, Lock, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -15,12 +26,18 @@ import {
   priorityLabels,
   difficultyLabels,
   statusLabels,
-  statusOrder,
+  statusBadgeColors,
   taskTypes,
   TypeBadge,
 } from "@/lib/task-constants";
 import { taskDraftSchema, firstZodMessage } from "@/lib/validation";
 import { toast } from "sonner";
+
+export interface DependencyOption {
+  id: string;
+  title: string;
+  status: string;
+}
 
 export interface NewTaskDraft {
   title: string;
@@ -31,6 +48,7 @@ export interface NewTaskDraft {
   estimated_hours: string;
   assignee_id: string;
   task_type: string;
+  depends_on_task_id: string | null;
 }
 
 const DEFAULT_DRAFT: NewTaskDraft = {
@@ -42,10 +60,12 @@ const DEFAULT_DRAFT: NewTaskDraft = {
   estimated_hours: "",
   assignee_id: "none",
   task_type: "none",
+  depends_on_task_id: null,
 };
 
 const DESC_MAX = 2000;
 const TITLE_MAX = 160;
+
 
 export function TaskCreateModal({
   open,
@@ -53,22 +73,28 @@ export function TaskCreateModal({
   onSubmit,
   submitting,
   profiles,
-  allowStatusPick = true,
-  defaultStatus = "backlog",
+  dependencyOptions = [],
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onSubmit: (draft: NewTaskDraft) => void;
   submitting?: boolean;
   profiles: { id: string; email: string | null }[];
-  allowStatusPick?: boolean;
-  defaultStatus?: string;
+  /** Tarefas do mesmo projeto que podem ser usadas como dependência. */
+  dependencyOptions?: DependencyOption[];
 }) {
-  const [draft, setDraft] = useState<NewTaskDraft>({ ...DEFAULT_DRAFT, status: defaultStatus });
+  const [draft, setDraft] = useState<NewTaskDraft>({ ...DEFAULT_DRAFT });
+  const [depOpen, setDepOpen] = useState(false);
 
   useEffect(() => {
-    if (open) setDraft({ ...DEFAULT_DRAFT, status: defaultStatus });
-  }, [open, defaultStatus]);
+    if (open) setDraft({ ...DEFAULT_DRAFT });
+  }, [open]);
+
+  const selectedDep = useMemo(
+    () => dependencyOptions.find((d) => d.id === draft.depends_on_task_id) ?? null,
+    [dependencyOptions, draft.depends_on_task_id]
+  );
+
 
   const titleTrimmed = draft.title.trim();
   const validation = taskDraftSchema.safeParse({
@@ -226,28 +252,91 @@ export function TaskCreateModal({
                 {draft.task_type !== "none" && <TypeBadge type={draft.task_type} />}
               </div>
             </div>
-            {allowStatusPick && (
-              <div className="space-y-1.5">
-                <Label>Status inicial</Label>
-                <Select
-                  value={draft.status}
-                  onValueChange={(v) => setDraft({ ...draft, status: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statusOrder.map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {statusLabels[k]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <div className="space-y-1.5">
+              <Label>Status inicial</Label>
+              <div className="flex h-10 items-center rounded-md border border-dashed bg-muted/40 px-3 text-xs text-muted-foreground">
+                Esta tarefa iniciará na coluna "A Fazer".
               </div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Depende de (opcional)</Label>
+            <div className="flex items-center gap-2">
+              <Popover open={depOpen} onOpenChange={setDepOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={depOpen}
+                    className="flex-1 justify-between font-normal min-w-0"
+                  >
+                    <span className="truncate">
+                      {selectedDep ? selectedDep.title : "Nenhuma dependência"}
+                    </span>
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[min(28rem,calc(100vw-3rem))] p-0 bg-popover z-50" align="start">
+                  <Command>
+                    <CommandInput placeholder="Buscar tarefa do projeto..." />
+                    <CommandList>
+                      <CommandEmpty>Nenhuma tarefa encontrada.</CommandEmpty>
+                      <CommandGroup>
+                        {dependencyOptions.map((opt) => (
+                          <CommandItem
+                            key={opt.id}
+                            value={`${opt.title} ${opt.id}`}
+                            onSelect={() => {
+                              setDraft((d) => ({
+                                ...d,
+                                depends_on_task_id: d.depends_on_task_id === opt.id ? null : opt.id,
+                              }));
+                              setDepOpen(false);
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-4 w-4 shrink-0",
+                                draft.depends_on_task_id === opt.id ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            <span className="truncate flex-1 min-w-0">{opt.title}</span>
+                            <span
+                              className={cn(
+                                "ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px]",
+                                statusBadgeColors[opt.status]
+                              )}
+                            >
+                              {statusLabels[opt.status] ?? opt.status}
+                            </span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
+              {selectedDep && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Limpar dependência"
+                  onClick={() => setDraft({ ...draft, depends_on_task_id: null })}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+            {selectedDep && selectedDep.status !== "done" && (
+              <p className="flex items-start gap-1.5 text-[11px] text-warning">
+                <Lock className="h-3 w-3 mt-0.5 shrink-0" />
+                Esta tarefa ficará bloqueada até "{selectedDep.title}" ser concluída.
+              </p>
             )}
           </div>
         </div>
+
 
         <DialogFooter className="p-5 pt-3 border-t flex-row justify-end gap-2 sm:gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

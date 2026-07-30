@@ -1,0 +1,1 @@
+REVOKE ALL ON FUNCTION public.validate_roadmap_item_dependency() FROM PUBLIC, anon, authenticated;

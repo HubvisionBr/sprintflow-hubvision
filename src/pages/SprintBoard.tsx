@@ -124,13 +124,35 @@ export default function SprintBoard() {
     enabled: !!sprintId,
   });
 
+  // Todas as tarefas do projeto (para dependências entre tarefas)
+  const { data: projectTasks = [] } = useQuery({
+    queryKey: ["project_tasks", projectId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("roadmap_items")
+        .select("id, title, status")
+        .eq("project_id", projectId!)
+        .order("created_at", { ascending: false });
+      return data || [];
+    },
+    enabled: !!projectId,
+  });
+
+  const taskById = new Map(projectTasks.map((t) => [t.id, t]));
+  const getBlocker = (item: { depends_on_task_id?: string | null }) => {
+    if (!item?.depends_on_task_id) return null;
+    const dep = taskById.get(item.depends_on_task_id);
+    if (!dep || dep.status === "done") return null;
+    return dep;
+  };
+
   const createMutation = useMutation({
     mutationFn: async (data: NewTaskDraft) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       const { error } = await supabase.from("roadmap_items").insert({
         title: data.title,
         description: data.description || null,
-        status: data.status,
+        status: "backlog",
         priority: data.priority,
         difficulty_level: data.difficulty_level,
         task_type: data.task_type === "none" ? null : data.task_type,
@@ -139,11 +161,13 @@ export default function SprintBoard() {
         user_id: user.id,
         assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
         estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
+        depends_on_task_id: data.depends_on_task_id,
       });
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       setDialogOpen(false);
       toast.success("Tarefa adicionada!");
     },
@@ -155,9 +179,13 @@ export default function SprintBoard() {
       const { error } = await supabase.from("roadmap_items").update({ status }).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
+    },
     onError: (err) => notifyError(err),
   });
+
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -233,8 +261,19 @@ export default function SprintBoard() {
     return isCreator || isAssignee || isProjectOwner || isSprintOwner;
   };
 
+  const blockedToast = (blockerTitle: string) =>
+    toast.error(`Esta tarefa depende de "${blockerTitle}" ser concluída antes de iniciar.`);
+
   const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
     const canComplete = canCompleteFor(item.user_id, item.assignee_id);
+    const blocker = getBlocker(item);
+    const moveTo = (status: string) => {
+      if (blocker && item.status === "backlog" && status !== "backlog") {
+        blockedToast(blocker.title);
+        return;
+      }
+      handleStatusChange.mutate({ id: item.id, status });
+    };
     return {
       id: item.id,
       title: item.title,
@@ -243,9 +282,11 @@ export default function SprintBoard() {
         label: priorityLabels[item.priority],
         className: priorityColors[item.priority],
       },
+      blockedBy: blocker?.title,
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
+
       meta:
         item.estimated_hours || item.difficulty_level ? (
           <>
@@ -276,17 +317,17 @@ export default function SprintBoard() {
             <DropdownMenuContent align="end" className="w-48 bg-popover z-50">
               <DropdownMenuLabel>Mover para</DropdownMenuLabel>
               {item.status !== "backlog" && (
-                <DropdownMenuItem onClick={() => handleStatusChange.mutate({ id: item.id, status: "backlog" })}>
+                <DropdownMenuItem onClick={() => moveTo("backlog")}>
                   A Fazer
                 </DropdownMenuItem>
               )}
               {item.status !== "in_progress" && (
-                <DropdownMenuItem onClick={() => handleStatusChange.mutate({ id: item.id, status: "in_progress" })}>
+                <DropdownMenuItem onClick={() => moveTo("in_progress")}>
                   Fazendo
                 </DropdownMenuItem>
               )}
               {item.status !== "testing" && (
-                <DropdownMenuItem onClick={() => handleStatusChange.mutate({ id: item.id, status: "testing" })}>
+                <DropdownMenuItem onClick={() => moveTo("testing")}>
                   Testando
                 </DropdownMenuItem>
               )}
@@ -298,10 +339,11 @@ export default function SprintBoard() {
                       toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
                       return;
                     }
-                    handleStatusChange.mutate({ id: item.id, status: "done" });
+                    moveTo("done");
                   }}
                   className={!canComplete ? "opacity-50" : ""}
                 >
+
                   <CheckCircle2 className="mr-2 h-4 w-4" /> Concluído
                 </DropdownMenuItem>
               )}
@@ -372,14 +414,22 @@ export default function SprintBoard() {
               getItemStatus={(item) => items.find((i) => i.id === item.id)?.status ?? "backlog"}
               onStatusChange={(id, status) => handleStatusChange.mutate({ id, status })}
               canDrop={(item, colKey) => {
-                if (colKey !== "done") return true;
                 const orig = items.find((i) => i.id === item.id);
                 if (!orig) return false;
+                if (orig.status === "backlog" && colKey !== "backlog" && getBlocker(orig)) return false;
+                if (colKey !== "done") return true;
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
-              onDropDenied={() =>
-                toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.")
-              }
+              onDropDenied={(item) => {
+                const orig = items.find((i) => i.id === item.id);
+                const blocker = orig ? getBlocker(orig) : null;
+                if (blocker) {
+                  blockedToast(blocker.title);
+                  return;
+                }
+                toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
+              }}
+
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
               renderColumnHeaderExtra={(key) =>
@@ -436,6 +486,8 @@ export default function SprintBoard() {
         onSubmit={(draft) => createMutation.mutate(draft)}
         submitting={createMutation.isPending}
         profiles={profiles as any}
+        dependencyOptions={projectTasks as any}
+
       />
 
       {/* Novo modal de detalhe com edição inline */}
