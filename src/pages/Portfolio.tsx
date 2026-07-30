@@ -5,6 +5,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -26,6 +32,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   FolderKanban,
+  Info,
   LayoutGrid,
   ListFilter,
   Timer,
@@ -37,7 +44,9 @@ import { cn } from "@/lib/utils";
 import { healthFromScore } from "@/lib/roadmap-metrics";
 import {
   ProjectsComparisonTable,
+  HEALTH_EXPLANATION,
   type PortfolioProjectRow,
+
 } from "@/components/portfolio/ProjectsComparisonTable";
 import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchive";
 
@@ -116,6 +125,7 @@ function KpiCard({
   delta,
   highlight,
   badge,
+  info,
 }: {
   icon: any;
   label: string;
@@ -123,6 +133,7 @@ function KpiCard({
   delta?: React.ReactNode;
   highlight?: string;
   badge?: string;
+  info?: string;
 }) {
   return (
     <Card className={cn("p-4 flex items-center gap-3 min-w-0", highlight && "border-2", highlight)}>
@@ -130,8 +141,27 @@ function KpiCard({
         <Icon className="h-5 w-5" />
       </div>
       <div className="min-w-0">
-        <div className="text-xs text-muted-foreground truncate">{label}</div>
+        <div className="text-xs text-muted-foreground flex items-center gap-1 min-w-0">
+          <span className="truncate">{label}</span>
+          {info && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Como este indicador é calculado"
+                  className="shrink-0 text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+                >
+                  <Info className="h-3.5 w-3.5" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-80 text-xs leading-relaxed">
+                {info}
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
         <div className="text-xl font-semibold tabular-nums truncate">{value}</div>
+
         <div className="flex items-center gap-1.5 flex-wrap">
           {delta}
           {badge && (
@@ -242,19 +272,28 @@ export default function Portfolio() {
     enabled: visibleProjectIds.length > 0,
   });
 
-  const avgHealth = healthFromScore(
-    kpis?.avg_health ?? null,
-    kpis?.avg_health == null ? 0 : 3
-  );
   const partialProjects = filteredRows.filter(
     (r) => r.health_sprints > 0 && r.health_sprints < 3
   ).length;
 
   const projectOptions = rows.map((r) => ({ id: r.project_id, name: r.name }));
 
+  /** Resumo textual dos filtros ativos — usado no CSV/impressão. */
+  const filterSummary = useMemo(() => {
+    const parts = [periodLabels[period]];
+    if (status !== "all") {
+      parts.push(statusOptions.find((o) => o.value === status)?.label ?? status);
+    }
+    if (selectedProjects.length) {
+      parts.push(`${selectedProjects.length} projeto(s) selecionado(s)`);
+    }
+    return parts.join(" · ");
+  }, [period, status, selectedProjects]);
+
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur">
+      <header className="no-print sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur">
         <div className="w-full px-6 lg:px-10 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
@@ -282,7 +321,7 @@ export default function Portfolio() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-print flex flex-wrap items-center gap-2">
             <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
               <SelectTrigger className="h-9 w-[180px] text-xs">
                 <SelectValue />
@@ -412,15 +451,9 @@ export default function Portfolio() {
                   <Delta current={kpis?.avg_health ?? null} previous={prevKpis?.avg_health ?? null} />
                 }
                 badge={partialProjects > 0 ? "Dados parciais" : undefined}
+                info={HEALTH_EXPLANATION}
               />
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground/80 max-w-3xl">
-              O Health Score de cada projeto é a média de conclusão das suas 3 últimas sprints
-              finalizadas. Projetos com 1 ou 2 sprints finalizadas usam as sprints disponíveis e
-              recebem o selo <Badge variant="secondary" className="text-[9px] align-middle">Dados parciais</Badge>{" "}
-              — em vez de uma nota baixa artificial. Projetos sem sprint finalizada aparecem como
-              "sem dados". A variação compara com o período imediatamente anterior de mesmo tamanho.
-            </p>
           </>
         )}
 
@@ -429,20 +462,25 @@ export default function Portfolio() {
         ) : (
           <ProjectsComparisonTable
             rows={filteredRows}
+            filterSummary={filterSummary}
             onSelect={(id) => navigate(`/roadmap?project=${id}`)}
+
           />
         )}
 
-        {loadingItems ? (
-          <Skeleton className="h-[60vh] min-h-[420px] rounded-xl" />
-        ) : (
-          <CompletedTasksArchive
-            title="Histórico global de tarefas concluídas"
-            items={doneItems as any}
-            sprints={sprints}
-            projects={projectOptions}
-          />
-        )}
+        <div className="no-print">
+          {loadingItems ? (
+            <Skeleton className="h-[60vh] min-h-[420px] rounded-xl" />
+          ) : (
+            <CompletedTasksArchive
+              title="Histórico global de tarefas concluídas"
+              items={doneItems as any}
+              sprints={sprints}
+              projects={projectOptions}
+            />
+          )}
+        </div>
+
       </main>
     </div>
   );

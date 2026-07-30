@@ -10,7 +10,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Search, Clock, User as UserIcon, Gauge } from "lucide-react";
+import {
+  Search,
+  Clock,
+  User as UserIcon,
+  Gauge,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -55,7 +63,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
   const [period, setPeriod] = useState<string>("all");
   const [sprintId, setSprintId] = useState<string>("all");
   const [projectId, setProjectId] = useState<string>("all");
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [page, setPage] = useState(1);
 
   const projectNameById = useMemo(
     () => new Map((projects ?? []).map((p) => [p.id, p.name])),
@@ -83,7 +91,25 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
       );
   }, [items, q, type, priority, period, sprintId, projectId]);
 
-  const visible = filtered.slice(0, limit);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  // Clampa a página quando os filtros reduzem o total (evita página vazia).
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const visible = filtered.slice(start, start + PAGE_SIZE);
+
+  /** Janela de páginas: 1 … n-1 [n] n+1 … total */
+  const pageNumbers = useMemo<(number | "…")[]>(() => {
+    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1);
+    const set = new Set<number>([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+    const pages = [...set].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b);
+    const out: (number | "…")[] = [];
+    pages.forEach((p, i) => {
+      if (i > 0 && p - (pages[i - 1] as number) > 1) out.push("…");
+      out.push(p);
+    });
+    return out;
+  }, [totalPages, currentPage]);
+
 
   return (
     <Card className="flex flex-col overflow-hidden h-[60vh] min-h-[420px]">
@@ -93,16 +119,17 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
             <h3 className="font-semibold">{title ?? "Histórico de tarefas concluídas"}</h3>
 
             <p className="text-xs text-muted-foreground">
-              {filtered.length} tarefa{filtered.length === 1 ? "" : "s"} — mostrando {Math.min(limit, filtered.length)}
+              {filtered.length} tarefa{filtered.length === 1 ? "" : "s"} — página {currentPage} de {totalPages}
             </p>
           </div>
+
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
-                setLimit(PAGE_SIZE);
+                setPage(1);
               }}
               placeholder="Buscar tarefa..."
               className="pl-8 h-9"
@@ -111,7 +138,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
         </div>
         <div className={cn("grid grid-cols-2 gap-2", projects ? "md:grid-cols-5" : "md:grid-cols-4")}>
           {projects && (
-            <Select value={projectId} onValueChange={(v) => { setProjectId(v); setLimit(PAGE_SIZE); }}>
+            <Select value={projectId} onValueChange={(v) => { setProjectId(v); setPage(1); }}>
               <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Projeto" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os projetos</SelectItem>
@@ -122,7 +149,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
             </Select>
           )}
 
-          <Select value={type} onValueChange={(v) => { setType(v); setLimit(PAGE_SIZE); }}>
+          <Select value={type} onValueChange={(v) => { setType(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Tipo" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os tipos</SelectItem>
@@ -132,7 +159,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
               <SelectItem value="N8N">N8N</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={priority} onValueChange={(v) => { setPriority(v); setLimit(PAGE_SIZE); }}>
+          <Select value={priority} onValueChange={(v) => { setPriority(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Prioridade" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas prioridades</SelectItem>
@@ -142,7 +169,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
               <SelectItem value="low">Baixa</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={period} onValueChange={(v) => { setPeriod(v); setLimit(PAGE_SIZE); }}>
+          <Select value={period} onValueChange={(v) => { setPeriod(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Período" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todo o período</SelectItem>
@@ -150,7 +177,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
               <SelectItem value="90d">Últimos 90 dias</SelectItem>
             </SelectContent>
           </Select>
-          <Select value={sprintId} onValueChange={(v) => { setSprintId(v); setLimit(PAGE_SIZE); }}>
+          <Select value={sprintId} onValueChange={(v) => { setSprintId(v); setPage(1); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Sprint" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todas as sprints</SelectItem>
@@ -227,14 +254,56 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
           </ul>
         )}
 
-        {visible.length < filtered.length && (
-          <div className="pt-4 flex justify-center">
-            <Button variant="outline" size="sm" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
-              Carregar mais
+      </div>
+
+      {filtered.length > PAGE_SIZE && (
+        <div className="border-t bg-card px-3 py-2 md:px-4 flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {start + 1}–{start + visible.length} de {filtered.length}
+          </span>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2"
+              disabled={currentPage <= 1}
+              onClick={() => setPage(currentPage - 1)}
+              aria-label="Página anterior"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            {pageNumbers.map((p, idx) =>
+              p === "…" ? (
+                <span key={`gap-${idx}`} className="px-1 text-xs text-muted-foreground">
+                  …
+                </span>
+              ) : (
+                <Button
+                  key={p}
+                  variant={p === currentPage ? "default" : "outline"}
+                  size="sm"
+                  className="h-8 min-w-8 px-2 tabular-nums"
+                  onClick={() => setPage(p as number)}
+                  aria-current={p === currentPage ? "page" : undefined}
+                >
+                  {p}
+                </Button>
+              )
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage(currentPage + 1)}
+              aria-label="Próxima página"
+            >
+              <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </Card>
+
   );
 }
