@@ -75,12 +75,13 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
       .filter((i) => (type === "all" ? true : (i.task_type ?? "") === type))
       .filter((i) => (priority === "all" ? true : i.priority === priority))
       .filter((i) => (sprintId === "all" ? true : i.sprint_id === sprintId))
+      .filter((i) => (projectId === "all" ? true : i.project_id === projectId))
       .filter((i) => (cutoff ? new Date(i.updated_at).getTime() >= cutoff : true))
       .filter((i) => (q ? i.title.toLowerCase().includes(q.toLowerCase()) : true))
       .sort(
         (a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
       );
-  }, [items, q, type, priority, period, sprintId]);
+  }, [items, q, type, priority, period, sprintId, projectId]);
 
   const visible = filtered.slice(0, limit);
 
@@ -89,7 +90,8 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
       <div className="sticky top-0 z-10 bg-card border-b p-3 md:p-4 space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
-            <h3 className="font-semibold">Histórico de tarefas concluídas</h3>
+            <h3 className="font-semibold">{title ?? "Histórico de tarefas concluídas"}</h3>
+
             <p className="text-xs text-muted-foreground">
               {filtered.length} tarefa{filtered.length === 1 ? "" : "s"} — mostrando {Math.min(limit, filtered.length)}
             </p>
