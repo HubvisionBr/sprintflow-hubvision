@@ -33,24 +33,35 @@ type Item = {
   assignee_id: string | null;
   estimated_hours: number | null;
   difficulty_level: string | null;
+  project_id?: string | null;
 };
 
 type Props = {
   items: Item[];
   sprints: { id: string; title: string }[];
   onOpenTask?: (item: any) => void;
+  /** Quando informado, habilita a coluna e o filtro de projeto (modo portfólio). */
+  projects?: { id: string; name: string }[];
+  title?: string;
 };
 
 const PAGE_SIZE = 15;
 
-export function CompletedTasksArchive({ items, sprints, onOpenTask }: Props) {
+export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, title }: Props) {
   const profileMap = useProfileMap();
   const [q, setQ] = useState("");
   const [type, setType] = useState<string>("all");
   const [priority, setPriority] = useState<string>("all");
   const [period, setPeriod] = useState<string>("all");
   const [sprintId, setSprintId] = useState<string>("all");
+  const [projectId, setProjectId] = useState<string>("all");
   const [limit, setLimit] = useState(PAGE_SIZE);
+
+  const projectNameById = useMemo(
+    () => new Map((projects ?? []).map((p) => [p.id, p.name])),
+    [projects]
+  );
+
 
   const filtered = useMemo(() => {
     const now = Date.now();
