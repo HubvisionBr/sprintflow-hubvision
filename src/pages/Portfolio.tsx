@@ -293,7 +293,7 @@ export default function Portfolio() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur">
+      <header className="no-print sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur">
         <div className="w-full px-6 lg:px-10 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
