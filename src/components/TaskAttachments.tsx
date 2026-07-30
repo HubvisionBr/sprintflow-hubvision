@@ -165,46 +165,71 @@ export function TaskAttachments({
     onError: (err) => notifyError(err),
   });
 
-  return (
-    <div>
-      <h4 className="text-sm font-semibold text-muted-foreground mb-2 flex items-center gap-1.5">
-        <Paperclip className="h-4 w-4" /> Anexos ({attachments.length})
-      </h4>
+  const showDropzone = canEdit && (dragOver || uploading || attachments.length === 0);
 
-      {canEdit && (
+  return (
+    <section
+      className="rounded-xl border border-border/60 bg-muted/20 p-4 transition-colors duration-200"
+      onDragOver={
+        canEdit
+          ? (e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }
+          : undefined
+      }
+      onDragLeave={canEdit ? () => setDragOver(false) : undefined}
+      onDrop={
+        canEdit
+          ? (e) => {
+              e.preventDefault();
+              setDragOver(false);
+              if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+            }
+          : undefined
+      }
+    >
+      <header className="mb-3 flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+          <Paperclip className="h-3.5 w-3.5" /> Anexos ({attachments.length})
+        </h4>
+        {canEdit && attachments.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 gap-1 px-2 text-xs transition-colors duration-200"
+            onClick={() => inputRef.current?.click()}
+          >
+            <Upload className="h-3 w-3" /> Adicionar arquivo
+          </Button>
+        )}
+      </header>
+
+      <input
+        ref={inputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => e.target.files && handleFiles(e.target.files)}
+      />
+
+      {showDropzone && (
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
-          }}
           onClick={() => inputRef.current?.click()}
           className={cn(
-            "cursor-pointer rounded-lg border-2 border-dashed p-4 text-center transition-colors mb-2",
+            "mb-2 cursor-pointer rounded-lg border border-dashed p-4 text-center transition-all duration-200",
             dragOver
               ? "border-primary bg-primary/5"
-              : "border-border/60 hover:border-primary/50 hover:bg-muted/20"
+              : "border-border/60 hover:border-primary/50 hover:bg-background/60"
           )}
         >
-          <input
-            ref={inputRef}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => e.target.files && handleFiles(e.target.files)}
-          />
           {uploading ? (
             <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" /> Enviando...
             </div>
           ) : (
             <div className="flex flex-col items-center gap-1 text-muted-foreground">
-              <Upload className="h-5 w-5" />
+              <Upload className="h-4 w-4" />
               <p className="text-xs">
                 <span className="font-medium text-foreground">Arraste arquivos</span> ou clique para enviar
               </p>
@@ -215,7 +240,7 @@ export function TaskAttachments({
       )}
 
       {attachments.length > 0 ? (
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {attachments.map((att) => (
             <AttachmentThumb
               key={att.id}
@@ -228,9 +253,7 @@ export function TaskAttachments({
         </div>
       ) : (
         !canEdit && (
-          <p className="text-xs text-muted-foreground bg-muted/20 p-3 rounded-lg border border-border/50">
-            Nenhum anexo.
-          </p>
+          <p className="text-sm text-muted-foreground/70">Nenhum arquivo anexado.</p>
         )
       )}
 
