@@ -231,7 +231,8 @@ export function TaskCreateModal({
           <section className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
             <SectionTitle>Configurações</SectionTitle>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4">
+
               <div className="space-y-1.5">
                 <FieldLabel icon={User}>Responsável</FieldLabel>
                 <Select
@@ -251,19 +252,8 @@ export function TaskCreateModal({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-1.5">
-                <FieldLabel icon={Clock3}>Tempo estimado (h)</FieldLabel>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  value={draft.estimated_hours}
-                  onChange={(e) => setDraft({ ...draft, estimated_hours: e.target.value })}
-                  placeholder="Ex: 2.5"
-                  className={fieldClass}
-                />
-              </div>
             </div>
+
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
