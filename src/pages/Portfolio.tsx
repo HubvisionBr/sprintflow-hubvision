@@ -303,22 +303,30 @@ export default function Portfolio() {
               Sprint<span className="text-primary">Flow</span>
             </span>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => navigate("/dashboard")}>
-            <ArrowLeft className="mr-2 h-4 w-4" /> Meus Projetos
-          </Button>
         </div>
       </header>
 
       <main className="flex-1 w-full px-6 lg:px-10 py-10 animate-fade-in space-y-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-              <LayoutGrid className="h-3.5 w-3.5" /> Visão agregada
+          <div className="flex items-center gap-3 min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate("/dashboard")}
+              aria-label="Voltar para projetos"
+              className="shrink-0"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+                <LayoutGrid className="h-3.5 w-3.5" /> Visão agregada
+              </div>
+              <h1 className="font-display text-3xl font-bold tracking-tight">Visão geral</h1>
+              <p className="text-muted-foreground mt-1.5 text-sm">
+                Desempenho consolidado de todos os projetos do workspace.
+              </p>
             </div>
-            <h1 className="font-display text-3xl font-bold tracking-tight">Visão geral</h1>
-            <p className="text-muted-foreground mt-1.5 text-sm">
-              Desempenho consolidado de todos os projetos do workspace.
-            </p>
           </div>
 
           <div className="no-print flex flex-wrap items-center gap-2">
