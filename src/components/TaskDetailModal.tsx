@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
@@ -38,12 +38,21 @@ import {
 import {
   User,
   Clock,
-  Gauge,
+  Mountain,
   Pencil,
   MoreVertical,
   Trash2,
   Check,
   X,
+  AlignLeft,
+  SlidersHorizontal,
+  Link2,
+  Tag,
+  FolderKanban,
+  CalendarDays,
+  ArrowDown,
+  CircleDot,
+  CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -57,7 +66,6 @@ import {
   difficultyLabels,
   taskTypes,
   taskTypeColors,
-  TypeBadge,
 } from "@/lib/task-constants";
 import { TaskActivityLog } from "./TaskActivityLog";
 import { TaskComments } from "./TaskComments";
@@ -76,6 +84,132 @@ interface Task {
   estimated_hours: number | null;
   user_id: string;
 }
+
+interface RelatedTask {
+  id: string;
+  title: string;
+  status: string;
+}
+
+interface TaskMeta {
+  created_at: string | null;
+  updated_at: string | null;
+  due_date: string | null;
+  project_name: string | null;
+  dependency: RelatedTask | null;
+  dependents: RelatedTask[];
+}
+
+/* ---------- helpers ---------- */
+
+function relativeTime(iso?: string | null) {
+  if (!iso) return null;
+  const diff = Date.now() - new Date(iso).getTime();
+  const min = Math.round(diff / 60000);
+  if (min < 1) return "agora mesmo";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h}h`;
+  const d = Math.round(h / 24);
+  if (d < 30) return `há ${d} ${d === 1 ? "dia" : "dias"}`;
+  const m = Math.round(d / 30);
+  return `há ${m} ${m === 1 ? "mês" : "meses"}`;
+}
+
+function shortName(email?: string | null) {
+  if (!email) return "Desconhecido";
+  return email.split("@")[0];
+}
+
+function SectionCard({
+  icon: Icon,
+  title,
+  action,
+  children,
+  className,
+}: {
+  icon: React.ElementType;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      className={cn(
+        "rounded-xl border border-border/60 bg-muted/20 p-4 transition-colors duration-200",
+        className
+      )}
+    >
+      <header className="mb-3 flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+          <Icon className="h-3.5 w-3.5" />
+          {title}
+        </h4>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function DetailRow({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: React.ElementType;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[150px_1fr] sm:items-center sm:gap-3">
+      <span className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+        <Icon className="h-3.5 w-3.5 shrink-0 opacity-70" />
+        {label}
+      </span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+const controlClass =
+  "h-9 rounded-lg border-border/70 bg-background text-sm shadow-none transition-all duration-200 ease-out " +
+  "hover:border-border focus:ring-2 focus:ring-primary/25 focus:border-primary focus:ring-offset-0";
+
+function RelatedTaskRow({
+  item,
+  onSelect,
+}: {
+  item: RelatedTask;
+  onSelect?: (id: string) => void;
+}) {
+  const done = item.status === "done";
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect?.(item.id)}
+      className="group flex w-full items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors duration-200 hover:border-border/60 hover:bg-background"
+    >
+      {done ? (
+        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
+      ) : (
+        <CircleDot className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+      )}
+      <span className="min-w-0 flex-1 truncate text-sm group-hover:text-primary">{item.title}</span>
+      <span
+        className={cn(
+          "shrink-0 rounded-full px-2 py-0.5 text-[10px]",
+          statusBadgeColors[item.status]
+        )}
+      >
+        {statusLabels[item.status] ?? item.status}
+      </span>
+    </button>
+  );
+}
+
+/* ---------- component ---------- */
 
 export function TaskDetailModal({
   task,
@@ -120,6 +254,44 @@ export function TaskDetailModal({
     }
   }, [task?.id]);
 
+  const { data: meta } = useQuery<TaskMeta | null>({
+    queryKey: ["task-meta", task?.id],
+    enabled: !!task?.id && open,
+    queryFn: async () => {
+      const { data: row, error } = await (supabase.from("roadmap_items") as any)
+        .select("created_at, updated_at, due_date, project_id, depends_on_task_id")
+        .eq("id", task!.id)
+        .maybeSingle();
+      if (error) throw error;
+      if (!row) return null;
+
+      const [projectRes, depRes, dependentsRes] = await Promise.all([
+        row.project_id
+          ? (supabase.from("projects") as any).select("name").eq("id", row.project_id).maybeSingle()
+          : Promise.resolve({ data: null }),
+        row.depends_on_task_id
+          ? (supabase.from("roadmap_items") as any)
+              .select("id, title, status")
+              .eq("id", row.depends_on_task_id)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        (supabase.from("roadmap_items") as any)
+          .select("id, title, status")
+          .eq("depends_on_task_id", task!.id)
+          .order("created_at", { ascending: true }),
+      ]);
+
+      return {
+        created_at: row.created_at ?? null,
+        updated_at: row.updated_at ?? null,
+        due_date: row.due_date ?? null,
+        project_name: projectRes?.data?.name ?? null,
+        dependency: (depRes?.data as RelatedTask) ?? null,
+        dependents: (dependentsRes?.data ?? []) as RelatedTask[],
+      };
+    },
+  });
+
   const patchMutation = useMutation({
     mutationFn: async (patch: Record<string, any>) => {
       const { error } = await (supabase.from("roadmap_items") as any).update(patch).eq("id", task!.id);
@@ -127,6 +299,7 @@ export function TaskDetailModal({
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey });
+      qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
       onUpdated?.();
       toast.success("Salvo", { duration: 1500 });
     },
@@ -157,14 +330,81 @@ export function TaskDetailModal({
     patchMutation.mutate({ status: v });
   };
 
+  const creator = shortName(profileMap.get(task.user_id));
+  const createdAgo = relativeTime(meta?.created_at);
+  const updatedAgo = relativeTime(meta?.updated_at);
+  const dependency = meta?.dependency ?? null;
+  const dependents = meta?.dependents ?? [];
+
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[620px] max-h-[90vh] p-0 flex flex-col gap-0">
-          <DialogHeader className="p-5 pb-3 border-b space-y-3">
-            {/* Badges row = inline editable */}
-            <div className="flex items-center flex-wrap gap-2 pr-8">
-              {/* Priority */}
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[680px] max-h-[90vh] p-0 flex flex-col gap-0 rounded-xl border-border/70 overflow-hidden">
+          {/* ---------- Header ---------- */}
+          <DialogHeader className="space-y-3 border-b border-border/60 px-6 py-5">
+            <div className="flex items-start gap-2">
+              {editingTitle ? (
+                <div className="flex flex-1 items-center gap-2">
+                  <Input
+                    autoFocus
+                    value={titleDraft}
+                    onChange={(e) => setTitleDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        if (titleDraft.trim()) {
+                          patchMutation.mutate({ title: titleDraft.trim() });
+                          setEditingTitle(false);
+                        }
+                      } else if (e.key === "Escape") {
+                        setTitleDraft(task.title);
+                        setEditingTitle(false);
+                      }
+                    }}
+                    className={cn(controlClass, "h-10 text-lg font-semibold")}
+                  />
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={() => {
+                      if (titleDraft.trim()) {
+                        patchMutation.mutate({ title: titleDraft.trim() });
+                        setEditingTitle(false);
+                      }
+                    }}
+                  >
+                    <Check className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={() => {
+                      setTitleDraft(task.title);
+                      setEditingTitle(false);
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <DialogTitle
+                  className={cn(
+                    "group flex flex-1 items-start gap-2 pr-8 text-[22px] font-semibold leading-tight tracking-[-0.02em] break-words",
+                    canEdit && "cursor-text transition-colors hover:text-primary"
+                  )}
+                  onClick={() => canEdit && setEditingTitle(true)}
+                >
+                  <span className="flex-1">{task.title}</span>
+                  {canEdit && (
+                    <Pencil className="mt-1.5 h-4 w-4 shrink-0 opacity-0 transition-opacity group-hover:opacity-50" />
+                  )}
+                </DialogTitle>
+              )}
+            </div>
+
+            {/* Badges abaixo do título */}
+            <div className="flex flex-wrap items-center gap-2 pr-8">
               <Select
                 value={task.priority}
                 onValueChange={(v) => patchMutation.mutate({ priority: v })}
@@ -172,7 +412,7 @@ export function TaskDetailModal({
               >
                 <SelectTrigger
                   className={cn(
-                    "h-7 w-auto gap-1.5 rounded-full border-0 px-2.5 text-xs font-medium",
+                    "h-7 w-auto gap-1.5 rounded-full border-0 px-2.5 text-xs font-medium shadow-none transition-opacity duration-200 hover:opacity-90 focus:ring-0 focus:ring-offset-0",
                     priorityColors[task.priority]
                   )}
                 >
@@ -187,11 +427,10 @@ export function TaskDetailModal({
                 </SelectContent>
               </Select>
 
-              {/* Status */}
               <Select value={task.status} onValueChange={handleStatusChange} disabled={!canEdit}>
                 <SelectTrigger
                   className={cn(
-                    "h-7 w-auto gap-1.5 rounded-full border-0 px-2.5 text-xs font-medium",
+                    "h-7 w-auto gap-1.5 rounded-full border-0 px-2.5 text-xs font-medium shadow-none transition-opacity duration-200 hover:opacity-90 focus:ring-0 focus:ring-offset-0",
                     statusBadgeColors[task.status]
                   )}
                 >
@@ -206,20 +445,17 @@ export function TaskDetailModal({
                 </SelectContent>
               </Select>
 
-              {/* Type */}
               <Select
                 value={task.task_type ?? "none"}
-                onValueChange={(v) =>
-                  patchMutation.mutate({ task_type: v === "none" ? null : v })
-                }
+                onValueChange={(v) => patchMutation.mutate({ task_type: v === "none" ? null : v })}
                 disabled={!canEdit}
               >
                 <SelectTrigger
                   className={cn(
-                    "h-7 w-auto gap-1.5 rounded border-0 px-2 text-[10px] font-bold uppercase tracking-wide",
+                    "h-7 w-auto gap-1.5 rounded border-0 px-2 text-[10px] font-bold uppercase tracking-wide shadow-none transition-opacity duration-200 hover:opacity-90 focus:ring-0 focus:ring-offset-0",
                     task.task_type
                       ? taskTypeColors[task.task_type]
-                      : "bg-muted text-muted-foreground border border-dashed"
+                      : "border border-dashed bg-muted text-muted-foreground"
                   )}
                 >
                   <SelectValue placeholder="Tipo" />
@@ -237,12 +473,7 @@ export function TaskDetailModal({
               <div className="ml-auto">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
-                      aria-label="Mais ações"
-                    >
+                    <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Mais ações">
                       <MoreVertical className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>
@@ -261,83 +492,45 @@ export function TaskDetailModal({
               </div>
             </div>
 
-            {/* Title inline editable */}
-            {editingTitle ? (
-              <div className="flex items-center gap-2">
-                <Input
-                  autoFocus
-                  value={titleDraft}
-                  onChange={(e) => setTitleDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      if (titleDraft.trim()) {
-                        patchMutation.mutate({ title: titleDraft.trim() });
-                        setEditingTitle(false);
-                      }
-                    } else if (e.key === "Escape") {
-                      setTitleDraft(task.title);
-                      setEditingTitle(false);
-                    }
-                  }}
-                  className="text-lg font-semibold"
-                />
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-8 w-8"
-                  onClick={() => {
-                    if (titleDraft.trim()) {
-                      patchMutation.mutate({ title: titleDraft.trim() });
-                      setEditingTitle(false);
-                    }
-                  }}
-                >
-                  <Check className="h-4 w-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-8 w-8"
-                  onClick={() => {
-                    setTitleDraft(task.title);
-                    setEditingTitle(false);
-                  }}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            ) : (
-              <DialogTitle
-                className={cn(
-                  "text-xl leading-tight break-words group flex items-start gap-2",
-                  canEdit && "cursor-text hover:text-primary transition-colors"
-                )}
-                onClick={() => canEdit && setEditingTitle(true)}
-              >
-                <span className="flex-1">{task.title}</span>
-                {canEdit && (
-                  <Pencil className="h-4 w-4 opacity-0 group-hover:opacity-50 transition-opacity shrink-0 mt-1" />
-                )}
-              </DialogTitle>
-            )}
+            {/* Metadados */}
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted-foreground/80">
+              <span>
+                Criada por <span className="font-medium text-foreground/80">{creator}</span>
+              </span>
+              {createdAgo && (
+                <>
+                  <span aria-hidden>•</span>
+                  <span>{createdAgo}</span>
+                </>
+              )}
+              {updatedAgo && (
+                <>
+                  <span aria-hidden>•</span>
+                  <span>Atualizada {updatedAgo}</span>
+                </>
+              )}
+            </p>
           </DialogHeader>
 
-          <div className="flex-1 overflow-y-auto p-5 space-y-5">
-            {/* Description */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <h4 className="text-sm font-semibold text-muted-foreground">Descrição</h4>
-                {canEdit && !editingDesc && (
+          {/* ---------- Body ---------- */}
+          <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
+            {/* 1. Descrição */}
+            <SectionCard
+              icon={AlignLeft}
+              title="Descrição"
+              action={
+                canEdit && !editingDesc ? (
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-7 px-2 text-xs"
+                    className="h-7 gap-1 px-2 text-xs transition-colors duration-200"
                     onClick={() => setEditingDesc(true)}
                   >
-                    <Pencil className="h-3 w-3 mr-1" /> Editar
+                    <Pencil className="h-3 w-3" /> Editar
                   </Button>
-                )}
-              </div>
+                ) : null
+              }
+            >
               {editingDesc ? (
                 <div className="space-y-2">
                   <Textarea
@@ -346,7 +539,7 @@ export function TaskDetailModal({
                     onChange={(e) => setDescDraft(e.target.value)}
                     rows={5}
                     placeholder="Adicione detalhes, critérios de aceite..."
-                    className="min-h-[120px]"
+                    className="min-h-[130px] rounded-lg border-border/70 bg-background shadow-none transition-all duration-200 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
                   />
                   <div className="flex justify-end gap-2">
                     <Button
@@ -361,85 +554,55 @@ export function TaskDetailModal({
                     </Button>
                     <Button
                       size="sm"
+                      className="gap-1.5 transition-all duration-200 hover:shadow-md hover:shadow-primary/20"
                       onClick={() => {
                         patchMutation.mutate({ description: descDraft });
                         setEditingDesc(false);
                       }}
                     >
-                      Salvar
+                      <Check className="h-3.5 w-3.5" /> Salvar
                     </Button>
                   </div>
                 </div>
               ) : (
                 <p
                   className={cn(
-                    "text-sm bg-muted/20 p-3 rounded-lg border border-border/50 whitespace-pre-wrap break-words min-h-[60px]",
-                    !task.description && "text-muted-foreground italic"
+                    "min-h-[64px] whitespace-pre-wrap break-words rounded-lg bg-background/60 p-3.5 text-[15px] leading-relaxed",
+                    !task.description && "italic text-muted-foreground"
                   )}
                 >
                   {task.description || "Nenhuma descrição."}
                 </p>
               )}
-            </div>
+            </SectionCard>
 
-            {/* Meta grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {/* Assignee */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
-                  <User className="h-3 w-3" /> Responsável
-                </label>
-                <Select
-                  value={task.assignee_id ?? "none"}
-                  onValueChange={(v) =>
-                    patchMutation.mutate({ assignee_id: v === "none" ? null : v })
-                  }
-                  disabled={!canEdit}
-                >
-                  <SelectTrigger className="h-9 text-sm">
-                    <SelectValue placeholder="Não atribuído" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Não atribuído</SelectItem>
-                    {profiles.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.email}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            {/* 2. Detalhes */}
+            <SectionCard icon={SlidersHorizontal} title="Detalhes">
+              <div className="space-y-3">
+                <DetailRow icon={User} label="Responsável">
+                  <Select
+                    value={task.assignee_id ?? "none"}
+                    onValueChange={(v) =>
+                      patchMutation.mutate({ assignee_id: v === "none" ? null : v })
+                    }
+                    disabled={!canEdit}
+                  >
+                    <SelectTrigger className={controlClass}>
+                      <SelectValue placeholder="Não atribuído" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Não atribuído</SelectItem>
+                      {profiles.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.email}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </DetailRow>
 
-              {/* Difficulty */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
-                  <Gauge className="h-3 w-3" /> Dificuldade
-                </label>
-                <Select
-                  value={task.difficulty_level ?? "medium"}
-                  onValueChange={(v) => patchMutation.mutate({ difficulty_level: v })}
-                  disabled={!canEdit}
-                >
-                  <SelectTrigger className="h-9 text-sm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(difficultyLabels).map(([k, v]) => (
-                      <SelectItem key={k} value={k}>
-                        {v}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Hours */}
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
-                  <Clock className="h-3 w-3" /> Tempo (h)
-                </label>
-                {editingHours ? (
-                  <div className="flex gap-1">
+                <DetailRow icon={Clock} label="Tempo estimado">
+                  {editingHours ? (
                     <Input
                       autoFocus
                       type="number"
@@ -463,26 +626,117 @@ export function TaskDetailModal({
                         });
                         setEditingHours(false);
                       }}
-                      className="h-9 text-sm"
+                      className={controlClass}
                     />
-                  </div>
-                ) : (
-                  <button
+                  ) : (
+                    <button
+                      disabled={!canEdit}
+                      onClick={() => setEditingHours(true)}
+                      className={cn(
+                        "flex h-9 w-full items-center justify-between rounded-lg border border-border/70 bg-background px-3 text-left text-sm transition-all duration-200",
+                        canEdit && "cursor-text hover:border-border hover:bg-muted/30",
+                        !task.estimated_hours && "italic text-muted-foreground"
+                      )}
+                    >
+                      {task.estimated_hours != null ? `${task.estimated_hours}h` : "Não definido"}
+                      {canEdit && <Pencil className="h-3 w-3 opacity-40" />}
+                    </button>
+                  )}
+                </DetailRow>
+
+                <DetailRow icon={Mountain} label="Dificuldade">
+                  <Select
+                    value={task.difficulty_level ?? "medium"}
+                    onValueChange={(v) => patchMutation.mutate({ difficulty_level: v })}
                     disabled={!canEdit}
-                    onClick={() => setEditingHours(true)}
-                    className={cn(
-                      "h-9 w-full flex items-center justify-between rounded-md border border-input bg-background px-3 text-sm text-left transition-colors",
-                      canEdit && "hover:border-primary/50 hover:bg-muted/30 cursor-text",
-                      !task.estimated_hours && "text-muted-foreground italic"
-                    )}
                   >
-                    {task.estimated_hours != null ? `${task.estimated_hours}h` : "Não definido"}
-                    {canEdit && <Pencil className="h-3 w-3 opacity-40" />}
-                  </button>
+                    <SelectTrigger className={controlClass}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(difficultyLabels).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </DetailRow>
+
+                <DetailRow icon={Tag} label="Tipo">
+                  <span className="text-[15px]">
+                    {task.task_type ?? <span className="text-muted-foreground">Sem tipo</span>}
+                  </span>
+                </DetailRow>
+
+                {meta?.project_name && (
+                  <DetailRow icon={FolderKanban} label="Projeto">
+                    <span className="truncate text-[15px]">{meta.project_name}</span>
+                  </DetailRow>
+                )}
+
+                {meta?.due_date && (
+                  <DetailRow icon={CalendarDays} label="Prazo">
+                    <span className="text-[15px]">
+                      {new Date(meta.due_date).toLocaleDateString("pt-BR")}
+                    </span>
+                  </DetailRow>
                 )}
               </div>
-            </div>
+            </SectionCard>
 
+            {/* 3. Dependências */}
+            <SectionCard icon={Link2} title="Dependências">
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <p className="text-[13px] font-medium text-muted-foreground">
+                    Esta tarefa depende de
+                  </p>
+                  {dependency ? (
+                    <RelatedTaskRow item={dependency} />
+                  ) : (
+                    <p className="px-2 text-sm text-muted-foreground/70">Nenhuma dependência.</p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-[13px] font-medium text-muted-foreground">
+                    Esta tarefa desbloqueia
+                  </p>
+                  {dependents.length > 0 ? (
+                    <div className="space-y-0.5">
+                      {dependents.map((d) => (
+                        <RelatedTaskRow key={d.id} item={d} />
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="px-2 text-sm text-muted-foreground/70">
+                      Nenhuma tarefa depende desta.
+                    </p>
+                  )}
+                </div>
+
+                {(dependency || dependents.length > 0) && (
+                  <div className="flex flex-col items-start gap-0.5 rounded-lg border border-dashed border-border/60 p-3 text-xs text-muted-foreground">
+                    {dependency && (
+                      <>
+                        <span className="truncate">{dependency.title}</span>
+                        <ArrowDown className="h-3 w-3 opacity-50" />
+                      </>
+                    )}
+                    <span className="font-medium text-foreground">Esta tarefa</span>
+                    {dependents.slice(0, 3).map((d) => (
+                      <span key={d.id} className="flex flex-col">
+                        <ArrowDown className="h-3 w-3 opacity-50" />
+                        <span className="truncate">{d.title}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </SectionCard>
+
+            {/* 4. Anexos / 5. Histórico / 6. Comentários */}
             <TaskAttachments taskId={task.id} canEdit={canEdit} />
             <TaskActivityLog taskId={task.id} />
             <TaskComments taskId={task.id} />
