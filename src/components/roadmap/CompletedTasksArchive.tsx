@@ -109,7 +109,19 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
             />
           </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <div className={cn("grid grid-cols-2 gap-2", projects ? "md:grid-cols-5" : "md:grid-cols-4")}>
+          {projects && (
+            <Select value={projectId} onValueChange={(v) => { setProjectId(v); setLimit(PAGE_SIZE); }}>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Projeto" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os projetos</SelectItem>
+                {projects.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
           <Select value={type} onValueChange={(v) => { setType(v); setLimit(PAGE_SIZE); }}>
             <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Tipo" /></SelectTrigger>
             <SelectContent>
