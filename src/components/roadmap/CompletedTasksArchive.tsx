@@ -188,7 +188,13 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
                         <Badge variant="outline" className={cn("text-[10px]", priorityColors[i.priority])}>
                           {priorityLabels[i.priority]}
                         </Badge>
+                        {projects && i.project_id && (
+                          <Badge variant="secondary" className="text-[10px] max-w-[160px] truncate">
+                            {projectNameById.get(i.project_id) ?? "Projeto"}
+                          </Badge>
+                        )}
                       </div>
+
                       <div className="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground flex-wrap">
                         {i.assignee_id && (
                           <span className="inline-flex items-center gap-1">
