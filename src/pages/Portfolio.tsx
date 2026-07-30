@@ -272,15 +272,24 @@ export default function Portfolio() {
     enabled: visibleProjectIds.length > 0,
   });
 
-  const avgHealth = healthFromScore(
-    kpis?.avg_health ?? null,
-    kpis?.avg_health == null ? 0 : 3
-  );
   const partialProjects = filteredRows.filter(
     (r) => r.health_sprints > 0 && r.health_sprints < 3
   ).length;
 
   const projectOptions = rows.map((r) => ({ id: r.project_id, name: r.name }));
+
+  /** Resumo textual dos filtros ativos — usado no CSV/impressão. */
+  const filterSummary = useMemo(() => {
+    const parts = [periodLabels[period]];
+    if (status !== "all") {
+      parts.push(statusOptions.find((o) => o.value === status)?.label ?? status);
+    }
+    if (selectedProjects.length) {
+      parts.push(`${selectedProjects.length} projeto(s) selecionado(s)`);
+    }
+    return parts.join(" · ");
+  }, [period, status, selectedProjects]);
+
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
