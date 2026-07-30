@@ -253,12 +253,13 @@ export function TaskCreateModal({
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label>Status inicial</Label>
-              <div className="flex h-10 items-center rounded-md border border-dashed bg-muted/40 px-3 text-xs text-muted-foreground">
+              <Label className="text-muted-foreground">Status inicial</Label>
+              <p className="flex h-10 items-center text-xs text-muted-foreground">
                 Esta tarefa iniciará na coluna "A Fazer".
-              </div>
+              </p>
             </div>
           </div>
+
 
           <div className="space-y-1.5">
             <Label>Depende de (opcional)</Label>
