@@ -239,15 +239,12 @@ export function TaskDetailModal({
   const [titleDraft, setTitleDraft] = useState("");
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState("");
-  const [editingHours, setEditingHours] = useState(false);
-  const [hoursDraft, setHoursDraft] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
     if (task) {
       setTitleDraft(task.title);
       setDescDraft(task.description ?? "");
-      setHoursDraft(task.estimated_hours != null ? String(task.estimated_hours) : "");
       setEditingTitle(false);
       setEditingDesc(false);
       setEditingHours(false);
