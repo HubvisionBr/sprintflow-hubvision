@@ -468,16 +468,19 @@ export default function Portfolio() {
           />
         )}
 
-        {loadingItems ? (
-          <Skeleton className="h-[60vh] min-h-[420px] rounded-xl" />
-        ) : (
-          <CompletedTasksArchive
-            title="Histórico global de tarefas concluídas"
-            items={doneItems as any}
-            sprints={sprints}
-            projects={projectOptions}
-          />
-        )}
+        <div className="no-print">
+          {loadingItems ? (
+            <Skeleton className="h-[60vh] min-h-[420px] rounded-xl" />
+          ) : (
+            <CompletedTasksArchive
+              title="Histórico global de tarefas concluídas"
+              items={doneItems as any}
+              sprints={sprints}
+              projects={projectOptions}
+            />
+          )}
+        </div>
+
       </main>
     </div>
   );
