@@ -32,6 +32,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   FolderKanban,
+  Info,
   LayoutGrid,
   ListFilter,
   Timer,
