@@ -83,7 +83,11 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
       );
   }, [items, q, type, priority, period, sprintId, projectId]);
 
-  const visible = filtered.slice(0, limit);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  // Clampa a página quando os filtros reduzem o total (evita página vazia).
+  const currentPage = Math.min(page, totalPages);
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const visible = filtered.slice(start, start + PAGE_SIZE);
 
   return (
     <Card className="flex flex-col overflow-hidden h-[60vh] min-h-[420px]">
@@ -93,9 +97,10 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
             <h3 className="font-semibold">{title ?? "Histórico de tarefas concluídas"}</h3>
 
             <p className="text-xs text-muted-foreground">
-              {filtered.length} tarefa{filtered.length === 1 ? "" : "s"} — mostrando {Math.min(limit, filtered.length)}
+              {filtered.length} tarefa{filtered.length === 1 ? "" : "s"} — página {currentPage} de {totalPages}
             </p>
           </div>
+
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
