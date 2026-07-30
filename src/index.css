@@ -134,3 +134,36 @@
   display: none !important;
 }
 
+
+/* Versão print-friendly (Exportar PDF / Imprimir): mantém KPIs e tabela comparativa */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+
+  .animate-fade-in {
+    animation: none !important;
+  }
+
+  /* Evita quebrar cards e linhas de tabela no meio da página */
+  table,
+  tr,
+  .rounded-lg,
+  .rounded-xl {
+    break-inside: avoid;
+  }
+
+  /* Garante que a tabela caiba inteira na folha */
+  .overflow-x-auto,
+  .overflow-hidden {
+    overflow: visible !important;
+  }
+}
