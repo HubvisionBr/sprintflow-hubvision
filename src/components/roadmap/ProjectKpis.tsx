@@ -15,7 +15,9 @@ const toneMap: Record<HealthScore["tone"], string> = {
   success: "bg-success/15 text-success border-success/30",
   warning: "bg-warning/15 text-warning border-warning/30",
   destructive: "bg-destructive/15 text-destructive border-destructive/30",
+  muted: "bg-muted text-muted-foreground border-border",
 };
+
 
 function Kpi({
   icon: Icon,
