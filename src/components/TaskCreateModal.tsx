@@ -1,9 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Check, ChevronsUpDown, Lock, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -15,12 +26,18 @@ import {
   priorityLabels,
   difficultyLabels,
   statusLabels,
-  statusOrder,
+  statusBadgeColors,
   taskTypes,
   TypeBadge,
 } from "@/lib/task-constants";
 import { taskDraftSchema, firstZodMessage } from "@/lib/validation";
 import { toast } from "sonner";
+
+export interface DependencyOption {
+  id: string;
+  title: string;
+  status: string;
+}
 
 export interface NewTaskDraft {
   title: string;
@@ -31,6 +48,7 @@ export interface NewTaskDraft {
   estimated_hours: string;
   assignee_id: string;
   task_type: string;
+  depends_on_task_id: string | null;
 }
 
 const DEFAULT_DRAFT: NewTaskDraft = {
@@ -42,10 +60,12 @@ const DEFAULT_DRAFT: NewTaskDraft = {
   estimated_hours: "",
   assignee_id: "none",
   task_type: "none",
+  depends_on_task_id: null,
 };
 
 const DESC_MAX = 2000;
 const TITLE_MAX = 160;
+
 
 export function TaskCreateModal({
   open,
