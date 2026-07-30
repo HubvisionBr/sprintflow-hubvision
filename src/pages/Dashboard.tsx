@@ -327,7 +327,7 @@ export default function Dashboard() {
             onClick={() => navigate("/portfolio")}
             className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
           >
-            Portfólio
+            Visão geral
           </button>
         </div>
 

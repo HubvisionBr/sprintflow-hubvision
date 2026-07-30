@@ -315,7 +315,7 @@ export default function Portfolio() {
             <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
               <LayoutGrid className="h-3.5 w-3.5" /> Visão agregada
             </div>
-            <h1 className="font-display text-3xl font-bold tracking-tight">Portfólio</h1>
+            <h1 className="font-display text-3xl font-bold tracking-tight">Visão geral</h1>
             <p className="text-muted-foreground mt-1.5 text-sm">
               Desempenho consolidado de todos os projetos do workspace.
             </p>
