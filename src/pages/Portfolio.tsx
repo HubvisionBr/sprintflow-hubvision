@@ -116,6 +116,7 @@ function KpiCard({
   delta,
   highlight,
   badge,
+  info,
 }: {
   icon: any;
   label: string;
@@ -123,6 +124,7 @@ function KpiCard({
   delta?: React.ReactNode;
   highlight?: string;
   badge?: string;
+  info?: string;
 }) {
   return (
     <Card className={cn("p-4 flex items-center gap-3 min-w-0", highlight && "border-2", highlight)}>
@@ -130,8 +132,27 @@ function KpiCard({
         <Icon className="h-5 w-5" />
       </div>
       <div className="min-w-0">
-        <div className="text-xs text-muted-foreground truncate">{label}</div>
+        <div className="text-xs text-muted-foreground flex items-center gap-1 min-w-0">
+          <span className="truncate">{label}</span>
+          {info && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Como este indicador é calculado"
+                  className="shrink-0 text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+                >
+                  <Info className="h-3.5 w-3.5" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-80 text-xs leading-relaxed">
+                {info}
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
         <div className="text-xl font-semibold tabular-nums truncate">{value}</div>
+
         <div className="flex items-center gap-1.5 flex-wrap">
           {delta}
           {badge && (
