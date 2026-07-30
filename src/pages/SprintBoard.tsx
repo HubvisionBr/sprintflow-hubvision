@@ -486,6 +486,8 @@ export default function SprintBoard() {
         onSubmit={(draft) => createMutation.mutate(draft)}
         submitting={createMutation.isPending}
         profiles={profiles as any}
+        dependencyOptions={projectTasks as any}
+
       />
 
       {/* Novo modal de detalhe com edição inline */}
