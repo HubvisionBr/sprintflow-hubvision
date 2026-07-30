@@ -440,15 +440,9 @@ export default function Portfolio() {
                   <Delta current={kpis?.avg_health ?? null} previous={prevKpis?.avg_health ?? null} />
                 }
                 badge={partialProjects > 0 ? "Dados parciais" : undefined}
+                info={HEALTH_EXPLANATION}
               />
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground/80 max-w-3xl">
-              O Health Score de cada projeto é a média de conclusão das suas 3 últimas sprints
-              finalizadas. Projetos com 1 ou 2 sprints finalizadas usam as sprints disponíveis e
-              recebem o selo <Badge variant="secondary" className="text-[9px] align-middle">Dados parciais</Badge>{" "}
-              — em vez de uma nota baixa artificial. Projetos sem sprint finalizada aparecem como
-              "sem dados". A variação compara com o período imediatamente anterior de mesmo tamanho.
-            </p>
           </>
         )}
 
@@ -457,7 +451,9 @@ export default function Portfolio() {
         ) : (
           <ProjectsComparisonTable
             rows={filteredRows}
+            filterSummary={filterSummary}
             onSelect={(id) => navigate(`/roadmap?project=${id}`)}
+
           />
         )}
 
