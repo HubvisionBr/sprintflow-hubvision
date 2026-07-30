@@ -601,48 +601,8 @@ export function TaskDetailModal({
                   </Select>
                 </DetailRow>
 
-                <DetailRow icon={Clock} label="Tempo estimado">
-                  {editingHours ? (
-                    <Input
-                      autoFocus
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      value={hoursDraft}
-                      onChange={(e) => setHoursDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          patchMutation.mutate({
-                            estimated_hours: hoursDraft ? parseFloat(hoursDraft) : null,
-                          });
-                          setEditingHours(false);
-                        } else if (e.key === "Escape") {
-                          setEditingHours(false);
-                        }
-                      }}
-                      onBlur={() => {
-                        patchMutation.mutate({
-                          estimated_hours: hoursDraft ? parseFloat(hoursDraft) : null,
-                        });
-                        setEditingHours(false);
-                      }}
-                      className={controlClass}
-                    />
-                  ) : (
-                    <button
-                      disabled={!canEdit}
-                      onClick={() => setEditingHours(true)}
-                      className={cn(
-                        "flex h-9 w-full items-center justify-between rounded-lg border border-border/70 bg-background px-3 text-left text-sm transition-all duration-200",
-                        canEdit && "cursor-text hover:border-border hover:bg-muted/30",
-                        !task.estimated_hours && "italic text-muted-foreground"
-                      )}
-                    >
-                      {task.estimated_hours != null ? `${task.estimated_hours}h` : "Não definido"}
-                      {canEdit && <Pencil className="h-3 w-3 opacity-40" />}
-                    </button>
-                  )}
-                </DetailRow>
+
+
 
                 <DetailRow icon={Mountain} label="Dificuldade">
                   <Select
