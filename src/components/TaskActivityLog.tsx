@@ -133,6 +133,6 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
