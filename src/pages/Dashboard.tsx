@@ -319,6 +319,18 @@ export default function Dashboard() {
       </header>
 
       <main className="flex-1 w-full px-6 lg:px-10 py-10 animate-fade-in">
+        <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 mb-6">
+          <span className="rounded-md bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary">
+            Meus Projetos
+          </span>
+          <button
+            onClick={() => navigate("/portfolio")}
+            className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+          >
+            Portfólio
+          </button>
+        </div>
+
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
           <div>
             <h1 className="font-display text-3xl font-bold tracking-tight">
@@ -328,6 +340,7 @@ export default function Dashboard() {
               Selecione um workspace para visualizar a equipe, sprints e tarefas.
             </p>
           </div>
+
 
           <Dialog
             open={createOpen}
