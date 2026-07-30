@@ -81,7 +81,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
               {day}
             </p>
-            <div className="space-y-2">
+            <div className="relative space-y-2 before:absolute before:bottom-2 before:left-3 before:top-2 before:w-px before:bg-border/60">
               {rows.map((a) => {
                 const email = a.user_id ? profileMap.get(a.user_id) : null;
                 const who = email ?? "Sistema";
