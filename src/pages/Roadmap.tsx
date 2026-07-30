@@ -262,6 +262,12 @@ export default function Roadmap() {
         onSubmit={(draft) => createMutation.mutate(draft)}
         submitting={createMutation.isPending}
         profiles={profiles as any}
+        dependencyOptions={(items as any[]).map((i) => ({
+          id: i.id,
+          title: i.title,
+          status: i.status,
+        }))}
+
       />
 
       <TaskDetailModal
