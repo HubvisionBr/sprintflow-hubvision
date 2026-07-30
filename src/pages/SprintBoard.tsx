@@ -261,8 +261,19 @@ export default function SprintBoard() {
     return isCreator || isAssignee || isProjectOwner || isSprintOwner;
   };
 
+  const blockedToast = (blockerTitle: string) =>
+    toast.error(`Esta tarefa depende de "${blockerTitle}" ser concluída antes de iniciar.`);
+
   const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
     const canComplete = canCompleteFor(item.user_id, item.assignee_id);
+    const blocker = getBlocker(item);
+    const moveTo = (status: string) => {
+      if (blocker && item.status === "backlog" && status !== "backlog") {
+        blockedToast(blocker.title);
+        return;
+      }
+      handleStatusChange.mutate({ id: item.id, status });
+    };
     return {
       id: item.id,
       title: item.title,
@@ -271,9 +282,11 @@ export default function SprintBoard() {
         label: priorityLabels[item.priority],
         className: priorityColors[item.priority],
       },
+      blockedBy: blocker?.title,
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
+
       meta:
         item.estimated_hours || item.difficulty_level ? (
           <>
