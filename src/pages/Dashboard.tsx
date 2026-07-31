@@ -65,6 +65,7 @@ import { ptBR } from "date-fns/locale";
 import { notifyError } from "@/lib/errors";
 import { projectSchema, firstZodMessage } from "@/lib/validation";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { formatRelativeTime } from "@/lib/utils";
 
 type Profile = { id: string; email: string | null };
 type ProjectMember = { user_id: string };
@@ -613,7 +614,7 @@ export default function Dashboard() {
                         title={`Última modificação: ${format(new Date(project.updated_at), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}
                       >
                         <Clock className="h-3.5 w-3.5" />
-                        {format(new Date(project.updated_at), "HH:mm", { locale: ptBR })}
+                        {formatRelativeTime(project.updated_at)}
                       </span>
                     )}
                   </div>
