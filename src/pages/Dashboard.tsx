@@ -74,6 +74,8 @@ type Project = {
   name: string;
   description: string | null;
   created_at: string;
+  updated_at: string | null;
+
   user_id: string;
   status: ProjectStatus;
   project_members: ProjectMember[];
