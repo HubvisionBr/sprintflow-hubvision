@@ -1,3 +1,4 @@
+import { parseLocalDate } from "@/lib/utils";
 // Pure helpers to derive roadmap/sprint metrics on the client.
 // All functions are side-effect free and stable to call inside useMemo.
 
@@ -60,8 +61,8 @@ export function computeSprintMetrics(sprint: SprintLite, items: ItemLite[]): Spr
 
 export function sortSprintsChrono(sprints: SprintLite[]): SprintLite[] {
   return [...sprints].sort((a, b) => {
-    const da = a.start_date ? new Date(a.start_date).getTime() : 0;
-    const db = b.start_date ? new Date(b.start_date).getTime() : 0;
+    const da = a.start_date ? parseLocalDate(a.start_date)!.getTime() : 0;
+    const db = b.start_date ? parseLocalDate(b.start_date)!.getTime() : 0;
     return da - db;
   });
 }
@@ -135,8 +136,8 @@ export function averageSprintDurationDays(sprints: SprintLite[]): number {
   const durations = sprints
     .filter((s) => s.start_date && s.end_date)
     .map((s) => {
-      const start = new Date(s.start_date!).getTime();
-      const end = new Date(s.end_date!).getTime();
+      const start = parseLocalDate(s.start_date)!.getTime();
+      const end = parseLocalDate(s.end_date)!.getTime();
       return Math.max(0, Math.round((end - start) / (1000 * 60 * 60 * 24)));
     });
   if (!durations.length) return 0;

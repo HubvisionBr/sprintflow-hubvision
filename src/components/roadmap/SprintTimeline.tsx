@@ -10,7 +10,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Circle, PlayCircle, ExternalLink } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, parseLocalDate } from "@/lib/utils";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useNavigate } from "react-router-dom";
@@ -48,8 +48,8 @@ function statusMeta(m: SprintMetrics) {
 }
 
 function formatRange(m: SprintMetrics) {
-  const s = m.sprint.start_date ? format(new Date(m.sprint.start_date), "dd/MM", { locale: ptBR }) : "—";
-  const e = m.sprint.end_date ? format(new Date(m.sprint.end_date), "dd/MM/yy", { locale: ptBR }) : "—";
+  const s = m.sprint.start_date ? format(parseLocalDate(m.sprint.start_date)!, "dd/MM", { locale: ptBR }) : "—";
+  const e = m.sprint.end_date ? format(parseLocalDate(m.sprint.end_date)!, "dd/MM/yy", { locale: ptBR }) : "—";
   return `${s} → ${e}`;
 }
 

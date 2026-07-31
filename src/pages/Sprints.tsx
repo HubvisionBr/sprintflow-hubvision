@@ -52,7 +52,7 @@ import {
 import { toast } from "sonner";
 import { format, differenceInCalendarDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { cn } from "@/lib/utils";
+import { cn, parseLocalDate } from "@/lib/utils";
 import { notifyError } from "@/lib/errors";
 import { sprintSchema, firstZodMessage } from "@/lib/validation";
 
@@ -202,7 +202,7 @@ export default function Sprints() {
   // Days remaining badge (color-coded)
   const daysBadge = (endDate: string | null) => {
     if (!endDate) return null;
-    const days = differenceInCalendarDays(new Date(endDate), new Date());
+    const days = differenceInCalendarDays(parseLocalDate(endDate)!, new Date());
     let cls = "bg-success/10 text-success";
     let label = `${days} dias restantes`;
     if (days < 0) {
@@ -312,9 +312,9 @@ export default function Sprints() {
           <div className="flex items-center gap-2 text-xs text-muted-foreground bg-secondary/70 px-2.5 py-1.5 rounded-lg w-fit max-w-full">
             <Calendar className="h-3.5 w-3.5 shrink-0" />
             <span className="whitespace-nowrap truncate">
-              {sprint.start_date ? format(new Date(sprint.start_date), "dd/MM", { locale: ptBR }) : "-"}{" "}
+              {sprint.start_date ? format(parseLocalDate(sprint.start_date)!, "dd/MM", { locale: ptBR }) : "-"}{" "}
               até{" "}
-              {sprint.end_date ? format(new Date(sprint.end_date), "dd/MM", { locale: ptBR }) : "-"}
+              {sprint.end_date ? format(parseLocalDate(sprint.end_date)!, "dd/MM", { locale: ptBR }) : "-"}
             </span>
           </div>
         </CardContent>
