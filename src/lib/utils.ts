@@ -17,3 +17,7 @@ export function parseLocalDate(value: string | Date | null | undefined): Date | 
   const d = new Date(value);
   return isNaN(d.getTime()) ? null : d;
 }
+
+/**
+ * Formats a past date as a human-readable relative duration in Portuguese.
+ * Examples: "há 1 dia e 2 horas", 
