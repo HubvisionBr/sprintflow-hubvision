@@ -55,6 +55,9 @@ import {
   CheckCircle2,
   PauseCircle,
   RotateCcw,
+  Clock,
+  UserRound,
+
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -71,6 +74,8 @@ type Project = {
   name: string;
   description: string | null;
   created_at: string;
+  updated_at: string | null;
+
   user_id: string;
   status: ProjectStatus;
   project_members: ProjectMember[];
@@ -128,9 +133,42 @@ export default function Dashboard() {
     },
   });
 
+  // Responsável designado = usuário com mais tarefas atribuídas no projeto
+  const { data: assignments = [] } = useQuery({
+    queryKey: ["project-assignments"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("roadmap_items")
+        .select("project_id, assignee_id")
+        .not("assignee_id", "is", null)
+        .not("project_id", "is", null);
+      if (error) throw error;
+      return (data ?? []) as { project_id: string; assignee_id: string }[];
+    },
+  });
+
   // Índice O(1) em vez de varrer a lista de perfis a cada avatar renderizado
   const profileIndex = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
   const profileById = (uid: string) => profileIndex.get(uid);
+
+  const ownerByProject = useMemo(() => {
+    const counts = new Map<string, Map<string, number>>();
+    for (const a of assignments) {
+      const inner = counts.get(a.project_id) ?? new Map<string, number>();
+      inner.set(a.assignee_id, (inner.get(a.assignee_id) ?? 0) + 1);
+      counts.set(a.project_id, inner);
+    }
+    const result = new Map<string, { userId: string; count: number }>();
+    counts.forEach((inner, projectId) => {
+      let best: { userId: string; count: number } | null = null;
+      inner.forEach((count, userId) => {
+        if (!best || count > best.count) best = { userId, count };
+      });
+      if (best) result.set(projectId, best);
+    });
+    return result;
+  }, [assignments]);
+
 
   const resetCreate = () => {
     setNewProject({ name: "", description: "" });
@@ -542,6 +580,26 @@ export default function Dashboard() {
                   <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed break-words">
                     {project.description || "Sem descrição."}
                   </p>
+                  {(() => {
+                    const ownerEntry = ownerByProject.get(project.id);
+                    const ownerProfile = ownerEntry ? profileById(ownerEntry.userId) : undefined;
+                    return (
+                      <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground min-w-0">
+                        <UserRound className="h-3.5 w-3.5 shrink-0" />
+                        {ownerEntry ? (
+                          <span className="truncate" title={ownerProfile?.email ?? "Responsável"}>
+                            Responsável:{" "}
+                            <span className="font-medium text-foreground">
+                              {ownerProfile?.email?.split("@")[0] ?? "Membro"}
+                            </span>{" "}
+                            ({ownerEntry.count} {ownerEntry.count === 1 ? "tarefa" : "tarefas"})
+                          </span>
+                        ) : (
+                          <span className="truncate">Sem responsável designado</span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </CardHeader>
                 <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -549,7 +607,17 @@ export default function Dashboard() {
                     <span>
                       {format(new Date(project.created_at), "dd MMM, yyyy", { locale: ptBR })}
                     </span>
+                    {currentStatus === "active" && project.updated_at && (
+                      <span
+                        className="ml-2 inline-flex items-center gap-1"
+                        title={`Última modificação: ${format(new Date(project.updated_at), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}
+                      >
+                        <Clock className="h-3.5 w-3.5" />
+                        {format(new Date(project.updated_at), "HH:mm", { locale: ptBR })}
+                      </span>
+                    )}
                   </div>
+
                   <div className="flex items-center -space-x-2 overflow-hidden">
                     {visible.map((m) => {
                       const profile = profileById(m.user_id);
