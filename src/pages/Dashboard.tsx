@@ -65,6 +65,7 @@ import { ptBR } from "date-fns/locale";
 import { notifyError } from "@/lib/errors";
 import { projectSchema, firstZodMessage } from "@/lib/validation";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { formatRelativeTime } from "@/lib/utils";
 
 type Profile = { id: string; email: string | null };
 type ProjectMember = { user_id: string };
