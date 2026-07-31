@@ -580,6 +580,26 @@ export default function Dashboard() {
                   <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed break-words">
                     {project.description || "Sem descrição."}
                   </p>
+                  {(() => {
+                    const ownerEntry = ownerByProject.get(project.id);
+                    const ownerProfile = ownerEntry ? profileById(ownerEntry.userId) : undefined;
+                    return (
+                      <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground min-w-0">
+                        <UserRound className="h-3.5 w-3.5 shrink-0" />
+                        {ownerEntry ? (
+                          <span className="truncate" title={ownerProfile?.email ?? "Responsável"}>
+                            Responsável:{" "}
+                            <span className="font-medium text-foreground">
+                              {ownerProfile?.email?.split("@")[0] ?? "Membro"}
+                            </span>{" "}
+                            ({ownerEntry.count} {ownerEntry.count === 1 ? "tarefa" : "tarefas"})
+                          </span>
+                        ) : (
+                          <span className="truncate">Sem responsável designado</span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </CardHeader>
                 <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -587,7 +607,17 @@ export default function Dashboard() {
                     <span>
                       {format(new Date(project.created_at), "dd MMM, yyyy", { locale: ptBR })}
                     </span>
+                    {currentStatus === "active" && project.updated_at && (
+                      <span
+                        className="ml-2 inline-flex items-center gap-1"
+                        title={`Última modificação: ${format(new Date(project.updated_at), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}
+                      >
+                        <Clock className="h-3.5 w-3.5" />
+                        {format(new Date(project.updated_at), "HH:mm", { locale: ptBR })}
+                      </span>
+                    )}
                   </div>
+
                   <div className="flex items-center -space-x-2 overflow-hidden">
                     {visible.map((m) => {
                       const profile = profileById(m.user_id);
