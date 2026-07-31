@@ -133,9 +133,42 @@ export default function Dashboard() {
     },
   });
 
+  // Responsável designado = usuário com mais tarefas atribuídas no projeto
+  const { data: assignments = [] } = useQuery({
+    queryKey: ["project-assignments"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("roadmap_items")
+        .select("project_id, assignee_id")
+        .not("assignee_id", "is", null)
+        .not("project_id", "is", null);
+      if (error) throw error;
+      return (data ?? []) as { project_id: string; assignee_id: string }[];
+    },
+  });
+
   // Índice O(1) em vez de varrer a lista de perfis a cada avatar renderizado
   const profileIndex = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
   const profileById = (uid: string) => profileIndex.get(uid);
+
+  const ownerByProject = useMemo(() => {
+    const counts = new Map<string, Map<string, number>>();
+    for (const a of assignments) {
+      const inner = counts.get(a.project_id) ?? new Map<string, number>();
+      inner.set(a.assignee_id, (inner.get(a.assignee_id) ?? 0) + 1);
+      counts.set(a.project_id, inner);
+    }
+    const result = new Map<string, { userId: string; count: number }>();
+    counts.forEach((inner, projectId) => {
+      let best: { userId: string; count: number } | null = null;
+      inner.forEach((count, userId) => {
+        if (!best || count > best.count) best = { userId, count };
+      });
+      if (best) result.set(projectId, best);
+    });
+    return result;
+  }, [assignments]);
+
 
   const resetCreate = () => {
     setNewProject({ name: "", description: "" });
