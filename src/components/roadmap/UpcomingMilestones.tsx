@@ -1,3 +1,4 @@
+import { parseLocalDate } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Flag, CalendarDays } from "lucide-react";
@@ -18,9 +19,9 @@ export function UpcomingMilestones({ sprints, projectId }: Props) {
     .filter((s) => {
       if (s.status === "completed" || s.finished_at) return false;
       if (!s.start_date) return false;
-      return new Date(s.start_date).getTime() >= now;
+      return parseLocalDate(s.start_date)!.getTime() >= now;
     })
-    .sort((a, b) => new Date(a.start_date!).getTime() - new Date(b.start_date!).getTime())
+    .sort((a, b) => parseLocalDate(a.start_date)!.getTime() - parseLocalDate(b.start_date)!.getTime())
     .slice(0, 5);
 
   return (
@@ -45,7 +46,7 @@ export function UpcomingMilestones({ sprints, projectId }: Props) {
       ) : (
         <ul className="space-y-2">
           {upcoming.map((s) => {
-            const daysUntil = differenceInCalendarDays(new Date(s.start_date!), new Date());
+            const daysUntil = differenceInCalendarDays(parseLocalDate(s.start_date)!, new Date());
             return (
               <li key={s.id}>
                 <button
@@ -59,8 +60,8 @@ export function UpcomingMilestones({ sprints, projectId }: Props) {
                     <div className="text-sm font-medium truncate">{s.title}</div>
                     <div className="text-[11px] text-muted-foreground inline-flex items-center gap-1 mt-0.5">
                       <CalendarDays className="h-3 w-3" />
-                      {format(new Date(s.start_date!), "dd MMM", { locale: ptBR })}
-                      {s.end_date && ` → ${format(new Date(s.end_date), "dd MMM yy", { locale: ptBR })}`}
+                      {format(parseLocalDate(s.start_date)!, "dd MMM", { locale: ptBR })}
+                      {s.end_date && ` → ${format(parseLocalDate(s.end_date)!, "dd MMM yy", { locale: ptBR })}`}
                     </div>
                   </div>
                   <Badge variant="outline" className="text-[10px] shrink-0">

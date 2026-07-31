@@ -1,3 +1,4 @@
+import { parseLocalDate } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import {
   ComposedChart,
@@ -35,7 +36,7 @@ export function VelocityChart({ metrics }: Props) {
     avg: avg[i] != null ? Number(avg[i]!.toFixed(1)) : null,
     range:
       m.sprint.start_date && m.sprint.end_date
-        ? `${format(new Date(m.sprint.start_date), "dd/MM", { locale: ptBR })} → ${format(new Date(m.sprint.end_date), "dd/MM", { locale: ptBR })}`
+        ? `${format(parseLocalDate(m.sprint.start_date)!, "dd/MM", { locale: ptBR })} → ${format(parseLocalDate(m.sprint.end_date)!, "dd/MM", { locale: ptBR })}`
         : "",
   }));
 
