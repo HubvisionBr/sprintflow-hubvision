@@ -614,7 +614,7 @@ export default function Dashboard() {
                         title={`Última modificação: ${format(new Date(project.updated_at), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}
                       >
                         <Clock className="h-3.5 w-3.5" />
-                        {format(new Date(project.updated_at), "HH:mm", { locale: ptBR })}
+                        {formatRelativeTime(project.updated_at)}
                       </span>
                     )}
                   </div>
