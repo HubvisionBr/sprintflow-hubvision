@@ -639,15 +639,16 @@ export default function Dashboard() {
                     <span>
                       {format(new Date(project.created_at), "dd MMM, yyyy", { locale: ptBR })}
                     </span>
-                    {currentStatus === "active" && project.updated_at && (
+                    {currentStatus === "active" && lastTouchedAt(project) && (
                       <span
                         className="ml-2 inline-flex items-center gap-1"
-                        title={`Última modificação: ${format(new Date(project.updated_at), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}
+                        title={`Mexido por último: ${format(new Date(lastTouchedAt(project)!), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}
                       >
                         <Clock className="h-3.5 w-3.5" />
-                        {formatRelativeTime(project.updated_at)}
+                        {formatRelativeTime(lastTouchedAt(project)!)}
                       </span>
                     )}
+
                   </div>
 
                   <div className="flex items-center -space-x-2 overflow-hidden">
