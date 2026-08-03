@@ -148,9 +148,40 @@ export default function Dashboard() {
     },
   });
 
+  // Última atividade real do projeto = maior updated_at entre suas tarefas
+  const { data: taskTouches = [] } = useQuery({
+    queryKey: ["project-task-touches"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("roadmap_items")
+        .select("project_id, updated_at")
+        .not("project_id", "is", null);
+      if (error) throw error;
+      return (data ?? []) as { project_id: string; updated_at: string }[];
+    },
+  });
+
+  const lastActivityByProject = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const t of taskTouches) {
+      if (!t.updated_at) continue;
+      const cur = map.get(t.project_id);
+      if (!cur || new Date(t.updated_at) > new Date(cur)) map.set(t.project_id, t.updated_at);
+    }
+    return map;
+  }, [taskTouches]);
+
+  const lastTouchedAt = (p: Project) => {
+    const task = lastActivityByProject.get(p.id);
+    if (!p.updated_at) return task ?? null;
+    if (!task) return p.updated_at;
+    return new Date(task) > new Date(p.updated_at) ? task : p.updated_at;
+  };
+
   // Índice O(1) em vez de varrer a lista de perfis a cada avatar renderizado
   const profileIndex = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
   const profileById = (uid: string) => profileIndex.get(uid);
+
 
   const ownerByProject = useMemo(() => {
     const counts = new Map<string, Map<string, number>>();
