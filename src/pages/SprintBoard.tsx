@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -103,13 +103,41 @@ export default function SprintBoard() {
     enabled: !!projectId,
   });
 
-  const { data: profiles = [] } = useQuery({
-    queryKey: ["profiles"],
+  const { data: projectMembers = [] } = useQuery({
+    queryKey: ["project_members", projectId],
     queryFn: async () => {
-      const { data } = await supabase.from("profiles").select("id, email");
-      return data || [];
+      if (!projectId) return [];
+      const { data, error } = await supabase
+        .from("project_members")
+        .select("user_id, profiles(id, email)")
+        .eq("project_id", projectId);
+      if (error) throw error;
+      return data.map((m: any) => m.profiles) as { id: string; email: string | null }[];
     },
+    enabled: !!projectId,
   });
+
+  const { data: projectOwnerProfile } = useQuery({
+    queryKey: ["project_owner", project?.user_id],
+    queryFn: async () => {
+      if (!project?.user_id) return null;
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, email")
+        .eq("id", project.user_id)
+        .single();
+      return data;
+    },
+    enabled: !!project?.user_id,
+  });
+
+  const profiles = useMemo(() => {
+    const list = [...projectMembers];
+    if (projectOwnerProfile && !list.find(p => p.id === projectOwnerProfile.id)) {
+      list.push(projectOwnerProfile);
+    }
+    return list;
+  }, [projectMembers, projectOwnerProfile]);
 
   const { data: items = [], isLoading } = useQuery({
     queryKey: ["roadmap_items", sprintId],
