@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +6,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { ListChecks, FolderKanban, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ListChecks, FolderKanban, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { statusLabels, statusBadgeColors, priorityColors, priorityLabels, TypeBadge } from "@/lib/task-constants";
 
 interface PendingTask {
