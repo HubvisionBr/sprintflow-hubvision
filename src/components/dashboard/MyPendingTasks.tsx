@@ -25,6 +25,7 @@ interface PendingTask {
 export function MyPendingTasks() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ["my-pending-tasks", user?.id],
