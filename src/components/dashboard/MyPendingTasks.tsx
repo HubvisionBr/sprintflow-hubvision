@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +6,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { ListChecks, FolderKanban, CheckCircle2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ListChecks, FolderKanban, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { statusLabels, statusBadgeColors, priorityColors, priorityLabels, TypeBadge } from "@/lib/task-constants";
 
 interface PendingTask {
@@ -24,6 +25,7 @@ interface PendingTask {
 export function MyPendingTasks() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const { data: tasks = [], isLoading } = useQuery({
     queryKey: ["my-pending-tasks", user?.id],
@@ -98,7 +100,7 @@ export function MyPendingTasks() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 pt-0">
-                {g.items.map((t) => (
+                {g.items.slice(0, expanded.has(g.projectId ?? "none") ? undefined : 5).map((t) => (
                   <div
                     key={t.id}
                     className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2"
@@ -122,6 +124,32 @@ export function MyPendingTasks() {
                     </div>
                   </div>
                 ))}
+                {g.items.length > 5 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full h-8 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => {
+                      const key = g.projectId ?? "none";
+                      setExpanded((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(key)) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      });
+                    }}
+                  >
+                    {expanded.has(g.projectId ?? "none") ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5 mr-1" /> Mostrar menos
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5 mr-1" /> Mostrar mais ({g.items.length - 5})
+                      </>
+                    )}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}
