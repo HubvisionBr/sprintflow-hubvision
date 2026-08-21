@@ -393,9 +393,18 @@ export default function Dashboard() {
       </header>
 
       <main className="flex-1 w-full px-6 lg:px-10 py-10 animate-fade-in">
-        <MyPendingTasks />
-
         <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 mb-6">
+          <button
+            onClick={() => setPendingOpen((v) => !v)}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors flex items-center gap-2 ${
+              pendingOpen
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+            }`}
+          >
+            <ListChecks className="h-4 w-4" />
+            Pendências
+          </button>
           <span className="rounded-md bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary">
             Meus Projetos
           </span>
@@ -406,6 +415,8 @@ export default function Dashboard() {
             Visão geral
           </button>
         </div>
+
+        {pendingOpen && <MyPendingTasks />}
 
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
           <div>
