@@ -100,7 +100,7 @@ export function MyPendingTasks() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 pt-0">
-                {g.items.map((t) => (
+                {g.items.slice(0, expanded.has(g.projectId ?? "none") ? undefined : 5).map((t) => (
                   <div
                     key={t.id}
                     className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2"
@@ -124,6 +124,32 @@ export function MyPendingTasks() {
                     </div>
                   </div>
                 ))}
+                {g.items.length > 5 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full h-8 text-xs text-muted-foreground hover:text-foreground"
+                    onClick={() => {
+                      const key = g.projectId ?? "none";
+                      setExpanded((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(key)) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      });
+                    }}
+                  >
+                    {expanded.has(g.projectId ?? "none") ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5 mr-1" /> Mostrar menos
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5 mr-1" /> Mostrar mais ({g.items.length - 5})
+                      </>
+                    )}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}
