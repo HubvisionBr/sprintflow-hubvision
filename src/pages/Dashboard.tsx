@@ -103,6 +103,7 @@ export default function Dashboard() {
   const debouncedSearch = useDebouncedValue(memberSearch, 350);
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
+  const [pendingOpen, setPendingOpen] = useState(false);
 
   // Profiles visible to me (myself + members of my shared projects) — used for avatar labels
   const { data: profiles = [] } = useQuery({
