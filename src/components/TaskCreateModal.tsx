@@ -245,8 +245,8 @@ export function TaskCreateModal({
                   <SelectContent>
                     <SelectItem value="none">Não atribuído</SelectItem>
                     {profiles.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.email}
+                      <SelectItem key={p?.id} value={p?.id}>
+                        {p?.email}
                       </SelectItem>
                     ))}
                   </SelectContent>

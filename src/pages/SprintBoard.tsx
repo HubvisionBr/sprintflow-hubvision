@@ -57,7 +57,7 @@ import { notifyError } from "@/lib/errors";
 
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
-  { key: "in_progress", label: "Fazendo", colorClass: "bg-blue-500" },
+  { key: "in_progress", label: "Fazendo", colorClass: "bg-warning" },
   { key: "testing", label: "Testando", colorClass: "bg-warning" },
   { key: "done", label: "Concluído", colorClass: "bg-success" },
 ];
@@ -109,10 +109,15 @@ export default function SprintBoard() {
       if (!projectId) return [];
       const { data, error } = await supabase
         .from("project_members")
-        .select("user_id, profiles(id, email)")
+        .select("user_id, profiles!project_members_user_id_profiles_fkey(id, email)")
         .eq("project_id", projectId);
       if (error) throw error;
-      return data.map((m: any) => m.profiles) as { id: string; email: string | null }[];
+      return data
+        .filter((member: any) => member.profiles?.id)
+        .map((member: any) => ({
+          id: member.profiles?.id,
+          email: member.profiles?.email,
+        })) as { id: string; email: string | null }[];
     },
     enabled: !!projectId,
   });

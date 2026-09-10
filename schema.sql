@@ -295,7 +295,9 @@ SET search_path = public
 AS $$
 BEGIN
     INSERT INTO public.profiles (id, email)
-    VALUES (NEW.id, NEW.email);
+    VALUES (NEW.id, NEW.email)
+    ON CONFLICT (id) DO UPDATE
+    SET email = EXCLUDED.email;
     RETURN NEW;
 END;
 $$;

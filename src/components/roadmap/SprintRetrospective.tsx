@@ -138,10 +138,10 @@ export function SprintRetrospective({ metrics }: Props) {
           title="Distribuição por tipo (concluídas)"
           data={last.byType}
           colorMap={{
-            BE: "bg-blue-500",
-            FE: "bg-purple-500",
+            BE: "bg-primary",
+            FE: "bg-accent",
             DB: "bg-amber-500",
-            N8N: "bg-pink-500",
+            N8N: "bg-destructive",
           }}
         />
         <Distribution

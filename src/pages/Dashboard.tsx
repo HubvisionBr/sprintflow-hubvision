@@ -70,7 +70,10 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatRelativeTime } from "@/lib/utils";
 
 type Profile = { id: string; email: string | null };
-type ProjectMember = { user_id: string };
+type ProjectMember = {
+  user_id: string;
+  profiles?: { id: string; email: string | null } | null;
+};
 type ProjectStatus = "active" | "completed" | "suspended";
 type Project = {
   id: string;
@@ -130,7 +133,7 @@ export default function Dashboard() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("projects")
-        .select("*, project_members(user_id)")
+        .select("*, project_members(user_id, profiles!project_members_user_id_profiles_fkey(id, email))")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as Project[];

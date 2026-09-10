@@ -70,10 +70,15 @@ export default function Roadmap() {
       if (!projectId) return [];
       const { data, error } = await supabase
         .from("project_members")
-        .select("user_id, profiles(id, email)")
+        .select("user_id, profiles!project_members_user_id_profiles_fkey(id, email)")
         .eq("project_id", projectId);
       if (error) throw error;
-      return data.map((m: any) => m.profiles) as { id: string; email: string | null }[];
+      return data
+        .filter((member: any) => member.profiles?.id)
+        .map((member: any) => ({
+          id: member.profiles?.id,
+          email: member.profiles?.email,
+        })) as { id: string; email: string | null }[];
     },
     enabled: !!projectId,
   });
