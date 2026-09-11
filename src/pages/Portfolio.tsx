@@ -185,7 +185,7 @@ export default function Portfolio() {
   const statuses = status === "all" ? null : [status];
   const projectFilter = selectedProjects.length ? selectedProjects : null;
 
-  const { data: rows = [], isLoading: loadingRows } = useQuery({
+  const { data: rows = [], isLoading: loadingRows, isError: rowsError } = useQuery({
     queryKey: ["portfolio-projects", range.from, range.to],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("portfolio_projects", {
@@ -197,7 +197,7 @@ export default function Portfolio() {
     },
   });
 
-  const { data: kpis, isLoading: loadingKpis } = useQuery({
+  const { data: kpis, isLoading: loadingKpis, isError: kpisError } = useQuery({
     queryKey: ["portfolio-kpis", range.from, range.to, status, projectFilter],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("portfolio_kpis", {
@@ -465,7 +465,11 @@ export default function Portfolio() {
           </>
         )}
 
-        {loadingRows ? (
+        {rowsError || kpisError ? (
+          <Card className="p-6 text-center text-sm text-destructive">
+            Não foi possível carregar os dados da visão geral.
+          </Card>
+        ) : loadingRows ? (
           <Skeleton className="h-64 rounded-xl" />
         ) : (
           <ProjectsComparisonTable

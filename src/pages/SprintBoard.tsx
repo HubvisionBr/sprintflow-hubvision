@@ -200,6 +200,7 @@ export default function SprintBoard() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       setDialogOpen(false);
       toast.success("Tarefa adicionada!");
@@ -212,8 +213,12 @@ export default function SprintBoard() {
       const { error } = await supabase.from("roadmap_items").update({ status }).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      queryClient.setQueryData<any[]>(["roadmap_items", sprintId], (items) =>
+        items?.map((item) => item.id === variables.id ? { ...item, status: variables.status } : item) ?? []
+      );
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
     },
     onError: (err) => notifyError(err),
@@ -225,8 +230,12 @@ export default function SprintBoard() {
       const { error } = await supabase.from("roadmap_items").delete().eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      queryClient.setQueryData<any[]>(["roadmap_items", sprintId], (items) =>
+        items?.filter((item) => item.id !== id) ?? items ?? []
+      );
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       toast.success("Tarefa excluída!");
     },
     onError: (err) => notifyError(err),

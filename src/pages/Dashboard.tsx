@@ -411,7 +411,7 @@ export default function Dashboard() {
             Meus Projetos
           </span>
           <button
-            onClick={() => navigate("/portfolio")}
+            onClick={() => navigate("/visao-geral")}
             className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
           >
             Visão geral

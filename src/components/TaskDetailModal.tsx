@@ -309,6 +309,9 @@ export function TaskDetailModal({
       if (error) throw error;
     },
     onSuccess: () => {
+      qc.setQueryData<any[]>(queryKey, (items) =>
+        items?.filter((item) => item.id !== task?.id) ?? []
+      );
       qc.invalidateQueries({ queryKey });
       toast.success("Tarefa excluída");
       onDeleted?.();
