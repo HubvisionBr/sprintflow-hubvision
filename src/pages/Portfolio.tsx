@@ -505,6 +505,7 @@ export default function Portfolio() {
             rows={filteredRows}
             filterSummary={filterSummary}
             onSelect={(id) => navigate(`/roadmap?project=${id}`)}
+            hoursByProject={hoursByProject}
 
           />
         )}

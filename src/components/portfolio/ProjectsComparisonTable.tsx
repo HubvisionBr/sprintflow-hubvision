@@ -47,7 +47,8 @@ type SortKey =
   | "sprints_completed"
   | "tasks_done"
   | "duration_days"
-  | "health_score";
+  | "health_score"
+  | "hours";
 
 const statusLabels: Record<string, string> = {
   active: "Ativo",
@@ -75,18 +76,31 @@ export function ProjectsComparisonTable({
   rows,
   onSelect,
   filterSummary,
+  hoursByProject,
 }: {
   rows: PortfolioProjectRow[];
   onSelect?: (projectId: string) => void;
   /** Descrição dos filtros ativos, usada no nome do CSV e no cabeçalho de impressão. */
   filterSummary?: string;
+  /** Horas gastas (actual_hours somado) por projeto, no mesmo período/filtro das linhas. */
+  hoursByProject?: { project_id: string; hours: number }[];
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("health_score");
   const [asc, setAsc] = useState(false);
 
+  const hoursMap = useMemo(
+    () => new Map((hoursByProject ?? []).map((h) => [h.project_id, h.hours])),
+    [hoursByProject]
+  );
+
+  const rowsWithHours = useMemo(
+    () => rows.map((r) => ({ ...r, hours: hoursMap.get(r.project_id) ?? 0 })),
+    [rows, hoursMap]
+  );
+
   const sorted = useMemo(() => {
     const dir = asc ? 1 : -1;
-    return [...rows].sort((a, b) => {
+    return [...rowsWithHours].sort((a, b) => {
       const va = a[sortKey];
       const vb = b[sortKey];
       if (typeof va === "string" || typeof vb === "string") {
@@ -94,7 +108,7 @@ export function ProjectsComparisonTable({
       }
       return (((va as number) ?? -1) - ((vb as number) ?? -1)) * dir;
     });
-  }, [rows, sortKey, asc]);
+  }, [rowsWithHours, sortKey, asc]);
 
   const toggle = (key: SortKey) => {
     if (key === sortKey) setAsc((v) => !v);
@@ -116,6 +130,7 @@ export function ProjectsComparisonTable({
       "Duração (dias)",
       "Health Score",
       "Sprints no cálculo do Health",
+      "Horas gastas",
     ];
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [
@@ -131,6 +146,7 @@ export function ProjectsComparisonTable({
           r.duration_days,
           r.health_sprints === 0 ? "sem dados" : r.health_score,
           r.health_sprints,
+          Math.round(r.hours * 10) / 10,
         ]
           .map(esc)
           .join(";")
@@ -290,6 +306,12 @@ export function ProjectsComparisonTable({
                   hint="Formato X/Y: X tarefas concluídas no período filtrado, de Y tarefas do projeto."
                 />
                 <Th k="duration_days" label="Duração" align="right" />
+                <Th
+                  k="hours"
+                  label="Horas"
+                  align="right"
+                  hint="Soma das horas apontadas (actual_hours) ao concluir tarefas do projeto, no período filtrado."
+                />
                 <Th k="health_score" label="Health" align="right" />
               </tr>
             </thead>
@@ -324,6 +346,13 @@ export function ProjectsComparisonTable({
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
                       {r.duration_days}d
+                    </td>
+                    <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      {r.hours > 0 ? (
+                        `${Math.round(r.hours * 10) / 10}h`
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <span className="inline-flex items-center gap-1.5 justify-end">
