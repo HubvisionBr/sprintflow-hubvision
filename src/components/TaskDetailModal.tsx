@@ -70,6 +70,7 @@ import {
 import { TaskActivityLog } from "./TaskActivityLog";
 import { TaskComments } from "./TaskComments";
 import { TaskAttachments } from "./TaskAttachments";
+import { CompleteTaskDialog } from "./CompleteTaskDialog";
 import { notifyError } from "@/lib/errors";
 
 interface Task {
@@ -82,6 +83,7 @@ interface Task {
   task_type: string | null;
   assignee_id: string | null;
   estimated_hours: number | null;
+  actual_hours: number | null;
   user_id: string;
 }
 
@@ -240,6 +242,7 @@ export function TaskDetailModal({
   const [editingDesc, setEditingDesc] = useState(false);
   const [descDraft, setDescDraft] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [completeDialogOpen, setCompleteDialogOpen] = useState(false);
 
   useEffect(() => {
     if (task) {
@@ -323,8 +326,12 @@ export function TaskDetailModal({
   if (!task) return null;
 
   const handleStatusChange = (v: string) => {
-    if (v === "done" && !canComplete) {
-      toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
+    if (v === "done") {
+      if (!canComplete) {
+        toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
+        return;
+      }
+      setCompleteDialogOpen(true);
       return;
     }
     patchMutation.mutate({ status: v });
@@ -623,6 +630,12 @@ export function TaskDetailModal({
                   </Select>
                 </DetailRow>
 
+                {task.actual_hours != null && (
+                  <DetailRow icon={Clock} label="Horas gastas">
+                    <span className="text-[15px]">{task.actual_hours}h</span>
+                  </DetailRow>
+                )}
+
                 <DetailRow icon={Tag} label="Tipo">
                   <span className="text-[15px]">
                     {task.task_type ?? <span className="text-muted-foreground">Sem tipo</span>}
@@ -703,6 +716,19 @@ export function TaskDetailModal({
           </div>
         </DialogContent>
       </Dialog>
+
+      <CompleteTaskDialog
+        open={completeDialogOpen}
+        taskTitle={task.title}
+        loading={patchMutation.isPending}
+        onOpenChange={setCompleteDialogOpen}
+        onConfirm={(hours) => {
+          patchMutation.mutate(
+            { status: "done", actual_hours: hours },
+            { onSuccess: () => setCompleteDialogOpen(false) }
+          );
+        }}
+      />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>

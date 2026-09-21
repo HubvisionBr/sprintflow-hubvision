@@ -44,6 +44,7 @@ import {
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
+import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
 import {
   statusLabels,
@@ -76,6 +77,7 @@ export default function SprintBoard() {
   const [editingSprint, setEditingSprint] = useState<any>(null);
   const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
   const [doneLimit, setDoneLimit] = useState(15);
+  const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
 
 
   const { data: sprint } = useQuery({
@@ -209,8 +211,18 @@ export default function SprintBoard() {
   });
 
   const handleStatusChange = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const { error } = await supabase.from("roadmap_items").update({ status }).eq("id", id);
+    mutationFn: async ({
+      id,
+      status,
+      actual_hours,
+    }: {
+      id: string;
+      status: string;
+      actual_hours?: number;
+    }) => {
+      const patch: { status: string; actual_hours?: number } =
+        actual_hours !== undefined ? { status, actual_hours } : { status };
+      const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
     onSuccess: (_data, variables) => {
@@ -312,6 +324,10 @@ export default function SprintBoard() {
     const moveTo = (status: string) => {
       if (blocker && item.status === "backlog" && status !== "backlog") {
         blockedToast(blocker.title);
+        return;
+      }
+      if (status === "done") {
+        setPendingComplete({ id: item.id, title: item.title });
         return;
       }
       handleStatusChange.mutate({ id: item.id, status });
@@ -449,7 +465,14 @@ export default function SprintBoard() {
               columns={kanbanColumns}
               items={kanbanItems}
               getItemStatus={(item) => items.find((i) => i.id === item.id)?.status ?? "backlog"}
-              onStatusChange={(id, status) => handleStatusChange.mutate({ id, status })}
+              onStatusChange={(id, status) => {
+                if (status === "done") {
+                  const item = items.find((i) => i.id === id);
+                  if (item) setPendingComplete({ id: item.id, title: item.title });
+                  return;
+                }
+                handleStatusChange.mutate({ id, status });
+              }}
               canDrop={(item, colKey) => {
                 const orig = items.find((i) => i.id === item.id);
                 if (!orig) return false;
@@ -543,6 +566,21 @@ export default function SprintBoard() {
           if (fresh) setSelectedTask(fresh);
         }}
         onDeleted={() => setSelectedTask(null)}
+      />
+
+      {/* Exige horas gastas ao concluir a tarefa */}
+      <CompleteTaskDialog
+        open={!!pendingComplete}
+        taskTitle={pendingComplete?.title ?? ""}
+        loading={handleStatusChange.isPending}
+        onOpenChange={(v) => !v && setPendingComplete(null)}
+        onConfirm={(hours) => {
+          if (!pendingComplete) return;
+          handleStatusChange.mutate(
+            { id: pendingComplete.id, status: "done", actual_hours: hours },
+            { onSuccess: () => setPendingComplete(null) }
+          );
+        }}
       />
 
       {/* Editar Sprint */}

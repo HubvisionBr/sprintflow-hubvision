@@ -40,6 +40,7 @@ type Item = {
   sprint_id: string | null;
   assignee_id: string | null;
   estimated_hours: number | null;
+  actual_hours: number | null;
   difficulty_level: string | null;
   project_id?: string | null;
 };
@@ -229,7 +230,12 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
                             {profileMap.get(i.assignee_id) ?? "—"}
                           </span>
                         )}
-                        {null}
+                        {i.actual_hours != null && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="h-3 w-3" />
+                            {i.actual_hours}h
+                          </span>
+                        )}
 
                         {i.difficulty_level && (
                           <span className="inline-flex items-center gap-1">

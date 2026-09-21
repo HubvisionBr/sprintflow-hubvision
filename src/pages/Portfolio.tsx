@@ -244,7 +244,7 @@ export default function Portfolio() {
       let query = supabase
         .from("roadmap_items")
         .select(
-          "id, title, priority, task_type, updated_at, created_at, sprint_id, assignee_id, estimated_hours, difficulty_level, project_id, description, status"
+          "id, title, priority, task_type, updated_at, created_at, sprint_id, assignee_id, estimated_hours, actual_hours, difficulty_level, project_id, description, status"
         )
         .eq("status", "done")
         .in("project_id", visibleProjectIds)

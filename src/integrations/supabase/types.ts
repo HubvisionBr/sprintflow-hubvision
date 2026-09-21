@@ -218,6 +218,7 @@ export type Database = {
       }
       roadmap_items: {
         Row: {
+          actual_hours: number | null
           assignee_id: string | null
           attachment_path: string | null
           created_at: string
@@ -238,6 +239,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          actual_hours?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string
@@ -258,6 +260,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          actual_hours?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string

@@ -69,6 +69,7 @@ CREATE TABLE public.roadmap_items (
     difficulty_level text,
     task_type text,
     estimated_hours numeric,
+    actual_hours numeric,
     start_date timestamptz,
     due_date timestamptz,
     attachment_path text,
@@ -317,6 +318,14 @@ BEGIN
     IF NEW.task_type IS NOT NULL
        AND NEW.task_type NOT IN ('BE', 'FE', 'DB', 'N8N') THEN
         RAISE EXCEPTION 'task_type deve ser BE, FE, DB ou N8N';
+    END IF;
+
+    -- Exige horas gastas ao concluir a tarefa (apenas na transição para "done")
+    IF NEW.status = 'done'
+       AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'done')
+       AND (NEW.actual_hours IS NULL OR NEW.actual_hours <= 0) THEN
+        RAISE EXCEPTION 'Informe quantas horas foram gastas para concluir a tarefa.'
+            USING ERRCODE = '23514';
     END IF;
 
     RETURN NEW;
