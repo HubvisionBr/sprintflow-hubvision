@@ -18,6 +18,7 @@ import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchiv
 import { ProjectBacklog } from "@/components/roadmap/ProjectBacklog";
 import { UpcomingMilestones } from "@/components/roadmap/UpcomingMilestones";
 import { notifyError } from "@/lib/errors";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import {
   averageCompletionRate,
   averageSprintDurationDays,
@@ -29,6 +30,7 @@ import {
 
 export default function Roadmap() {
   const { user } = useAuth();
+  const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -199,7 +201,8 @@ export default function Roadmap() {
     !!user &&
     (user.id === selectedTask.user_id ||
       (selectedTask.assignee_id && user.id === selectedTask.assignee_id) ||
-      isProjectOwner);
+      isProjectOwner ||
+      !!isAdmin);
 
   return (
     <AppLayout>

@@ -55,6 +55,7 @@ import {
 } from "@/lib/task-constants";
 import { useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 
 const kanbanColumns = [
   { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
@@ -65,6 +66,7 @@ const kanbanColumns = [
 
 export default function SprintBoard() {
   const { user } = useAuth();
+  const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -312,7 +314,7 @@ export default function SprintBoard() {
     const isAssignee = !!itemAssigneeId && user.id === itemAssigneeId;
     const isProjectOwner = !!project && user.id === project.user_id;
     const isSprintOwner = !!sprint && user.id === sprint.user_id;
-    return isCreator || isAssignee || isProjectOwner || isSprintOwner;
+    return isCreator || isAssignee || isProjectOwner || isSprintOwner || !!isAdmin;
   };
 
   const blockedToast = (blockerTitle: string) =>
