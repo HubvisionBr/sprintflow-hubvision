@@ -10,6 +10,7 @@ import {
   LogOut,
   Shield,
   Sparkles,
+  Bot,
   Menu,
   X,
 } from "lucide-react";
@@ -19,6 +20,7 @@ const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, contextual: false },
   { to: "/sprints", label: "Sprints", icon: Zap, contextual: true },
   { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true },
+  { to: "/automacao-ia", label: "Automação IA", icon: Bot, contextual: false },
 ];
 
 const COLLAPSED_W = "4rem"; // 64px

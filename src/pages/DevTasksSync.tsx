@@ -1,0 +1,148 @@
+import { useState } from "react";
+import { AppLayout } from "@/components/AppLayout";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Bot, Copy, Check } from "lucide-react";
+import { toast } from "sonner";
+
+const FUNCTION_URL = "https://yebysppnnwvudnjyydra.supabase.co/functions/v1/dev-tasks-sync";
+
+const EXAMPLE_JSON = `{
+  "project": "Nome do projeto",
+  "sprint": "Nome da sprint (opcional)",
+  "author_email": "seu-email@empresa.com",
+  "tasks": [
+    {
+      "title": "Criar endpoint de login",
+      "status": "done",
+      "priority": "high",
+      "task_type": "BE",
+      "actual_hours": 2.5
+    },
+    {
+      "title": "Adicionar validação de senha",
+      "status": "backlog",
+      "priority": "medium",
+      "assignee_email": "colega@empresa.com"
+    }
+  ]
+}`;
+
+const CURL_EXAMPLE = `curl -X POST "${FUNCTION_URL}" \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: SUA_API_KEY_AQUI" \\
+  -d '${EXAMPLE_JSON.replace(/\n/g, "\n  ")}'`;
+
+const AI_PROMPT = `Sempre que eu terminar (ou planejar) um trabalho de desenvolvimento nesta sessão, registre as tarefas no SprintFlow:
+
+1. Monte um JSON com as tarefas criadas/concluídas, seguindo este formato:
+{
+  "project": "<nome do projeto no SprintFlow>",
+  "sprint": "<nome da sprint, se houver>",
+  "author_email": "<meu e-mail no SprintFlow>",
+  "tasks": [
+    { "title": "...", "status": "backlog" | "in_progress" | "testing" | "done", "priority": "low" | "medium" | "high" | "critical", "task_type": "BE" | "FE" | "DB" | "N8N", "actual_hours": <obrigatório se status="done">, "assignee_email": "<opcional>" }
+  ]
+}
+
+2. Envie esse JSON com:
+curl -X POST "${FUNCTION_URL}" \\
+  -H "Content-Type: application/json" \\
+  -H "x-api-key: <API key fornecida pelo time>" \\
+  -d '<json montado>'
+
+3. Me avise quantas tarefas foram criadas e se alguma falhou (a resposta traz "created", "failed" e "results" por tarefa).
+
+Regras importantes:
+- status "done" exige "actual_hours" (número de horas gastas) maior que 0.
+- Não invente project/sprint: pergunte se não tiver certeza do nome exato usado no SprintFlow.
+- Uma tarefa por item de trabalho real — não agrupe várias coisas em uma só.`;
+
+function CopyBlock({ label, content }: { label: string; content: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 gap-1.5 text-xs"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(content);
+              setCopied(true);
+              toast.success("Copiado!", { duration: 1200 });
+              setTimeout(() => setCopied(false), 1500);
+            } catch {
+              toast.error("Não foi possível copiar. Selecione o texto manualmente.");
+            }
+          }}
+        >
+          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied ? "Copiado" : "Copiar"}
+        </Button>
+      </div>
+      <pre className="overflow-x-auto rounded-lg bg-muted/60 p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
+        {content}
+      </pre>
+    </div>
+  );
+}
+
+export default function DevTasksSync() {
+  return (
+    <AppLayout>
+      <div className="mx-auto max-w-3xl space-y-6">
+        <div>
+          <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+            <Bot className="h-3.5 w-3.5" /> Automação
+          </div>
+          <h1 className="font-display text-3xl font-bold tracking-tight">Automação com IA</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Endpoint para que assistentes de IA (Claude Code, Cursor, etc.) criem e concluam tarefas
+            no SprintFlow diretamente da sua sessão de desenvolvimento, sem depender de você lembrar
+            de cadastrar depois.
+          </p>
+        </div>
+
+        <Card className="p-4 md:p-6 space-y-3">
+          <h3 className="font-semibold">1. Peça a API key a um administrador</h3>
+          <p className="text-sm text-muted-foreground">
+            O endpoint usa uma chave compartilhada do time (header <code className="rounded bg-muted px-1 py-0.5 text-xs">x-api-key</code>).
+            Ela não fica exposta nesta página por segurança — peça a um admin do workspace.
+          </p>
+        </Card>
+
+        <Card className="p-4 md:p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <h3 className="font-semibold">2. Endpoint</h3>
+            <Badge variant="outline" className="text-[10px]">POST</Badge>
+          </div>
+          <CopyBlock label="URL" content={FUNCTION_URL} />
+          <CopyBlock label="Exemplo de chamada (curl)" content={CURL_EXAMPLE} />
+        </Card>
+
+        <Card className="p-4 md:p-6 space-y-2">
+          <h3 className="font-semibold">3. Prompt pronto para colar na sua IA</h3>
+          <p className="text-sm text-muted-foreground">
+            Cole isso nas instruções do seu assistente (ex: CLAUDE.md, regra do Cursor, ou direto no chat)
+            para que ele registre o trabalho automaticamente no SprintFlow.
+          </p>
+          <CopyBlock label="Prompt" content={AI_PROMPT} />
+        </Card>
+
+        <Card className="p-4 md:p-6 space-y-2">
+          <h3 className="font-semibold">Valores aceitos</h3>
+          <ul className="text-sm text-muted-foreground space-y-1">
+            <li><span className="font-medium text-foreground">status:</span> backlog, in_progress, testing, done</li>
+            <li><span className="font-medium text-foreground">priority:</span> low, medium, high, critical</li>
+            <li><span className="font-medium text-foreground">task_type:</span> BE, FE, DB, N8N</li>
+            <li><span className="font-medium text-foreground">difficulty_level:</span> easy, medium, hard</li>
+          </ul>
+        </Card>
+      </div>
+    </AppLayout>
+  );
+}
