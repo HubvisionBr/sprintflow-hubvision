@@ -15,6 +15,7 @@ const EXAMPLE_JSON = `{
   "tasks": [
     {
       "title": "Criar endpoint de login",
+      "description": "Login com e-mail/senha via Supabase Auth, com validação de campos.",
       "status": "done",
       "priority": "high",
       "task_type": "BE",
@@ -22,6 +23,7 @@ const EXAMPLE_JSON = `{
     },
     {
       "title": "Adicionar validação de senha",
+      "description": "Exigir no mínimo 8 caracteres, 1 número e 1 letra maiúscula.",
       "status": "backlog",
       "priority": "medium",
       "assignee_email": "colega@empresa.com"
@@ -42,7 +44,7 @@ const AI_PROMPT = `Sempre que eu terminar (ou planejar) um trabalho de desenvolv
   "sprint": "<nome da sprint, se houver>",
   "author_email": "<meu e-mail no SprintFlow>",
   "tasks": [
-    { "title": "...", "status": "backlog" | "in_progress" | "testing" | "done", "priority": "low" | "medium" | "high" | "critical", "task_type": "BE" | "FE" | "DB" | "N8N", "actual_hours": <obrigatório se status="done">, "assignee_email": "<opcional>" }
+    { "title": "...", "description": "<opcional, detalhes/contexto da tarefa>", "status": "backlog" | "in_progress" | "testing" | "done", "priority": "low" | "medium" | "high" | "critical", "task_type": "BE" | "FE" | "DB" | "N8N", "actual_hours": <obrigatório se status="done">, "assignee_email": "<opcional>" }
   ]
 }
 
@@ -51,6 +53,8 @@ curl -X POST "${FUNCTION_URL}" \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: <API key fornecida pelo time>" \\
   -d '<json montado>'
+
+Se estiver no Windows/Git Bash, NÃO use "-d" com o JSON inline (acentos podem corromper por causa da codepage do console). Salve o JSON em um arquivo temporário (UTF-8) e use "--data-binary @arquivo.json" no lugar de "-d".
 
 3. Me avise quantas tarefas foram criadas e se alguma falhou (a resposta traz "created", "failed" e "results" por tarefa).
 
@@ -122,6 +126,11 @@ export default function DevTasksSync() {
           </div>
           <CopyBlock label="URL" content={FUNCTION_URL} />
           <CopyBlock label="Exemplo de chamada (curl)" content={CURL_EXAMPLE} />
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">Windows/Git Bash:</span> evite <code className="rounded bg-muted px-1 py-0.5">-d</code> com
+            o JSON inline — a codepage do console pode corromper acentos. Salve o JSON num arquivo
+            (UTF-8) e use <code className="rounded bg-muted px-1 py-0.5">--data-binary @arquivo.json</code> no lugar.
+          </p>
         </Card>
 
         <Card className="p-4 md:p-6 space-y-2">
