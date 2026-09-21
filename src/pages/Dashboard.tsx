@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { MyPendingTasks } from "@/components/dashboard/MyPendingTasks";
+import { AppLayout } from "@/components/AppLayout";
 
 import {
   Card,
@@ -51,9 +52,7 @@ import {
   MoreVertical,
   Pencil,
   Trash2,
-  LogOut,
   Users,
-  Sparkles,
   CheckCircle2,
   PauseCircle,
   RotateCcw,
@@ -94,7 +93,7 @@ const initialsFromEmail = (email?: string | null) => {
 };
 
 export default function Dashboard() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -333,68 +332,7 @@ export default function Dashboard() {
 
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      {/* Topnav */}
-      <header className="sticky top-0 z-40 w-full border-b border-border bg-card/80 backdrop-blur supports-[backdrop-filter]:bg-card/60">
-        <div className="flex h-16 items-center justify-between px-6 lg:px-10">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <span className="font-display text-lg font-bold tracking-tight">
-              SprintFlow
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
-                  <Users className="mr-2 h-4 w-4" /> Equipe
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="sm:max-w-[480px]">
-                <DialogHeader>
-                  <DialogTitle className="flex items-center gap-2">
-                    <Users className="h-5 w-5 text-primary" /> Equipe
-                  </DialogTitle>
-                </DialogHeader>
-                <div className="py-2">
-                  <p className="text-xs text-muted-foreground mb-3">
-                    {profiles.length} {profiles.length === 1 ? "pessoa cadastrada" : "pessoas cadastradas"}
-                  </p>
-                  <div className="max-h-[60vh] overflow-y-auto divide-y divide-border rounded-lg border border-border">
-                    {profiles.length === 0 ? (
-                      <p className="p-4 text-sm text-muted-foreground text-center">Nenhum usuário visível.</p>
-                    ) : (
-                      profiles
-                        .slice()
-                        .sort((a, b) => (a.email ?? "").localeCompare(b.email ?? ""))
-                        .map((p) => (
-                          <div key={p.id} className="flex items-center gap-3 p-3 hover:bg-muted/40 transition-colors">
-                            <div className="h-9 w-9 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold">
-                              {initialsFromEmail(p.email)}
-                            </div>
-                            <span className="text-sm truncate">{p.email ?? "Sem email"}</span>
-                          </div>
-                        ))
-                    )}
-                  </div>
-                </div>
-              </DialogContent>
-            </Dialog>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => signOut()}
-              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            >
-              <LogOut className="mr-2 h-4 w-4" /> Sair
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 w-full px-6 lg:px-10 py-10 animate-fade-in">
+    <AppLayout>
         <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 mb-6">
           <button
             onClick={() => setPendingOpen((v) => !v)}
@@ -430,6 +368,43 @@ export default function Dashboard() {
             </p>
           </div>
 
+          <div className="flex items-center gap-2">
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Users className="mr-2 h-4 w-4" /> Equipe
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[480px]">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5 text-primary" /> Equipe
+                  </DialogTitle>
+                </DialogHeader>
+                <div className="py-2">
+                  <p className="text-xs text-muted-foreground mb-3">
+                    {profiles.length} {profiles.length === 1 ? "pessoa cadastrada" : "pessoas cadastradas"}
+                  </p>
+                  <div className="max-h-[60vh] overflow-y-auto divide-y divide-border rounded-lg border border-border">
+                    {profiles.length === 0 ? (
+                      <p className="p-4 text-sm text-muted-foreground text-center">Nenhum usuário visível.</p>
+                    ) : (
+                      profiles
+                        .slice()
+                        .sort((a, b) => (a.email ?? "").localeCompare(b.email ?? ""))
+                        .map((p) => (
+                          <div key={p.id} className="flex items-center gap-3 p-3 hover:bg-muted/40 transition-colors">
+                            <div className="h-9 w-9 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold">
+                              {initialsFromEmail(p.email)}
+                            </div>
+                            <span className="text-sm truncate">{p.email ?? "Sem email"}</span>
+                          </div>
+                        ))
+                    )}
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
 
           <Dialog
             open={createOpen}
@@ -536,6 +511,7 @@ export default function Dashboard() {
               </div>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
 
         {isLoading ? (
@@ -873,7 +849,6 @@ export default function Dashboard() {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      </main>
-    </div>
+    </AppLayout>
   );
 }
