@@ -31,6 +31,7 @@ import {
   Activity,
   ArrowLeft,
   CheckCircle2,
+  Clock,
   FolderKanban,
   Info,
   LayoutGrid,
@@ -48,6 +49,7 @@ import {
   type PortfolioProjectRow,
 
 } from "@/components/portfolio/ProjectsComparisonTable";
+import { HoursByProjectChart } from "@/components/portfolio/HoursByProjectChart";
 import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchive";
 
 type PeriodKey = "30d" | "quarter" | "year" | "all";
@@ -272,6 +274,25 @@ export default function Portfolio() {
     enabled: visibleProjectIds.length > 0,
   });
 
+  // Horas gastas (actual_hours) por projeto, somadas a partir das tarefas concluídas já carregadas.
+  const hoursByProject = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const item of doneItems as { project_id: string | null; actual_hours: number | null }[]) {
+      if (item.actual_hours == null || !item.project_id) continue;
+      totals.set(item.project_id, (totals.get(item.project_id) ?? 0) + Number(item.actual_hours));
+    }
+    return filteredRows.map((r) => ({
+      project_id: r.project_id,
+      name: r.name,
+      hours: totals.get(r.project_id) ?? 0,
+    }));
+  }, [doneItems, filteredRows]);
+
+  const totalHours = useMemo(
+    () => Math.round(hoursByProject.reduce((sum, p) => sum + p.hours, 0) * 10) / 10,
+    [hoursByProject]
+  );
+
   const partialProjects = filteredRows.filter(
     (r) => r.health_sprints > 0 && r.health_sprints < 3
   ).length;
@@ -403,14 +424,14 @@ export default function Portfolio() {
         </div>
 
         {loadingKpis ? (
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-            {[1, 2, 3, 4].map((i) => (
+          <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
+            {[1, 2, 3, 4, 5].map((i) => (
               <Skeleton key={i} className="h-24 rounded-xl" />
             ))}
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
               <KpiCard
                 icon={CheckCircle2}
                 label="Projetos concluídos no período"
@@ -443,6 +464,12 @@ export default function Portfolio() {
                 }
               />
               <KpiCard
+                icon={Clock}
+                label="Horas gastas no período"
+                value={`${totalHours}h`}
+                info="Soma de actual_hours (horas apontadas ao concluir a tarefa) de todas as tarefas concluídas no período e projetos filtrados."
+              />
+              <KpiCard
                 icon={Activity}
                 label="Health Score médio"
                 value={
@@ -464,6 +491,8 @@ export default function Portfolio() {
             </div>
           </>
         )}
+
+        {!loadingItems && <HoursByProjectChart data={hoursByProject} />}
 
         {rowsError || kpisError ? (
           <Card className="p-6 text-center text-sm text-destructive">
