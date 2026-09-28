@@ -35,6 +35,7 @@ import {
   FolderKanban,
   Info,
   LayoutGrid,
+  ListChecks,
   ListFilter,
   Timer,
   TrendingDown,
@@ -199,14 +200,25 @@ export default function Portfolio() {
     },
   });
 
+  // KPIs de sprint/health só fazem sentido para projetos "padrão" — projetos tipo
+  // diário nunca ficam de fora por engano, mas também nunca entram nessas contas.
+  const standardProjectIds = useMemo(
+    () => rows.filter((r) => r.project_type !== "log").map((r) => r.project_id),
+    [rows]
+  );
+  const kpiProjectIds = useMemo(
+    () => (projectFilter ?? standardProjectIds).filter((id) => standardProjectIds.includes(id)),
+    [projectFilter, standardProjectIds]
+  );
+
   const { data: kpis, isLoading: loadingKpis, isError: kpisError } = useQuery({
-    queryKey: ["portfolio-kpis", range.from, range.to, status, projectFilter],
+    queryKey: ["portfolio-kpis", range.from, range.to, status, kpiProjectIds.join(",")],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("portfolio_kpis", {
         _from: range.from,
         _to: range.to,
         _statuses: statuses,
-        _project_ids: projectFilter,
+        _project_ids: kpiProjectIds,
       });
       if (error) throw error;
       return ((data ?? [])[0] ?? null) as Kpis | null;
@@ -214,13 +226,13 @@ export default function Portfolio() {
   });
 
   const { data: prevKpis } = useQuery({
-    queryKey: ["portfolio-kpis-prev", range.prevFrom, range.prevTo, status, projectFilter],
+    queryKey: ["portfolio-kpis-prev", range.prevFrom, range.prevTo, status, kpiProjectIds.join(",")],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("portfolio_kpis", {
         _from: range.prevFrom,
         _to: range.prevTo,
         _statuses: statuses,
-        _project_ids: projectFilter,
+        _project_ids: kpiProjectIds,
       });
       if (error) throw error;
       return ((data ?? [])[0] ?? null) as Kpis | null;
@@ -234,6 +246,15 @@ export default function Portfolio() {
         .filter((r) => (status === "all" ? true : r.status === status))
         .filter((r) => (projectFilter ? projectFilter.includes(r.project_id) : true)),
     [rows, status, projectFilter]
+  );
+
+  const standardRows = useMemo(
+    () => filteredRows.filter((r) => r.project_type !== "log"),
+    [filteredRows]
+  );
+  const logRows = useMemo(
+    () => filteredRows.filter((r) => r.project_type === "log"),
+    [filteredRows]
   );
 
   const visibleProjectIds = filteredRows.map((r) => r.project_id);
@@ -288,12 +309,22 @@ export default function Portfolio() {
     }));
   }, [doneItems, filteredRows]);
 
-  const totalHours = useMemo(
-    () => Math.round(hoursByProject.reduce((sum, p) => sum + p.hours, 0) * 10) / 10,
-    [hoursByProject]
+  const standardProjectIdSet = useMemo(() => new Set(standardProjectIds), [standardProjectIds]);
+  const standardHoursByProject = useMemo(
+    () => hoursByProject.filter((p) => standardProjectIdSet.has(p.project_id)),
+    [hoursByProject, standardProjectIdSet]
+  );
+  const logHoursByProject = useMemo(
+    () => hoursByProject.filter((p) => !standardProjectIdSet.has(p.project_id)),
+    [hoursByProject, standardProjectIdSet]
   );
 
-  const partialProjects = filteredRows.filter(
+  const totalHours = useMemo(
+    () => Math.round(standardHoursByProject.reduce((sum, p) => sum + p.hours, 0) * 10) / 10,
+    [standardHoursByProject]
+  );
+
+  const partialProjects = standardRows.filter(
     (r) => r.health_sprints > 0 && r.health_sprints < 3
   ).length;
 
@@ -492,7 +523,7 @@ export default function Portfolio() {
           </>
         )}
 
-        {!loadingItems && <HoursByProjectChart data={hoursByProject} />}
+        {!loadingItems && <HoursByProjectChart data={standardHoursByProject} />}
 
         {rowsError || kpisError ? (
           <Card className="p-6 text-center text-sm text-destructive">
@@ -502,12 +533,46 @@ export default function Portfolio() {
           <Skeleton className="h-64 rounded-xl" />
         ) : (
           <ProjectsComparisonTable
-            rows={filteredRows}
+            rows={standardRows}
             filterSummary={filterSummary}
             onSelect={(id) => navigate(`/roadmap?project=${id}`)}
-            hoursByProject={hoursByProject}
+            hoursByProject={standardHoursByProject}
 
           />
+        )}
+
+        {!loadingRows && logRows.length > 0 && (
+          <Card className="p-4 md:p-6 space-y-4">
+            <div>
+              <h3 className="font-semibold flex items-center gap-1.5">
+                <ListChecks className="h-4 w-4 text-primary" /> Projetos tipo diário
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Diários de atividades — sem sprints, apenas registro de horas.
+                {filterSummary ? ` · ${filterSummary}` : ""}
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {logRows.map((r) => {
+                const hoursEntry = logHoursByProject.find((h) => h.project_id === r.project_id);
+                return (
+                  <button
+                    key={r.project_id}
+                    type="button"
+                    onClick={() => navigate(`/log?project=${r.project_id}`)}
+                    className="text-left rounded-lg border border-border/60 p-3.5 hover:bg-muted/40 hover:border-primary/30 transition-colors"
+                  >
+                    <p className="text-sm font-medium truncate">{r.name}</p>
+                    <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
+                      <span>{hoursEntry?.hours ?? 0}h no período</span>
+                      <span>·</span>
+                      <span>{r.tasks_total} {r.tasks_total === 1 ? "registro" : "registros"}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
         )}
 
         <div className="no-print">

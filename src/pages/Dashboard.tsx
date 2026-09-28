@@ -74,6 +74,7 @@ type ProjectMember = {
   profiles?: { id: string; email: string | null } | null;
 };
 type ProjectStatus = "active" | "completed" | "suspended";
+type ProjectType = "standard" | "log";
 type Project = {
   id: string;
   name: string;
@@ -83,6 +84,7 @@ type Project = {
 
   user_id: string;
   status: ProjectStatus;
+  project_type: ProjectType;
   project_members: ProjectMember[];
 };
 
@@ -98,7 +100,11 @@ export default function Dashboard() {
   const navigate = useNavigate();
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [newProject, setNewProject] = useState({ name: "", description: "" });
+  const [newProject, setNewProject] = useState({
+    name: "",
+    description: "",
+    project_type: "standard" as ProjectType,
+  });
   const [selectedMembers, setSelectedMembers] = useState<Profile[]>([]);
   const [memberSearch, setMemberSearch] = useState("");
   const debouncedSearch = useDebouncedValue(memberSearch, 350);
@@ -208,13 +214,13 @@ export default function Dashboard() {
 
 
   const resetCreate = () => {
-    setNewProject({ name: "", description: "" });
+    setNewProject({ name: "", description: "", project_type: "standard" });
     setSelectedMembers([]);
     setMemberSearch("");
   };
 
   const createProject = useMutation({
-    mutationFn: async (data: { name: string; description: string }) => {
+    mutationFn: async (data: { name: string; description: string; project_type: ProjectType }) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       const parsed = projectSchema.safeParse(data);
       if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
@@ -223,6 +229,7 @@ export default function Dashboard() {
         .insert({
           name: parsed.data.name,
           description: parsed.data.description || null,
+          project_type: data.project_type,
           user_id: user.id,
         })
         .select()
@@ -446,6 +453,37 @@ export default function Dashboard() {
                   />
                 </div>
                 <div className="space-y-2">
+                  <Label>Tipo de projeto</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewProject({ ...newProject, project_type: "standard" })}
+                      className={`rounded-lg border p-3 text-left transition-colors ${
+                        newProject.project_type === "standard"
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:bg-secondary"
+                      }`}
+                    >
+                      <p className="text-sm font-medium">Padrão</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Sprints e quadro kanban.</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewProject({ ...newProject, project_type: "log" })}
+                      className={`rounded-lg border p-3 text-left transition-colors ${
+                        newProject.project_type === "log"
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:bg-secondary"
+                      }`}
+                    >
+                      <p className="text-sm font-medium">Diário de atividades</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Sem sprints — só registrar o que foi feito e as horas.
+                      </p>
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
                   <Label className="flex items-center gap-2">
                     <Users className="h-4 w-4" /> Adicionar Equipe (Opcional)
                   </Label>
@@ -548,7 +586,13 @@ export default function Dashboard() {
             return (
               <Card
                 key={project.id}
-                onClick={() => navigate(`/sprints?project=${project.id}`)}
+                onClick={() =>
+                  navigate(
+                    project.project_type === "log"
+                      ? `/log?project=${project.id}`
+                      : `/sprints?project=${project.id}`
+                  )
+                }
                 className={`group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full ${currentStatus !== "active" ? "opacity-80" : ""}`}
               >
                 <CardHeader className="pb-3 flex-grow">
@@ -593,6 +637,11 @@ export default function Dashboard() {
                     <CardTitle className="font-display text-lg leading-tight group-hover:text-primary transition-colors line-clamp-2 break-words flex-1 min-w-0">
                       {project.name}
                     </CardTitle>
+                    {project.project_type === "log" && (
+                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                        <ListChecks className="h-3 w-3" /> Diário
+                      </span>
+                    )}
                     {currentStatus === "completed" && (
                       <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-success/10 text-success px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
                         <CheckCircle2 className="h-3 w-3" /> Concluído

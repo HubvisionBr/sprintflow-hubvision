@@ -30,6 +30,7 @@ export type PortfolioProjectRow = {
   project_id: string;
   name: string;
   status: string;
+  project_type: string;
   created_at: string;
   completed_at: string | null;
   duration_days: number;

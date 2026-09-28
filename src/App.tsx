@@ -22,6 +22,7 @@ const ProjectDetails = lazy(() => import("./pages/ProjectDetails"));
 const Portfolio = lazy(() => import("./pages/Portfolio"));
 const AdminPanel = lazy(() => import("./pages/AdminPanel"));
 const DevTasksSync = lazy(() => import("./pages/DevTasksSync"));
+const ActivityLog = lazy(() => import("./pages/ActivityLog"));
 
 const NotFound = lazy(() => import("./pages/NotFound"));
 
@@ -76,6 +77,7 @@ const App = () => (
                 <Route path="/project/:projectId" element={<ProtectedRoute><ProjectDetails /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
                 <Route path="/automacao-ia" element={<ProtectedRoute><DevTasksSync /></ProtectedRoute>} />
+                <Route path="/log" element={<ProtectedRoute><ActivityLog /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

@@ -26,6 +26,7 @@ CREATE TABLE public.projects (
     name text NOT NULL,
     description text,
     status text NOT NULL DEFAULT 'active',
+    project_type text NOT NULL DEFAULT 'standard' CHECK (project_type IN ('standard', 'log')),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );

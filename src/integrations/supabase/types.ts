@@ -154,6 +154,7 @@ export type Database = {
           description: string | null
           id: string
           name: string
+          project_type: string
           status: string
           updated_at: string
           user_id: string
@@ -163,6 +164,7 @@ export type Database = {
           description?: string | null
           id?: string
           name: string
+          project_type?: string
           status?: string
           updated_at?: string
           user_id: string
@@ -172,6 +174,7 @@ export type Database = {
           description?: string | null
           id?: string
           name?: string
+          project_type?: string
           status?: string
           updated_at?: string
           user_id?: string
@@ -577,6 +580,7 @@ export type Database = {
           health_sprints: number
           name: string
           project_id: string
+          project_type: string
           sprints_completed: number
           sprints_total: number
           status: string
