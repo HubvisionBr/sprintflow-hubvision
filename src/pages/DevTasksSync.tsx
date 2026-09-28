@@ -56,10 +56,11 @@ curl -X POST "${FUNCTION_URL}" \\
 
 Se estiver no Windows/Git Bash, NÃO use "-d" com o JSON inline (acentos podem corromper por causa da codepage do console). Salve o JSON em um arquivo temporário (UTF-8) e use "--data-binary @arquivo.json" no lugar de "-d".
 
-3. Me avise quantas tarefas foram criadas e se alguma falhou (a resposta traz "created", "failed" e "results" por tarefa).
+3. Me avise quantas tarefas foram criadas, atualizadas e se alguma falhou (a resposta traz "created", "updated", "failed" e "results" por tarefa).
 
 Regras importantes:
-- status "done" exige "actual_hours" (número de horas gastas) maior que 0.
+- status "done" exige "actual_hours" (número de horas gastas) maior que 0, só quando a tarefa está passando a "done" agora (se já estava "done", não precisa reenviar).
+- Se já existir uma tarefa com o mesmo título nesse projeto, ela é ATUALIZADA em vez de duplicada — pode reenviar tarefas de sessões anteriores sem medo de duplicar. Só os campos que você enviar são alterados; o que não enviar permanece como estava.
 - Não invente project/sprint: pergunte se não tiver certeza do nome exato usado no SprintFlow.
 - Uma tarefa por item de trabalho real — não agrupe várias coisas em uma só.`;
 
@@ -130,6 +131,11 @@ export default function DevTasksSync() {
             <span className="font-medium text-foreground">Windows/Git Bash:</span> evite <code className="rounded bg-muted px-1 py-0.5">-d</code> com
             o JSON inline — a codepage do console pode corromper acentos. Salve o JSON num arquivo
             (UTF-8) e use <code className="rounded bg-muted px-1 py-0.5">--data-binary @arquivo.json</code> no lugar.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">Sem duplicar:</span> se já existir uma tarefa
+            com o mesmo título nesse projeto, ela é atualizada em vez de criada de novo — pode reenviar
+            tarefas de sessões anteriores sem medo.
           </p>
         </Card>
 

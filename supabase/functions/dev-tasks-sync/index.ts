@@ -27,6 +27,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  *     }
  *   ]
  * }
+ *
+ * Upsert por título: se já existir uma tarefa com o mesmo título (case-insensitive)
+ * nesse projeto, ela é ATUALIZADA em vez de duplicada — só os campos presentes no
+ * payload são alterados; campos omitidos mantêm o valor que já estava salvo.
  */
 
 const corsHeaders = {
@@ -170,8 +174,13 @@ Deno.serve(async (req) => {
     return id;
   }
 
+  function normalize<T extends string>(value: string | undefined, validSet: readonly T[]): T | undefined {
+    return value !== undefined && (validSet as readonly string[]).includes(value) ? (value as T) : undefined;
+  }
+
   const results: Array<
     | { title: string; result: "created"; id: string }
+    | { title: string; result: "updated"; id: string }
     | { title: string; result: "error"; error: string }
   > = [];
 
@@ -182,13 +191,29 @@ Deno.serve(async (req) => {
       continue;
     }
 
-    const status = task.status && VALID_STATUS.includes(task.status) ? task.status : "backlog";
-    const priority = task.priority && VALID_PRIORITY.includes(task.priority) ? task.priority : "medium";
-    const task_type = task.task_type && VALID_TASK_TYPE.includes(task.task_type) ? task.task_type : null;
-    const difficulty_level =
-      task.difficulty_level && VALID_DIFFICULTY.includes(task.difficulty_level) ? task.difficulty_level : null;
+    // Upsert por título: mesma tarefa (mesmo projeto) se já existir uma com esse título.
+    const { data: existing, error: findErr } = await admin
+      .from("roadmap_items")
+      .select("id, status")
+      .eq("project_id", resolvedProject.id)
+      .ilike("title", title)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (findErr) {
+      results.push({ title, result: "error", error: "Erro ao verificar tarefa existente." });
+      continue;
+    }
 
-    if (status === "done" && (task.actual_hours == null || task.actual_hours <= 0)) {
+    const statusNorm = normalize(task.status, VALID_STATUS);
+    const priorityNorm = normalize(task.priority, VALID_PRIORITY);
+    const taskTypeNorm = normalize(task.task_type, VALID_TASK_TYPE);
+    const difficultyNorm = normalize(task.difficulty_level, VALID_DIFFICULTY);
+
+    const effectiveStatus = statusNorm ?? existing?.status ?? "backlog";
+    const transitioningToDone = effectiveStatus === "done" && existing?.status !== "done";
+
+    if (transitioningToDone && (task.actual_hours == null || task.actual_hours <= 0)) {
       results.push({
         title,
         result: "error",
@@ -197,42 +222,65 @@ Deno.serve(async (req) => {
       continue;
     }
 
-    const assignee_id = await resolveAssignee(task.assignee_email);
+    const assignee_id =
+      task.assignee_email !== undefined ? await resolveAssignee(task.assignee_email) : undefined;
 
-    const { data: inserted, error: insertErr } = await admin
-      .from("roadmap_items")
-      .insert({
-        title,
-        description: task.description ?? null,
-        status,
-        priority,
-        task_type,
-        difficulty_level,
-        estimated_hours: task.estimated_hours ?? null,
-        actual_hours: task.actual_hours ?? null,
-        project_id: resolvedProject.id,
-        sprint_id: resolvedSprint?.id ?? null,
-        user_id: authorProfile.id,
-        assignee_id,
-      })
-      .select("id")
-      .single();
+    if (existing) {
+      // Atualiza só os campos presentes no payload; o resto mantém o valor já salvo.
+      const patch: Record<string, unknown> = {};
+      if (task.description !== undefined) patch.description = task.description;
+      if (statusNorm !== undefined) patch.status = statusNorm;
+      if (priorityNorm !== undefined) patch.priority = priorityNorm;
+      if (taskTypeNorm !== undefined) patch.task_type = taskTypeNorm;
+      if (difficultyNorm !== undefined) patch.difficulty_level = difficultyNorm;
+      if (task.estimated_hours !== undefined) patch.estimated_hours = task.estimated_hours;
+      if (task.actual_hours !== undefined) patch.actual_hours = task.actual_hours;
+      if (resolvedSprint) patch.sprint_id = resolvedSprint.id;
+      if (assignee_id !== undefined) patch.assignee_id = assignee_id;
 
-    if (insertErr) {
-      results.push({ title, result: "error", error: insertErr.message });
-      continue;
+      const { error: updateErr } = await admin.from("roadmap_items").update(patch).eq("id", existing.id);
+      if (updateErr) {
+        results.push({ title, result: "error", error: updateErr.message });
+        continue;
+      }
+      results.push({ title, result: "updated", id: existing.id });
+    } else {
+      const { data: inserted, error: insertErr } = await admin
+        .from("roadmap_items")
+        .insert({
+          title,
+          description: task.description ?? null,
+          status: statusNorm ?? "backlog",
+          priority: priorityNorm ?? "medium",
+          task_type: taskTypeNorm ?? null,
+          difficulty_level: difficultyNorm ?? null,
+          estimated_hours: task.estimated_hours ?? null,
+          actual_hours: task.actual_hours ?? null,
+          project_id: resolvedProject.id,
+          sprint_id: resolvedSprint?.id ?? null,
+          user_id: authorProfile.id,
+          assignee_id: assignee_id ?? null,
+        })
+        .select("id")
+        .single();
+
+      if (insertErr) {
+        results.push({ title, result: "error", error: insertErr.message });
+        continue;
+      }
+      results.push({ title, result: "created", id: inserted.id });
     }
-
-    results.push({ title, result: "created", id: inserted.id });
   }
 
   const created = results.filter((r) => r.result === "created").length;
+  const updated = results.filter((r) => r.result === "updated").length;
 
   return json({
     project: { id: resolvedProject.id, name: resolvedProject.name },
     sprint: resolvedSprint ? { id: resolvedSprint.id, title: resolvedSprint.title } : null,
     created,
-    failed: results.length - created,
+    updated,
+    failed: results.length - created - updated,
     results,
   });
 });
