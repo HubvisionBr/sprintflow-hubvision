@@ -46,6 +46,7 @@ import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
+import { uploadTaskAttachment } from "@/lib/attachments";
 import {
   statusLabels,
   priorityLabels,
@@ -184,30 +185,48 @@ export default function SprintBoard() {
   };
 
   const createMutation = useMutation({
-    mutationFn: async (data: NewTaskDraft) => {
+    mutationFn: async ({ data, imageFile }: { data: NewTaskDraft; imageFile: File | null }) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
-      const { error } = await supabase.from("roadmap_items").insert({
-        title: data.title,
-        description: data.description || null,
-        status: "backlog",
-        priority: data.priority,
-        difficulty_level: data.difficulty_level,
-        task_type: data.task_type === "none" ? null : data.task_type,
-        project_id: projectId,
-        sprint_id: sprintId,
-        user_id: user.id,
-        assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
-        estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
-        depends_on_task_id: data.depends_on_task_id,
-      });
+      const { data: inserted, error } = await supabase
+        .from("roadmap_items")
+        .insert({
+          title: data.title,
+          description: data.description || null,
+          status: "backlog",
+          priority: data.priority,
+          difficulty_level: data.difficulty_level,
+          task_type: data.task_type === "none" ? null : data.task_type,
+          project_id: projectId,
+          sprint_id: sprintId,
+          user_id: user.id,
+          assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
+          estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
+          depends_on_task_id: data.depends_on_task_id,
+        })
+        .select("id")
+        .single();
       if (error) throw error;
+
+      let imageFailed = false;
+      if (imageFile) {
+        try {
+          await uploadTaskAttachment(inserted.id, user.id, imageFile);
+        } catch {
+          imageFailed = true;
+        }
+      }
+      return { imageFailed };
     },
-    onSuccess: () => {
+    onSuccess: ({ imageFailed }) => {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       setDialogOpen(false);
-      toast.success("Tarefa adicionada!");
+      if (imageFailed) {
+        toast.error("Tarefa criada, mas o envio da imagem falhou.");
+      } else {
+        toast.success("Tarefa adicionada!");
+      }
     },
     onError: (err) => notifyError(err),
   });
@@ -545,7 +564,7 @@ export default function SprintBoard() {
       <TaskCreateModal
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onSubmit={(draft) => createMutation.mutate(draft)}
+        onSubmit={(draft, imageFile) => createMutation.mutate({ data: draft, imageFile })}
         submitting={createMutation.isPending}
         profiles={profiles as any}
         dependencyOptions={projectTasks as any}

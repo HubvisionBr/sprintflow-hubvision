@@ -9,6 +9,7 @@ import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
+import { uploadTaskAttachment } from "@/lib/attachments";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { ProjectKpis } from "@/components/roadmap/ProjectKpis";
 import { SprintTimeline } from "@/components/roadmap/SprintTimeline";
@@ -121,28 +122,46 @@ export default function Roadmap() {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (draft: NewTaskDraft) => {
+    mutationFn: async ({ draft, imageFile }: { draft: NewTaskDraft; imageFile: File | null }) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
-      const { error } = await supabase.from("roadmap_items").insert({
-        title: draft.title,
-        description: draft.description || null,
-        status: "backlog",
-        priority: draft.priority,
-        difficulty_level: draft.difficulty_level,
-        task_type: draft.task_type === "none" ? null : draft.task_type,
-        project_id: projectId,
-        user_id: user.id,
-        sprint_id: null,
-        assignee_id: draft.assignee_id === "none" ? null : draft.assignee_id,
-        estimated_hours: draft.estimated_hours ? parseFloat(draft.estimated_hours) : null,
-        depends_on_task_id: draft.depends_on_task_id,
-      });
+      const { data: inserted, error } = await supabase
+        .from("roadmap_items")
+        .insert({
+          title: draft.title,
+          description: draft.description || null,
+          status: "backlog",
+          priority: draft.priority,
+          difficulty_level: draft.difficulty_level,
+          task_type: draft.task_type === "none" ? null : draft.task_type,
+          project_id: projectId,
+          user_id: user.id,
+          sprint_id: null,
+          assignee_id: draft.assignee_id === "none" ? null : draft.assignee_id,
+          estimated_hours: draft.estimated_hours ? parseFloat(draft.estimated_hours) : null,
+          depends_on_task_id: draft.depends_on_task_id,
+        })
+        .select("id")
+        .single();
       if (error) throw error;
+
+      let imageFailed = false;
+      if (imageFile) {
+        try {
+          await uploadTaskAttachment(inserted.id, user.id, imageFile);
+        } catch {
+          imageFailed = true;
+        }
+      }
+      return { imageFailed };
     },
-    onSuccess: () => {
+    onSuccess: ({ imageFailed }) => {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", projectId] });
       setCreateOpen(false);
-      toast.success("Item adicionado ao backlog!");
+      if (imageFailed) {
+        toast.error("Tarefa criada, mas o envio da imagem falhou.");
+      } else {
+        toast.success("Item adicionado ao backlog!");
+      }
     },
     onError: (err) => notifyError(err),
   });
@@ -278,7 +297,7 @@ export default function Roadmap() {
       <TaskCreateModal
         open={createOpen}
         onOpenChange={setCreateOpen}
-        onSubmit={(draft) => createMutation.mutate(draft)}
+        onSubmit={(draft, imageFile) => createMutation.mutate({ draft, imageFile })}
         submitting={createMutation.isPending}
         profiles={profiles as any}
         dependencyOptions={(items as any[]).map((i) => ({

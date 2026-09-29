@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ import {
   Clock3,
   FileText,
   Flag,
+  Image as ImageIcon,
   Link2,
   Lock,
   Mountain,
@@ -44,7 +45,7 @@ import {
   taskTypes,
   TypeBadge,
 } from "@/lib/task-constants";
-import { taskDraftSchema, firstZodMessage } from "@/lib/validation";
+import { taskDraftSchema, firstZodMessage, validateAttachment } from "@/lib/validation";
 import { toast } from "sonner";
 
 export interface DependencyOption {
@@ -136,7 +137,7 @@ export function TaskCreateModal({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onSubmit: (draft: NewTaskDraft) => void;
+  onSubmit: (draft: NewTaskDraft, imageFile: File | null) => void;
   submitting?: boolean;
   profiles: { id: string; email: string | null }[];
   /** Tarefas do mesmo projeto que podem ser usadas como dependência. */
@@ -144,10 +145,38 @@ export function TaskCreateModal({
 }) {
   const [draft, setDraft] = useState<NewTaskDraft>({ ...DEFAULT_DRAFT });
   const [depOpen, setDepOpen] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (open) setDraft({ ...DEFAULT_DRAFT });
+    if (open) {
+      setDraft({ ...DEFAULT_DRAFT });
+      setImageFile(null);
+    }
   }, [open]);
+
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(imageFile);
+    setImagePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imageFile]);
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const problem = validateAttachment(file, true);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    setImageFile(file);
+  };
 
   const selectedDep = useMemo(
     () => dependencyOptions.find((d) => d.id === draft.depends_on_task_id) ?? null,
@@ -168,7 +197,7 @@ export function TaskCreateModal({
       toast.error(firstZodMessage(validation.error));
       return;
     }
-    onSubmit({ ...draft, title: titleTrimmed, description: draft.description.trim() });
+    onSubmit({ ...draft, title: titleTrimmed, description: draft.description.trim() }, imageFile);
   };
 
   return (
@@ -224,6 +253,44 @@ export function TaskCreateModal({
               <p className="text-[10px] tabular-nums text-muted-foreground/60 text-right">
                 {draft.description.length}/{DESC_MAX}
               </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel icon={ImageIcon}>Imagem</FieldLabel>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleImageChange}
+              />
+              {imagePreviewUrl ? (
+                <div className="relative w-32">
+                  <img
+                    src={imagePreviewUrl}
+                    alt="Pré-visualização"
+                    className="aspect-video w-full rounded-lg border border-border/70 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setImageFile(null)}
+                    aria-label="Remover imagem"
+                    className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-destructive-foreground shadow-sm"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1.5 rounded-lg text-xs"
+                  onClick={() => imageInputRef.current?.click()}
+                >
+                  <ImageIcon className="h-3.5 w-3.5" /> Anexar imagem
+                </Button>
+              )}
             </div>
           </div>
 
