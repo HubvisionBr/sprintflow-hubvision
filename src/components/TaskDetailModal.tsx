@@ -139,13 +139,13 @@ function SectionCard({
   return (
     <section
       className={cn(
-        "rounded-xl border border-border/60 bg-muted/20 p-4 transition-colors duration-200",
+        "rounded-xl border border-border bg-muted/30 p-4",
         className
       )}
     >
       <header className="mb-3 flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
-          <Icon className="h-3.5 w-3.5" />
+        <h4 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <Icon className="h-4 w-4 text-muted-foreground" />
           {title}
         </h4>
         {action}
@@ -176,7 +176,7 @@ function DetailRow({
 }
 
 const controlClass =
-  "h-9 rounded-lg border-border/70 bg-background text-sm shadow-none transition-all duration-200 ease-out " +
+  "h-9 rounded-lg border-border/70 bg-background text-sm shadow-none transition-opacity duration-200 ease-out " +
   "hover:border-border focus:ring-2 focus:ring-primary/25 focus:border-primary focus:ring-offset-0";
 
 function RelatedTaskRow({
@@ -196,12 +196,12 @@ function RelatedTaskRow({
       {done ? (
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
       ) : (
-        <CircleDot className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+        <CircleDot className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
       )}
       <span className="min-w-0 flex-1 truncate text-sm group-hover:text-primary">{item.title}</span>
       <span
         className={cn(
-          "shrink-0 rounded-full px-2 py-0.5 text-[10px]",
+          "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
           statusBadgeColors[item.status]
         )}
       >
@@ -300,6 +300,7 @@ export function TaskDetailModal({
     onSuccess: () => {
       qc.invalidateQueries({ queryKey });
       qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
+      qc.invalidateQueries({ queryKey: ["done-today"] });
       onUpdated?.();
       toast.success("Salvo", { duration: 1500 });
     },
@@ -348,7 +349,7 @@ export function TaskDetailModal({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[680px] max-h-[90vh] p-0 flex flex-col gap-0 rounded-xl border-border/70 overflow-hidden">
           {/* ---------- Header ---------- */}
-          <DialogHeader className="space-y-3 border-b border-border/60 px-6 py-5">
+          <DialogHeader className="space-y-3 border-b border-border px-6 py-5">
             <div className="flex items-start gap-2">
               {editingTitle ? (
                 <div className="flex flex-1 items-center gap-2">
@@ -397,7 +398,7 @@ export function TaskDetailModal({
               ) : (
                 <DialogTitle
                   className={cn(
-                    "group flex flex-1 items-start gap-2 pr-8 text-[22px] font-semibold leading-tight tracking-[-0.02em] break-words",
+                    "group flex flex-1 items-start gap-2 pr-8 text-xl font-semibold leading-tight tracking-tight break-words",
                     canEdit && "cursor-text transition-colors hover:text-primary"
                   )}
                   onClick={() => canEdit && setEditingTitle(true)}
@@ -459,7 +460,7 @@ export function TaskDetailModal({
               >
                 <SelectTrigger
                   className={cn(
-                    "h-7 w-auto gap-1.5 rounded border-0 px-2 text-[10px] font-bold uppercase tracking-wide shadow-none transition-opacity duration-200 hover:opacity-90 focus:ring-0 focus:ring-offset-0",
+                    "h-7 w-auto gap-1.5 rounded-full border-0 px-2.5 text-xs font-medium shadow-none transition-opacity duration-200 hover:opacity-90 focus:ring-0 focus:ring-offset-0",
                     task.task_type
                       ? taskTypeColors[task.task_type]
                       : "border border-dashed bg-muted text-muted-foreground"
@@ -500,19 +501,19 @@ export function TaskDetailModal({
             </div>
 
             {/* Metadados */}
-            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] text-muted-foreground/80">
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
               <span>
-                Criada por <span className="font-medium text-foreground/80">{creator}</span>
+                Criada por <span className="font-medium text-foreground">{creator}</span>
               </span>
               {createdAgo && (
                 <>
-                  <span aria-hidden>•</span>
+                  <span aria-hidden>·</span>
                   <span>{createdAgo}</span>
                 </>
               )}
               {updatedAgo && (
                 <>
-                  <span aria-hidden>•</span>
+                  <span aria-hidden>·</span>
                   <span>Atualizada {updatedAgo}</span>
                 </>
               )}
@@ -520,7 +521,7 @@ export function TaskDetailModal({
           </DialogHeader>
 
           {/* ---------- Body ---------- */}
-          <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
+          <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
             {/* 1. Descrição */}
             <SectionCard
               icon={AlignLeft}
@@ -546,7 +547,7 @@ export function TaskDetailModal({
                     onChange={(e) => setDescDraft(e.target.value)}
                     rows={5}
                     placeholder="Adicione detalhes, critérios de aceite..."
-                    className="min-h-[130px] rounded-lg border-border/70 bg-background shadow-none transition-all duration-200 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
+                    className="min-h-[130px] rounded-lg border-border/70 bg-background shadow-none transition-opacity duration-200 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
                   />
                   <div className="flex justify-end gap-2">
                     <Button
@@ -561,7 +562,7 @@ export function TaskDetailModal({
                     </Button>
                     <Button
                       size="sm"
-                      className="gap-1.5 transition-all duration-200 hover:shadow-md hover:shadow-primary/20"
+                      className="gap-1.5 transition-opacity duration-200"
                       onClick={() => {
                         patchMutation.mutate({ description: descDraft });
                         setEditingDesc(false);
@@ -668,7 +669,7 @@ export function TaskDetailModal({
                   {dependency ? (
                     <RelatedTaskRow item={dependency} />
                   ) : (
-                    <p className="px-2 text-sm text-muted-foreground/70">Nenhuma dependência.</p>
+                    <p className="px-2 text-sm text-muted-foreground">Nenhuma dependência.</p>
                   )}
                 </div>
 
@@ -683,7 +684,7 @@ export function TaskDetailModal({
                       ))}
                     </div>
                   ) : (
-                    <p className="px-2 text-sm text-muted-foreground/70">
+                    <p className="px-2 text-sm text-muted-foreground">
                       Nenhuma tarefa depende desta.
                     </p>
                   )}

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -15,40 +15,42 @@
     --popover: 0 0% 100%;
     --popover-foreground: 210 29% 24%;
 
-    --primary: 12 100% 60%;
+    --primary: 13 83% 45%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 210 14% 93%;
     --secondary-foreground: 210 29% 24%;
 
     --muted: 210 14% 93%;
-    --muted-foreground: 184 6% 53%;
+    --muted-foreground: 213 14% 41%;
 
-    --accent: 33 100% 50%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 210 14% 93%;
+    --accent-foreground: 210 29% 24%;
 
-    --destructive: 0 84% 60%;
+    --destructive: 0 72% 46%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 214 32% 91%;
     --input: 214 32% 91%;
-    --ring: 12 100% 60%;
+    --ring: 13 83% 45%;
 
     --radius: 0.75rem;
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 210 29% 24%;
-    --sidebar-primary: 12 100% 60%;
+    --sidebar-primary: 13 83% 45%;
     --sidebar-primary-foreground: 0 0% 100%;
     --sidebar-accent: 10 100% 97%;
     --sidebar-accent-foreground: 210 29% 24%;
     --sidebar-border: 214 32% 91%;
     --sidebar-ring: 12 100% 60%;
 
-    --success: 160 84% 39%;
+    --success: 160 84% 28%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+    --warning: 46 95% 29%;
     --warning-foreground: 0 0% 100%;
+    --info: 211 70% 42%;
+    --info-foreground: 0 0% 100%;
   }
 
   .dark {
@@ -64,7 +66,7 @@
     --secondary-foreground: 0 0% 100%;
     --muted: 210 25% 29%;
     --muted-foreground: 184 6% 70%;
-    --accent: 33 100% 50%;
+    --accent: 210 25% 33%;
     --accent-foreground: 0 0% 100%;
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
@@ -83,6 +85,8 @@
     --success-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
+    --info: 211 80% 65%;
+    --info-foreground: 0 0% 100%;
   }
 }
 
@@ -91,18 +95,30 @@
     @apply border-border;
   }
 
+  html {
+    background-color: hsl(var(--background));
+    /* Hanken Grotesk é visualmente menor que a fonte anterior: sobe a base de 16px para 17px */
+    font-size: 106.25%;
+  }
+
   body {
     @apply bg-background text-foreground font-sans;
+    /* Fundo: dois clarões bem leves do laranja da marca, presos à janela,
+       para a página não ficar chapada numa cor só. */
+    background-image:
+      radial-gradient(70rem 42rem at 100% 80%, hsl(var(--primary) / 0.09), transparent 70%),
+      radial-gradient(60rem 40rem at 0% 100%, hsl(var(--primary) / 0.07), transparent 70%);
+    background-attachment: fixed;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: 'Hanken Grotesk', system-ui, sans-serif;
   }
 
-  /* Scrollbar discreto na paleta primária */
+  /* Barra de rolagem na cor da marca, sem trilho: só o polegar aparece sobre o fundo */
   * {
     scrollbar-width: thin;
-    scrollbar-color: hsl(var(--primary) / 0.35) transparent;
+    scrollbar-color: hsl(var(--primary) / 0.45) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -115,18 +131,49 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: hsl(var(--primary) / 0.3);
+    background-color: hsl(var(--primary) / 0.4);
     border-radius: 9999px;
     transition: background-color 150ms ease;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: hsl(var(--primary) / 0.55);
+    background-color: hsl(var(--primary) / 0.7);
   }
 
   *::-webkit-scrollbar-corner {
     background: transparent;
   }
+}
+
+/* Bichinho do projeto: pisca e ronca só com opacidade */
+@keyframes mascot-blink {
+  0%, 92%, 100% { opacity: 1; }
+  95%, 97% { opacity: 0; }
+}
+
+@keyframes mascot-z {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+
+/* Projeto concluído: pulinho em poucos quadros, como sprite de jogo antigo.
+   steps(1) faz cada posição "estalar" em vez de deslizar. */
+@keyframes mascot-jump {
+  0% { transform: translateY(0); }
+  17% { transform: translateY(-5px); }
+  34% { transform: translateY(-9px); }
+  51% { transform: translateY(-5px); }
+  68%, 100% { transform: translateY(0); }
+}
+
+.mascot-jump { animation: mascot-jump 0.9s steps(1, end) infinite; }
+.mascot-blink { animation: mascot-blink 4.5s infinite; }
+.mascot-z { animation: mascot-z 3s ease-in-out infinite; }
+.mascot-z-late { animation-delay: 1.2s; opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-blink, .mascot-z { animation: none; opacity: 1; }
+  .mascot-jump { animation: none; }
 }
 
 /* Hide Lovable branding badge on published/preview deployments */
@@ -139,6 +186,13 @@
 @media print {
   .no-print {
     display: none !important;
+  }
+
+  /* Na impressão a página volta a fluir inteira, sem área de rolagem interna */
+  .app-root,
+  .app-scroll {
+    height: auto !important;
+    overflow: visible !important;
   }
 
   body {

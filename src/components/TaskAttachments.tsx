@@ -190,7 +190,7 @@ export function TaskAttachments({
       }
     >
       <header className="mb-3 flex items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+        <h4 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
           <Paperclip className="h-3.5 w-3.5" /> Anexos ({attachments.length})
         </h4>
         {canEdit && attachments.length > 0 && (
@@ -217,7 +217,7 @@ export function TaskAttachments({
         <div
           onClick={() => inputRef.current?.click()}
           className={cn(
-            "mb-2 cursor-pointer rounded-lg border border-dashed p-4 text-center transition-all duration-200",
+            "mb-2 cursor-pointer rounded-lg border border-dashed p-4 text-center transition-opacity duration-200",
             dragOver
               ? "border-primary bg-primary/5"
               : "border-border/60 hover:border-primary/50 hover:bg-background/60"
@@ -233,7 +233,7 @@ export function TaskAttachments({
               <p className="text-xs">
                 <span className="font-medium text-foreground">Arraste arquivos</span> ou clique para enviar
               </p>
-              <p className="text-[10px]">Máx. 10MB por arquivo</p>
+              <p className="text-xs">Máx. 10MB por arquivo</p>
             </div>
           )}
         </div>
@@ -253,7 +253,7 @@ export function TaskAttachments({
         </div>
       ) : (
         !canEdit && (
-          <p className="text-sm text-muted-foreground/70">Nenhum arquivo anexado.</p>
+          <p className="text-sm text-muted-foreground">Nenhum arquivo anexado.</p>
         )
       )}
 

@@ -200,7 +200,7 @@ export function ProjectsComparisonTable({
             type="button"
             aria-label={hint}
             onClick={(e) => e.stopPropagation()}
-            className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+            className="text-muted-foreground hover:text-foreground transition-colors no-print"
           >
             <Info className="h-3 w-3" />
           </button>
@@ -252,7 +252,7 @@ export function ProjectsComparisonTable({
                 <button
                   type="button"
                   aria-label="Como o Health Score é calculado"
-                  className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+                  className="text-muted-foreground hover:text-foreground transition-colors no-print"
                 >
                   <Info className="h-3.5 w-3.5" />
                 </button>
@@ -333,7 +333,7 @@ export function ProjectsComparisonTable({
                       <span className="block truncate font-medium">{r.name}</span>
                     </td>
                     <td className="px-3 py-2.5">
-                      <Badge variant="outline" className={cn("text-[10px]", statusStyles[r.status] ?? "")}>
+                      <Badge variant="outline" className={cn("text-xs", statusStyles[r.status] ?? "")}>
                         {statusLabels[r.status] ?? r.status}
                       </Badge>
                     </td>
@@ -358,7 +358,7 @@ export function ProjectsComparisonTable({
                     <td className="px-3 py-2.5 text-right">
                       <span className="inline-flex items-center gap-1.5 justify-end">
                         {health.partial && (
-                          <span className="text-[9px] uppercase tracking-wide text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             parcial
                           </span>
                         )}
@@ -373,7 +373,7 @@ export function ProjectsComparisonTable({
                                 type="button"
                                 aria-label="Por que não há Health Score?"
                                 onClick={(e) => e.stopPropagation()}
-                                className="text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+                                className="text-muted-foreground hover:text-foreground transition-colors no-print"
                               >
                                 <Info className="h-3 w-3" />
                               </button>

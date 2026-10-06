@@ -1,0 +1,12 @@
+{
+  "image": "mascots.png",
+  "frameWidth": 16,
+  "frameHeight": 20,
+  "columns": 12,
+  "rows": 8,
+  "scale": 2,
+  "characters": [
+    { "name": "primeiro", "stand": [0, 0] },
+    { "name": "segundo", "stand": [3, 0], "sleep": [3, 7] }
+  ]
+}

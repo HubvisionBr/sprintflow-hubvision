@@ -4,6 +4,9 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { useProject } from "@/hooks/useProject";
+import { useGoBack } from "@/hooks/useGoBack";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,7 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Clock, ListChecks, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -54,13 +57,13 @@ type Entry = {
 };
 
 const logColumns = [
-  { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
-  { key: "in_progress", label: "Fazendo", colorClass: "bg-warning" },
+  { key: "backlog", label: "A fazer", colorClass: "bg-muted-foreground" },
+  { key: "in_progress", label: "Fazendo", colorClass: "bg-info" },
   { key: "done", label: "Feito", colorClass: "bg-success" },
 ];
 
 const statusLabels: Record<string, string> = {
-  backlog: "A Fazer",
+  backlog: "A fazer",
   in_progress: "Fazendo",
   done: "Feito",
 };
@@ -222,6 +225,7 @@ function EntryDialog({
 export default function ActivityLog() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const goBack = useGoBack("/dashboard");
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get("project");
@@ -233,15 +237,7 @@ export default function ActivityLog() {
   const [dialogDefaultStatus, setDialogDefaultStatus] = useState("backlog");
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
 
-  const { data: project } = useQuery({
-    queryKey: ["log-project", projectId],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("projects").select("id, name").eq("id", projectId!).single();
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!projectId,
-  });
+  const { data: project } = useProject(projectId);
 
   const { data: entries = [], isLoading } = useQuery({
     queryKey: ["log-entries", projectId],
@@ -328,7 +324,10 @@ export default function ActivityLog() {
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["log-entries", projectId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["log-entries", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["done-today"] });
+    },
     onError: (err) => notifyError(err),
   });
 
@@ -370,35 +369,27 @@ export default function ActivityLog() {
 
   return (
     <AppLayout fullHeight>
-      <div className="flex h-full min-h-0 flex-col gap-4 p-4 sm:p-6">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button variant="ghost" size="icon" onClick={() => navigate("/dashboard")} aria-label="Voltar">
-              <ArrowLeft className="h-4 w-4" />
+      <div className="flex h-full min-h-0 flex-col gap-4 px-4 pb-4 pt-2 sm:px-6 md:pt-4 lg:px-8">
+        <PageHeader
+          title={project ? project.name : <Skeleton className="h-7 w-40" />}
+          description={
+            <>
+              Diário de atividades · {totalHours}h no total · {entries.length}{" "}
+              {entries.length === 1 ? "registro" : "registros"}
+            </>
+          }
+          onBack={goBack}
+          actions={
+            <Button
+              onClick={() => {
+                setDialogDefaultStatus("backlog");
+                setDialogEntry(null);
+              }}
+            >
+              <Plus className="mr-2 h-4 w-4" /> Nova atividade
             </Button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <ListChecks className="h-3.5 w-3.5" /> Diário de atividades
-              </div>
-              <h1 className="text-2xl font-bold truncate">
-                {project ? project.name : <Skeleton className="h-6 w-40" />}
-              </h1>
-              <p className="text-sm text-muted-foreground inline-flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5" /> {totalHours}h no total · {entries.length}{" "}
-                {entries.length === 1 ? "registro" : "registros"}
-              </p>
-            </div>
-          </div>
-
-          <Button
-            onClick={() => {
-              setDialogDefaultStatus("backlog");
-              setDialogEntry(null);
-            }}
-          >
-            <Plus className="mr-2 h-4 w-4" /> Nova Atividade
-          </Button>
-        </div>
+          }
+        />
 
         <div className="flex-1 min-h-0">
           {!isLoading && entries.length > 0 ? (
@@ -448,7 +439,6 @@ export default function ActivityLog() {
                     </div>
                     {shown < total && (
                       <Button
-                        variant="outline"
                         size="sm"
                         className="w-full"
                         onClick={() => setDoneLimit((n) => n + 15)}
@@ -461,10 +451,10 @@ export default function ActivityLog() {
               }}
             />
           ) : isLoading ? (
-            <div className="p-8 text-center">Carregando...</div>
+            <div className="p-8 text-center text-sm text-muted-foreground">Carregando...</div>
           ) : (
             <div className="flex h-full items-center justify-center border-dashed border-2 rounded-xl">
-              <p className="text-muted-foreground">Nenhum registro ainda. Clique em "Nova Atividade".</p>
+              <p className="text-muted-foreground">Nenhum registro ainda. Clique em "Nova atividade".</p>
             </div>
           )}
         </div>

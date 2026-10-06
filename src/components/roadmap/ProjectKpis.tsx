@@ -31,15 +31,13 @@ function Kpi({
   hint?: string;
 }) {
   return (
-    <Card className="p-4 flex items-center gap-3 min-w-0">
-      <div className="h-10 w-10 shrink-0 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-        <Icon className="h-5 w-5" />
+    <Card className="min-w-0 p-4">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Icon className="h-3.5 w-3.5 shrink-0" />
+        <span>{label}</span>
       </div>
-      <div className="min-w-0">
-        <div className="text-xs text-muted-foreground truncate">{label}</div>
-        <div className="text-xl font-semibold tabular-nums truncate">{value}</div>
-        {hint && <div className="text-[11px] text-muted-foreground/80 truncate">{hint}</div>}
-      </div>
+      <div className="mt-1 font-display text-2xl font-semibold tabular-nums">{value}</div>
+      {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
     </Card>
   );
 }
@@ -55,25 +53,25 @@ export function ProjectKpis({
     <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
       <Card
         className={cn(
-          "p-4 flex items-center gap-3 border-2 min-w-0",
+          "min-w-0 p-4",
           toneMap[health.tone]
         )}
       >
-        <div className="h-10 w-10 shrink-0 rounded-lg bg-background/50 flex items-center justify-center">
-          <Activity className="h-5 w-5" />
-        </div>
         <div className="min-w-0">
-          <div className="text-xs opacity-80 truncate">Health Score</div>
-          <div className="text-xl font-bold tabular-nums">
+          <div className="flex items-center gap-1.5 text-xs">
+            <Activity className="h-3.5 w-3.5 shrink-0" />
+            Health Score
+          </div>
+          <div className="mt-1 font-display text-2xl font-semibold tabular-nums">
             {health.sampleSize === 0 ? "—" : health.score}
             {health.sampleSize > 0 && (
-              <span className="text-sm font-normal opacity-80">/100</span>
+              <span className="text-sm font-normal">/100</span>
             )}
           </div>
-          <div className="text-[11px] font-medium flex items-center gap-1 flex-wrap">
+          <div className="text-xs font-medium flex items-center gap-1.5 flex-wrap">
             {health.label}
             {health.partial && (
-              <span className="rounded-full bg-background/60 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide">
+              <span className="rounded-full bg-background/70 px-1.5 py-0.5 text-xs font-medium">
                 Dados parciais
               </span>
             )}

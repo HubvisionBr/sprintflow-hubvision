@@ -1,30 +1,57 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
-import { useIsMobile } from "@/hooks/use-mobile";
 import {
   LayoutDashboard,
+  BarChart3,
   Map,
   Zap,
   LogOut,
+  Flame,
   Shield,
-  Sparkles,
   Bot,
-  Menu,
-  X,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { rememberLastProject } from "@/lib/last-project";
 
-const navItems = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, contextual: false },
-  { to: "/sprints", label: "Sprints", icon: Zap, contextual: true },
-  { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true },
-  { to: "/automacao-ia", label: "Automação IA", icon: Bot, contextual: false },
+type NavItem = {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  /** Leva o projeto atual junto na URL. */
+  contextual: boolean;
+  /** Rotas que mantêm este item marcado como tela atual. */
+  match: string[];
+};
+
+const navItems: NavItem[] = [
+  { to: "/dashboard", label: "Projetos", icon: LayoutDashboard, contextual: false, match: ["/dashboard", "/log", "/project"] },
+  { to: "/visao-geral", label: "Visão geral", icon: BarChart3, contextual: false, match: ["/visao-geral", "/portfolio"] },
+  { to: "/sprints", label: "Sprints", icon: Zap, contextual: true, match: ["/sprints", "/sprint-board"] },
+  { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true, match: ["/roadmap"] },
+  { to: "/automacao-ia", label: "Automação IA", icon: Bot, contextual: false, match: ["/automacao-ia"] },
 ];
 
-const COLLAPSED_W = "4rem"; // 64px
-const EXPANDED_W = "15rem"; // 240px
+const adminItem: NavItem = { to: "/admin", label: "Usuários", icon: Shield, contextual: false, match: ["/admin"] };
+
+// Ícones flutuantes, sem caixa nem fundo. No hover (ou foco) o nome aparece ao lado com
+// um fade de opacidade; atrás do nome há um desfoque que se dissolve nas bordas, para o
+// texto ficar legível sobre o conteúdo sem parecer uma etiqueta recortada.
+const railItem =
+  "group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full " +
+  "text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const railLabel =
+  "pointer-events-none absolute left-full top-1/2 isolate ml-1 hidden -translate-y-1/2 whitespace-nowrap px-3 py-1.5 " +
+  "text-sm font-medium text-foreground opacity-0 transition-opacity duration-200 " +
+  "group-hover:opacity-100 group-focus-visible:opacity-100 md:block " +
+  "before:absolute before:-inset-x-5 before:-inset-y-3 before:-z-10 before:bg-background/80 before:backdrop-blur-md " +
+  "before:content-[''] before:[mask-image:radial-gradient(closest-side,black_55%,transparent)]";
 
 export function AppLayout({
   children,
@@ -36,226 +63,137 @@ export function AppLayout({
   const { signOut, user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
   const location = useLocation();
-  const isMobile = useIsMobile();
 
-  const [expanded, setExpanded] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const closeTimer = useRef<number | null>(null);
+  const urlProject = new URLSearchParams(location.search).get("project");
+  const isLogRoute = location.pathname === "/log";
 
-  const projectId = new URLSearchParams(location.search).get("project");
-  const buildHref = (to: string, contextual: boolean) =>
-    contextual && projectId ? `${to}?project=${projectId}` : to;
+  // Guarda o último projeto aberto só para sugeri-lo primeiro no seletor.
+  useEffect(() => {
+    if (urlProject && !isLogRoute) rememberLastProject(urlProject);
+  }, [urlProject, isLogRoute]);
 
-  const allNavItems = [
-    ...navItems,
-    ...(isAdmin ? [{ to: "/admin", label: "Usuários", icon: Shield, contextual: false }] : []),
-  ];
+  // Sprints e Roadmap só carregam um projeto enquanto você está dentro dele.
+  // Fora de um projeto, os dois abrem o seletor de projetos.
+  const projectId = isLogRoute ? null : urlProject;
+  const buildHref = (item: NavItem) =>
+    item.contextual && projectId ? `${item.to}?project=${projectId}` : item.to;
 
-  const handleEnter = () => {
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
-    setExpanded(true);
-  };
-  const handleLeave = () => {
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(() => setExpanded(false), 150);
-  };
-
-  useEffect(() => () => {
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
-  }, []);
-
-  // Close mobile drawer on route change
-  useEffect(() => setMobileOpen(false), [location.pathname, location.search]);
+  const items = isAdmin ? [...navItems, adminItem] : navItems;
+  const isActive = (item: NavItem) =>
+    item.match.some((m) => location.pathname === m || location.pathname.startsWith(`${m}/`));
 
   const initial = (user?.email ?? "?").slice(0, 1).toUpperCase();
-  const showLabels = expanded || (isMobile && mobileOpen);
 
-  const NavList = ({ onNavigate }: { onNavigate?: () => void }) => (
-    <nav className="flex flex-1 flex-col gap-1 px-2">
-      {allNavItems.map(({ to, label, icon: Icon, contextual }) => {
-        const active = location.pathname === to;
-        return (
-          <Link
-            key={to}
-            to={buildHref(to, contextual)}
-            onClick={onNavigate}
-            title={!showLabels ? label : undefined}
-            className={cn(
-              "group flex items-center gap-3 rounded-lg px-3 h-11 text-sm font-medium transition-all duration-200",
-              active
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            )}
-          >
-            <Icon className="h-5 w-5 shrink-0" />
-            <span
-              className={cn(
-                "whitespace-nowrap transition-opacity duration-200",
-                showLabels ? "opacity-100" : "opacity-0 pointer-events-none"
-              )}
-            >
-              {label}
-            </span>
-          </Link>
-        );
-      })}
-    </nav>
-  );
-
-  const Footer = ({ onNavigate }: { onNavigate?: () => void }) => (
-    <div className="border-t border-border p-2 space-y-1">
-      <div
-        className={cn(
-          "flex items-center gap-3 px-3 h-11 rounded-lg text-sm text-muted-foreground",
-          showLabels ? "" : "justify-center"
-        )}
-        title={!showLabels ? user?.email ?? "" : undefined}
-      >
-        <div className="h-7 w-7 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold">
-          {initial}
-        </div>
-        <span
-          className={cn(
-            "truncate transition-opacity duration-200",
-            showLabels ? "opacity-100" : "opacity-0 pointer-events-none w-0"
-          )}
-        >
-          {user?.email}
-        </span>
-      </div>
-      <button
-        onClick={() => {
-          onNavigate?.();
-          signOut();
-        }}
-        title={!showLabels ? "Sair" : undefined}
-        className={cn(
-          "flex w-full items-center gap-3 rounded-lg px-3 h-11 text-sm font-medium text-muted-foreground transition-all duration-200 hover:bg-destructive/10 hover:text-destructive"
-        )}
-      >
-        <LogOut className="h-5 w-5 shrink-0" />
-        <span
-          className={cn(
-            "transition-opacity duration-200",
-            showLabels ? "opacity-100" : "opacity-0 pointer-events-none"
-          )}
-        >
-          Sair
-        </span>
-      </button>
-    </div>
-  );
-
-  const Brand = () => (
-    <div className="flex items-center gap-2 h-16 px-3 border-b border-border">
-      <div className="h-8 w-8 shrink-0 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-        <Sparkles className="h-4 w-4" />
-      </div>
-      <span
-        className={cn(
-          "font-display text-lg font-bold tracking-tight whitespace-nowrap transition-opacity duration-200",
-          showLabels ? "opacity-100" : "opacity-0 pointer-events-none"
-        )}
-      >
-        Sprint<span className="text-primary">Flow</span>
-      </span>
-    </div>
-  );
+  // Sequência do dia: quantas tarefas diferentes eu movi para "Concluído" hoje.
+  // A chama só aparece a partir de 3 e some sozinha na virada do dia.
+  const today = new Date();
+  const dayKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+  const { data: doneToday = 0 } = useQuery({
+    queryKey: ["done-today", user?.id, dayKey],
+    enabled: !!user?.id,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const { data, error } = await supabase
+        .from("roadmap_item_activity")
+        .select("roadmap_item_id")
+        .eq("user_id", user!.id)
+        .eq("action", "status_change")
+        .eq("to_value", "done")
+        .gte("created_at", start.toISOString());
+      if (error) throw error;
+      return new Set((data ?? []).map((r) => r.roadmap_item_id)).size;
+    },
+  });
 
   return (
-    <div className={cn("bg-background", fullHeight ? "h-screen overflow-hidden" : "min-h-screen")}> 
-
-      {/* Desktop hover-expand sidebar (overlay, no reflow) */}
-      {!isMobile && (
-        <aside
-          onMouseEnter={handleEnter}
-          onMouseLeave={handleLeave}
-          style={{ width: expanded ? EXPANDED_W : COLLAPSED_W }}
-          className={cn(
-            "fixed inset-y-0 left-0 z-40 hidden md:flex flex-col bg-card border-r border-border",
-            "transition-[width] duration-200 ease-in-out shadow-sm",
-            expanded && "shadow-lg"
-          )}
-        >
-          <Brand />
-          <div className="flex-1 flex flex-col py-3">
-            <NavList />
-          </div>
-          <Footer />
-        </aside>
-      )}
-
-      {/* Mobile top bar */}
-      {isMobile && (
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card px-4">
-          <button
-            onClick={() => setMobileOpen(true)}
-            className="rounded-lg p-2 text-muted-foreground hover:bg-secondary transition-colors"
-            aria-label="Abrir menu"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <div className="flex items-center gap-2">
-            <div className="h-7 w-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <span className="font-display text-base font-bold">
-              Sprint<span className="text-primary">Flow</span>
-            </span>
-          </div>
-          <div className="w-9" />
-        </header>
-      )}
-
-      {/* Mobile drawer */}
-      {isMobile && mobileOpen && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-foreground/40 animate-fade-in"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="fixed inset-y-0 left-0 z-50 w-64 bg-card border-r border-border flex flex-col animate-fade-in">
-            <div className="flex items-center justify-between h-16 px-3 border-b border-border">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-                  <Sparkles className="h-4 w-4" />
-                </div>
-                <span className="font-display text-lg font-bold">
-                  Sprint<span className="text-primary">Flow</span>
-                </span>
-              </div>
-              <button
-                onClick={() => setMobileOpen(false)}
-                className="rounded-lg p-2 text-muted-foreground hover:bg-secondary"
-                aria-label="Fechar menu"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="flex-1 flex flex-col py-3">
-              <NavList onNavigate={() => setMobileOpen(false)} />
-            </div>
-            <Footer onNavigate={() => setMobileOpen(false)} />
-          </aside>
-        </>
-      )}
-
-      {/* Main content — fixed offset by collapsed sidebar width on desktop */}
-      <main
+    <div className="app-root flex h-screen flex-col overflow-hidden">
+      {/* A rolagem acontece aqui dentro, não na janela: assim a barra de rolagem fica
+          por cima do fundo da página, sem a faixa lisa que o navegador reserva para ela. */}
+      <div
         className={cn(
-          "transition-[padding] duration-200",
-          fullHeight
-            ? cn("h-full overflow-hidden", isMobile ? "pt-0" : "", !isMobile && "md:pl-16")
-            : cn("min-h-screen", !isMobile && "md:pl-16")
+          "app-scroll flex min-h-0 flex-1 flex-col",
+          fullHeight ? "overflow-hidden" : "overflow-y-auto"
         )}
-        style={fullHeight && isMobile ? { height: "calc(100vh - 3.5rem)" } : undefined}
       >
+      {/* Faixa do topo: fica presa enquanto a página rola, com um desfoque do que passa
+          por baixo e uma linha bem leve na base separando-a do conteúdo. */}
+      <header className="no-print sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/70 px-4 backdrop-blur-md md:px-5">
+        <Link
+          to="/dashboard"
+          className="rounded-md font-display text-2xl font-bold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Sprint<span className="text-primary">Flow</span>
+        </Link>
+
+        <div className="flex min-w-0 items-center gap-1">
+          {doneToday >= 3 && (
+            <span
+              className="mr-1 flex shrink-0 items-center gap-1 text-sm font-semibold tabular-nums text-primary animate-fade-in"
+              title={`Em chamas: ${doneToday} tarefas concluídas hoje`}
+              aria-label={`Sequência de hoje: ${doneToday} tarefas concluídas`}
+            >
+              <Flame className="h-4 w-4" />
+              {doneToday}
+            </span>
+          )}
+          <div className="flex min-w-0 items-center gap-2 pr-1" title={user?.email ?? undefined}>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-foreground">
+              {initial}
+            </span>
+            <span className="hidden truncate text-sm text-muted-foreground sm:block">{user?.email}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => signOut()}
+            aria-label="Sair"
+            title="Sair"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-destructive focus-visible:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <LogOut className="h-5 w-5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Mesma navegação em todas as telas. No desktop os ícones flutuam fixos no alto
+          da janela, logo abaixo da faixa do topo; em telas estreitas viram uma fileira abaixo do topo. */}
+      {/* Linha vertical leve que separa a coluna de ícones do conteúdo (só no desktop). */}
+      <div
+        aria-hidden
+        className="no-print pointer-events-none fixed bottom-0 left-[4.75rem] top-14 z-20 hidden w-px bg-border/70 md:block"
+      />
+
+      <nav
+        aria-label="Navegação principal"
+        className="no-print z-40 flex shrink-0 items-center gap-1 overflow-x-auto px-3 py-2 md:fixed md:left-4 md:top-[4.5rem] md:flex-col md:gap-2 md:overflow-visible md:p-0"
+      >
+        {items.map((item) => {
+          const active = isActive(item);
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.to}
+              to={buildHref(item)}
+              aria-label={item.label}
+              aria-current={active ? "page" : undefined}
+              className={cn(railItem, active && "text-primary hover:text-primary focus-visible:text-primary")}
+            >
+              <Icon className="h-5 w-5" />
+              <span className={railLabel}>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+
+      <main className={cn("md:pl-[4.75rem]", fullHeight ? "min-h-0 flex-1 overflow-hidden" : "flex-1")}>
         {fullHeight ? (
-          <div className="h-full w-full max-w-[1600px] mx-auto">{children}</div>
+          <div className="mx-auto h-full w-full max-w-[1600px] animate-fade-in">{children}</div>
         ) : (
-          <div className="w-full max-w-[1600px] mx-auto p-4 sm:p-6 lg:p-8">{children}</div>
+          <div className="mx-auto w-full max-w-[1600px] animate-fade-in px-4 pb-10 pt-2 sm:px-6 md:pt-4 lg:px-8">{children}</div>
         )}
       </main>
+      </div>
     </div>
   );
 }

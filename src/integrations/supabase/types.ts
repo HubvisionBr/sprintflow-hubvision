@@ -153,6 +153,7 @@ export type Database = {
           created_at: string
           description: string | null
           id: string
+          mascot: number | null
           name: string
           project_type: string
           status: string
@@ -163,6 +164,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          mascot?: number | null
           name: string
           project_type?: string
           status?: string
@@ -173,6 +175,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          mascot?: number | null
           name?: string
           project_type?: string
           status?: string

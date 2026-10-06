@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -29,20 +29,19 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Activity,
-  ArrowLeft,
   CheckCircle2,
   Clock,
   FolderKanban,
   Info,
-  LayoutGrid,
   ListChecks,
   ListFilter,
   Timer,
   TrendingDown,
   TrendingUp,
-  Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { AppLayout } from "@/components/AppLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { healthFromScore } from "@/lib/roadmap-metrics";
 import {
   ProjectsComparisonTable,
@@ -74,7 +73,10 @@ function resolveRange(period: PeriodKey) {
     return { from: null, to: null, prevFrom: null, prevTo: null };
   }
   const days = periodDays[period];
+  // Arredonda "agora" para o fim da hora corrente. Com o instante exato, a chave do
+  // cache mudava a cada visita e a tela nunca reaproveitava o que já tinha carregado.
   const now = new Date();
+  now.setMinutes(59, 59, 999);
   const from = new Date(now.getTime() - days * 86400_000);
   const prevFrom = new Date(now.getTime() - 2 * days * 86400_000);
   return {
@@ -103,13 +105,13 @@ function Delta({ current, previous, suffix = "" }: { current: number | null; pre
   if (current == null || previous == null) return null;
   const diff = Math.round((current - previous) * 10) / 10;
   if (diff === 0) {
-    return <span className="text-[11px] text-muted-foreground">estável vs. período anterior</span>;
+    return <span className="text-xs text-muted-foreground">estável vs. período anterior</span>;
   }
   const up = diff > 0;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 text-[11px] font-medium",
+        "inline-flex items-center gap-1 text-xs font-medium",
         up ? "text-success" : "text-destructive"
       )}
     >
@@ -139,36 +141,34 @@ function KpiCard({
   info?: string;
 }) {
   return (
-    <Card className={cn("p-4 flex items-center gap-3 min-w-0", highlight && "border-2", highlight)}>
-      <div className="h-10 w-10 shrink-0 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-        <Icon className="h-5 w-5" />
-      </div>
+    <Card className={cn("min-w-0 p-4", highlight && "border-2", highlight)}>
       <div className="min-w-0">
-        <div className="text-xs text-muted-foreground flex items-center gap-1 min-w-0">
-          <span className="truncate">{label}</span>
+        <div className="text-xs text-muted-foreground flex items-center gap-1.5 min-w-0">
+          <Icon className="h-3.5 w-3.5 shrink-0" />
+          <span>{label}</span>
           {info && (
             <Popover>
               <PopoverTrigger asChild>
                 <button
                   type="button"
                   aria-label="Como este indicador é calculado"
-                  className="shrink-0 text-muted-foreground/70 hover:text-foreground transition-colors no-print"
+                  className="-m-1.5 shrink-0 rounded p-1.5 text-muted-foreground hover:text-foreground transition-colors no-print"
                 >
                   <Info className="h-3.5 w-3.5" />
                 </button>
               </PopoverTrigger>
-              <PopoverContent align="start" className="w-80 text-xs leading-relaxed">
+              <PopoverContent align="start" className="w-80 text-sm leading-relaxed">
                 {info}
               </PopoverContent>
             </Popover>
           )}
         </div>
-        <div className="text-xl font-semibold tabular-nums truncate">{value}</div>
+        <div className="mt-1 font-display text-2xl font-semibold tabular-nums">{value}</div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
           {delta}
           {badge && (
-            <span className="rounded-full bg-muted px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
               {badge}
             </span>
           )}
@@ -198,6 +198,7 @@ export default function Portfolio() {
       if (error) throw error;
       return (data ?? []) as PortfolioProjectRow[];
     },
+    placeholderData: keepPreviousData,
   });
 
   // KPIs de sprint/health só fazem sentido para projetos "padrão" — projetos tipo
@@ -211,7 +212,9 @@ export default function Portfolio() {
     [projectFilter, standardProjectIds]
   );
 
-  const { data: kpis, isLoading: loadingKpis, isError: kpisError } = useQuery({
+  // Os indicadores dependem da lista de projetos. Esperar por ela evita uma primeira
+  // chamada com a lista vazia, que era jogada fora e refeita logo em seguida.
+  const { data: kpis, isPending: kpisPending, isError: kpisError } = useQuery({
     queryKey: ["portfolio-kpis", range.from, range.to, status, kpiProjectIds.join(",")],
     queryFn: async () => {
       const { data, error } = await supabase.rpc("portfolio_kpis", {
@@ -223,6 +226,8 @@ export default function Portfolio() {
       if (error) throw error;
       return ((data ?? [])[0] ?? null) as Kpis | null;
     },
+    enabled: !loadingRows,
+    placeholderData: keepPreviousData,
   });
 
   const { data: prevKpis } = useQuery({
@@ -237,7 +242,8 @@ export default function Portfolio() {
       if (error) throw error;
       return ((data ?? [])[0] ?? null) as Kpis | null;
     },
-    enabled: period !== "all",
+    enabled: period !== "all" && !loadingRows,
+    placeholderData: keepPreviousData,
   });
 
   const filteredRows = useMemo(
@@ -260,7 +266,7 @@ export default function Portfolio() {
   const visibleProjectIds = filteredRows.map((r) => r.project_id);
 
   // Histórico global de tarefas concluídas nos projetos visíveis.
-  const { data: doneItems = [], isLoading: loadingItems } = useQuery({
+  const { data: doneItems = [], isPending: itemsPending } = useQuery({
     queryKey: ["portfolio-done-items", visibleProjectIds.join(","), range.from],
     queryFn: async () => {
       if (!visibleProjectIds.length) return [];
@@ -279,6 +285,7 @@ export default function Portfolio() {
       return data ?? [];
     },
     enabled: visibleProjectIds.length > 0,
+    placeholderData: keepPreviousData,
   });
 
   const { data: sprints = [] } = useQuery({
@@ -293,7 +300,15 @@ export default function Portfolio() {
       return (data ?? []) as { id: string; title: string }[];
     },
     enabled: visibleProjectIds.length > 0,
+    placeholderData: keepPreviousData,
   });
+
+  // Primeira carga: a tela inteira aparece de uma vez, quando tudo chegou, em vez de
+  // cada bloco surgir no seu tempo. Depois disso, trocar filtro mantém o conteúdo
+  // anterior visível até o novo chegar (sem voltar para os blocos de espera).
+  const loadingKpis = loadingRows || kpisPending;
+  const loadingItems = loadingRows || (visibleProjectIds.length > 0 && itemsPending);
+  const firstLoad = loadingRows || loadingKpis || loadingItems;
 
   // Horas gastas (actual_hours) por projeto, somadas a partir das tarefas concluídas já carregadas.
   const hoursByProject = useMemo(() => {
@@ -344,43 +359,13 @@ export default function Portfolio() {
 
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <header className="no-print sticky top-0 z-30 border-b border-border bg-card/80 backdrop-blur">
-        <div className="w-full px-6 lg:px-10 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <span className="font-display text-lg font-bold tracking-tight">
-              Sprint<span className="text-primary">Flow</span>
-            </span>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 w-full px-6 lg:px-10 py-10 animate-fade-in space-y-6">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate("/dashboard")}
-              aria-label="Voltar para projetos"
-              className="shrink-0"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-                <LayoutGrid className="h-3.5 w-3.5" /> Visão agregada
-              </div>
-              <h1 className="font-display text-3xl font-bold tracking-tight">Visão geral</h1>
-              <p className="text-muted-foreground mt-1.5 text-sm">
-                Desempenho consolidado de todos os projetos do workspace.
-              </p>
-            </div>
-          </div>
-
+    <AppLayout>
+      <div className="space-y-6">
+        <PageHeader
+          title="Visão geral"
+          description="Desempenho consolidado de todos os projetos do workspace."
+          actions={
+            <>
           <div className="no-print flex flex-wrap items-center gap-2">
             <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
               <SelectTrigger className="h-9 w-[180px] text-xs">
@@ -452,16 +437,26 @@ export default function Portfolio() {
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        </div>
+            </>
+          }
+        />
 
-        {loadingKpis ? (
-          <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <Skeleton key={i} className="h-24 rounded-xl" />
-            ))}
+        {rowsError || kpisError ? (
+          <Card className="p-6 text-center text-sm text-destructive">
+            Não foi possível carregar os dados da visão geral.
+          </Card>
+        ) : firstLoad ? (
+          <div className="space-y-6" aria-busy="true" aria-label="Carregando a visão geral">
+            <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
+              {[1, 2, 3, 4, 5].map((i) => (
+                <Skeleton key={i} className="h-24 rounded-xl" />
+              ))}
+            </div>
+            <Skeleton className="h-56 rounded-xl" />
+            <Skeleton className="h-64 rounded-xl" />
           </div>
         ) : (
-          <>
+          <div className="space-y-6 animate-fade-in">
             <div className="grid grid-cols-2 xl:grid-cols-5 gap-3">
               <KpiCard
                 icon={CheckCircle2}
@@ -520,18 +515,9 @@ export default function Portfolio() {
                 info={HEALTH_EXPLANATION}
               />
             </div>
-          </>
-        )}
 
-        {!loadingItems && <HoursByProjectChart data={standardHoursByProject} />}
+        <HoursByProjectChart data={standardHoursByProject} />
 
-        {rowsError || kpisError ? (
-          <Card className="p-6 text-center text-sm text-destructive">
-            Não foi possível carregar os dados da visão geral.
-          </Card>
-        ) : loadingRows ? (
-          <Skeleton className="h-64 rounded-xl" />
-        ) : (
           <ProjectsComparisonTable
             rows={standardRows}
             filterSummary={filterSummary}
@@ -539,9 +525,8 @@ export default function Portfolio() {
             hoursByProject={standardHoursByProject}
 
           />
-        )}
 
-        {!loadingRows && logRows.length > 0 && (
+        {logRows.length > 0 && (
           <Card className="p-4 md:p-6 space-y-4">
             <div>
               <h3 className="font-semibold flex items-center gap-1.5">
@@ -576,19 +561,16 @@ export default function Portfolio() {
         )}
 
         <div className="no-print">
-          {loadingItems ? (
-            <Skeleton className="h-[60vh] min-h-[420px] rounded-xl" />
-          ) : (
             <CompletedTasksArchive
               title="Histórico global de tarefas concluídas"
               items={doneItems as any}
               sprints={sprints}
               projects={projectOptions}
             />
-          )}
         </div>
-
-      </main>
-    </div>
+          </div>
+        )}
+      </div>
+    </AppLayout>
   );
 }

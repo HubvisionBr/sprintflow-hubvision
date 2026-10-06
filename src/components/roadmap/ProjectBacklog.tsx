@@ -64,11 +64,11 @@ export function ProjectBacklog({ items, onCreate, onOpenTask }: Props) {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-medium truncate">{i.title}</span>
                   {i.task_type && (
-                    <span className={cn("text-[10px] font-bold uppercase px-1.5 py-0.5 rounded", taskTypeColors[i.task_type])}>
+                    <span className={cn("text-xs font-bold px-1.5 py-0.5 rounded", taskTypeColors[i.task_type])}>
                       {i.task_type}
                     </span>
                   )}
-                  <Badge variant="outline" className={cn("text-[10px]", priorityColors[i.priority])}>
+                  <Badge variant="outline" className={cn("text-xs", priorityColors[i.priority])}>
                     {priorityLabels[i.priority]}
                   </Badge>
                 </div>

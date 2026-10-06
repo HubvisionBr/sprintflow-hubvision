@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
-import { ArrowDown, ArrowRight, ArrowUp, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   averageCompletionRate,
@@ -33,7 +33,7 @@ function Distribution({
     return (
       <div>
         <div className="text-xs font-medium text-muted-foreground mb-2">{title}</div>
-        <div className="text-xs text-muted-foreground/80">Sem dados</div>
+        <div className="text-xs text-muted-foreground">Sem dados</div>
       </div>
     );
   }
@@ -52,7 +52,7 @@ function Distribution({
       </div>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
         {entries.map(([key, n]) => (
-          <div key={key} className="inline-flex items-center gap-1.5 text-[11px]">
+          <div key={key} className="inline-flex items-center gap-1.5 text-xs">
             <span
               className={cn("inline-block h-2 w-2 rounded-sm", colorMap[key])}
               aria-hidden
@@ -88,13 +88,13 @@ export function SprintRetrospective({ metrics }: Props) {
   const TrendIcon = trendIcon;
 
   return (
-    <Card className="p-4 md:p-6 space-y-5 border-primary/30">
+    <Card className="p-4 md:p-6 space-y-5">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
-          <div className="text-xs uppercase tracking-wide text-muted-foreground">
+          <div className="text-xs text-muted-foreground">
             Retrospectiva automática
           </div>
-          <h3 className="text-lg font-semibold truncate">{last.sprint.title}</h3>
+          <h3 className="text-lg font-semibold break-words">{last.sprint.title}</h3>
         </div>
         <Badge variant="outline" className="shrink-0">
           Sprint mais recente
@@ -139,8 +139,8 @@ export function SprintRetrospective({ metrics }: Props) {
           data={last.byType}
           colorMap={{
             BE: "bg-primary",
-            FE: "bg-accent",
-            DB: "bg-amber-500",
+            FE: "bg-info",
+            DB: "bg-warning",
             N8N: "bg-destructive",
           }}
         />
@@ -157,10 +157,7 @@ export function SprintRetrospective({ metrics }: Props) {
         />
       </div>
 
-      <div className="flex items-start gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4">
-        <Sparkles className="h-4 w-4 shrink-0 text-primary mt-0.5" />
-        <p className="text-sm leading-relaxed">{insight}</p>
-      </div>
+      <p className="border-t pt-4 text-sm leading-relaxed">{insight}</p>
     </Card>
   );
 }
