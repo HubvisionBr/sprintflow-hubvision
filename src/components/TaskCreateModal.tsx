@@ -83,12 +83,12 @@ const TITLE_MAX = 160;
 
 /** Estilos compartilhados de campo — borda refinada, hover suave e focus com glow. */
 const fieldClass =
-  "h-10 rounded-lg border-border/70 bg-background shadow-none transition-all duration-200 ease-out " +
+  "h-10 rounded-lg border-border/70 bg-background shadow-none transition-opacity duration-200 ease-out " +
   "placeholder:text-muted-foreground/50 hover:border-border " +
   "focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:border-primary focus-visible:ring-offset-0";
 
 const triggerClass =
-  "h-10 rounded-lg border-border/70 bg-background shadow-none transition-all duration-200 ease-out " +
+  "h-10 rounded-lg border-border/70 bg-background shadow-none transition-opacity duration-200 ease-out " +
   "hover:border-border focus:ring-2 focus:ring-primary/25 focus:border-primary focus:ring-offset-0";
 
 function FieldLabel({
@@ -108,11 +108,11 @@ function FieldLabel({
     <Label
       htmlFor={htmlFor}
       className={cn(
-        "flex items-center gap-1.5 text-[13px] font-medium text-foreground/90",
+        "flex items-center gap-1.5 text-[13px] font-medium text-foreground",
         className
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" strokeWidth={2} />
+      <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={2} />
       <span>{children}</span>
       {required && <span className="text-primary">*</span>}
     </Label>
@@ -121,7 +121,7 @@ function FieldLabel({
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/70">
+    <p className="text-sm font-semibold text-foreground">
       {children}
     </p>
   );
@@ -203,13 +203,13 @@ export function TaskCreateModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[620px] max-h-[90vh] p-0 flex flex-col gap-0 rounded-xl border-border/70 overflow-hidden">
-        <DialogHeader className="px-6 py-5 border-b border-border/60">
-          <DialogTitle className="text-[22px] font-semibold tracking-[-0.02em]">
-            Nova Tarefa
+        <DialogHeader className="px-6 py-5 border-b border-border">
+          <DialogTitle className="text-xl font-semibold tracking-tight">
+            Nova tarefa
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-8">
+        <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
           {/* Grupo 1 — Informações principais */}
           <div className="space-y-4">
             <div className="space-y-1.5">
@@ -228,7 +228,7 @@ export function TaskCreateModal({
                 className={fieldClass}
               />
               {validationError && draft.title.length > 0 && (
-                <p className="text-[11px] text-destructive">{validationError}</p>
+                <p className="text-sm text-destructive">{validationError}</p>
               )}
             </div>
 
@@ -246,11 +246,11 @@ export function TaskCreateModal({
                 placeholder="Contexto, critérios de aceitação, links úteis..."
                 className={cn(
                   "min-h-[112px] rounded-lg border-border/70 bg-background shadow-none leading-relaxed",
-                  "transition-all duration-200 ease-out placeholder:text-muted-foreground/50 hover:border-border",
+                  "transition-opacity duration-200 ease-out placeholder:text-muted-foreground/50 hover:border-border",
                   "focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:border-primary focus-visible:ring-offset-0"
                 )}
               />
-              <p className="text-[10px] tabular-nums text-muted-foreground/60 text-right">
+              <p className="text-xs tabular-nums text-muted-foreground text-right">
                 {draft.description.length}/{DESC_MAX}
               </p>
             </div>
@@ -295,7 +295,7 @@ export function TaskCreateModal({
           </div>
 
           {/* Grupo 2 — Configurações */}
-          <section className="space-y-4 rounded-xl border border-border/60 bg-muted/30 p-4">
+          <section className="space-y-4 border-t border-border pt-6">
             <SectionTitle>Configurações</SectionTitle>
 
             <div className="grid grid-cols-1 gap-4">
@@ -386,26 +386,20 @@ export function TaskCreateModal({
           </section>
 
           {/* Grupo 3 — Fluxo */}
-          <section className="space-y-4">
+          <section className="space-y-4 border-t border-border pt-6">
             <SectionTitle>Fluxo</SectionTitle>
 
             <div className="space-y-1.5">
               <FieldLabel icon={CircleDot}>Status inicial</FieldLabel>
-              <div className="flex h-10 items-center gap-2 rounded-lg border border-dashed border-border/70 bg-muted/20 px-3">
-                <span className="h-1.5 w-1.5 rounded-full bg-primary/70" />
-                <span className="text-xs text-muted-foreground">
-                  Esta tarefa iniciará na coluna “A Fazer”.
-                </span>
-              </div>
+              <p className="text-sm text-muted-foreground">
+                A tarefa começa na coluna “A fazer”.
+              </p>
             </div>
 
-            <div className="space-y-1.5 rounded-lg border-l-2 border-primary/40 bg-muted/20 py-3 pl-3 pr-3">
-              <div className="flex items-center justify-between gap-2">
-                <FieldLabel icon={Link2}>Depende de</FieldLabel>
-                <span className="rounded-full border border-border/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                  Opcional
-                </span>
-              </div>
+            <div className="space-y-1.5">
+              <FieldLabel icon={Link2}>
+                Depende de <span className="font-normal text-muted-foreground">(opcional)</span>
+              </FieldLabel>
               <div className="flex items-center gap-2">
                 <Popover open={depOpen} onOpenChange={setDepOpen} modal>
                   <PopoverTrigger asChild>
@@ -418,7 +412,7 @@ export function TaskCreateModal({
                       <span
                         className={cn(
                           "truncate",
-                          !selectedDep && "text-muted-foreground/70"
+                          !selectedDep && "text-muted-foreground"
                         )}
                       >
                         {selectedDep ? selectedDep.title : "Nenhuma dependência"}
@@ -459,7 +453,7 @@ export function TaskCreateModal({
                               <span className="truncate flex-1 min-w-0">{opt.title}</span>
                               <span
                                 className={cn(
-                                  "ml-2 shrink-0 rounded-full px-2 py-0.5 text-[10px]",
+                                  "ml-2 shrink-0 rounded-full px-2 py-0.5 text-xs",
                                   statusBadgeColors[opt.status]
                                 )}
                               >
@@ -485,8 +479,8 @@ export function TaskCreateModal({
                 )}
               </div>
               {selectedDep && selectedDep.status !== "done" && (
-                <p className="flex items-start gap-1.5 text-[11px] text-warning">
-                  <Lock className="h-3 w-3 mt-0.5 shrink-0" />
+                <p className="flex items-start gap-1.5 text-sm text-warning">
+                  <Lock className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                   Esta tarefa ficará bloqueada até "{selectedDep.title}" ser concluída.
                 </p>
               )}
@@ -494,7 +488,7 @@ export function TaskCreateModal({
           </section>
         </div>
 
-        <DialogFooter className="px-6 py-4 border-t border-border/60 bg-muted/20 flex-row justify-end gap-2 sm:gap-2">
+        <DialogFooter className="px-6 py-4 border-t border-border flex-row justify-end gap-2 sm:gap-2">
           <Button
             variant="ghost"
             onClick={() => onOpenChange(false)}
@@ -505,12 +499,7 @@ export function TaskCreateModal({
           <Button
             onClick={handleSubmit}
             disabled={!canSubmit}
-            className={cn(
-              "h-10 gap-1.5 rounded-lg transition-all duration-200 ease-out",
-              !canSubmit
-                ? "opacity-50 cursor-not-allowed"
-                : "bg-primary hover:bg-primary/90 shadow-sm hover:shadow-md hover:shadow-primary/20"
-            )}
+            className="h-10 gap-1.5 rounded-lg"
           >
             <Check className="h-4 w-4" />
             {submitting ? "Salvando..." : "Criar tarefa"}

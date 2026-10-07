@@ -3,6 +3,12 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/PageHeader";
+import { SprintTrophies } from "@/components/SprintTrophies";
+import { useProject } from "@/hooks/useProject";
+import { useGoBack } from "@/hooks/useGoBack";
+import { ProjectPicker } from "@/components/ProjectPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,16 +44,14 @@ import {
 import {
   Plus,
   Calendar,
-  LayoutDashboard,
   MoreVertical,
   Pencil,
   Trash2,
   CheckCircle,
   ChevronRight,
   Search,
-  Zap,
   CheckCircle2,
-  ArrowLeft,
+  Trophy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, differenceInCalendarDays } from "date-fns";
@@ -73,6 +77,8 @@ type TaskRow = { id: string; sprint_id: string | null; status: string };
 export default function Sprints() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const goBack = useGoBack("/sprints");
+  const [trophySprint, setTrophySprint] = useState<{ id: string; title: string } | null>(null);
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get("project");
 
@@ -82,15 +88,7 @@ export default function Sprints() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  const { data: project } = useQuery({
-    queryKey: ["project", projectId],
-    queryFn: async () => {
-      if (!projectId) return null;
-      const { data } = await supabase.from("projects").select("name").eq("id", projectId).single();
-      return data;
-    },
-    enabled: !!projectId,
-  });
+  const { data: project } = useProject(projectId);
 
   const { data: sprints = [], isLoading } = useQuery({
     queryKey: ["sprints", projectId],
@@ -182,10 +180,11 @@ export default function Sprints() {
   if (!projectId) {
     return (
       <AppLayout>
-        <div className="flex flex-col items-center justify-center min-h-[60vh] text-center gap-3">
-          <h2 className="text-xl font-semibold">Nenhum projeto selecionado</h2>
-          <Button onClick={() => navigate("/dashboard")}>Voltar ao Dashboard</Button>
-        </div>
+        <ProjectPicker
+          title="Sprints"
+          description="Escolha o projeto para ver as sprints dele."
+          to="/sprints"
+        />
       </AppLayout>
     );
   }
@@ -204,10 +203,10 @@ export default function Sprints() {
     if (!endDate) return null;
     const days = differenceInCalendarDays(parseLocalDate(endDate)!, new Date());
     let cls = "bg-success/10 text-success";
-    let label = `${days} dias restantes`;
+    let label = `${days} ${days === 1 ? "dia restante" : "dias restantes"}`;
     if (days < 0) {
       cls = "bg-destructive/10 text-destructive";
-      label = `Atrasada há ${Math.abs(days)}d`;
+      label = `Atrasada há ${Math.abs(days)} ${Math.abs(days) === 1 ? "dia" : "dias"}`;
     } else if (days === 0) {
       cls = "bg-destructive/10 text-destructive";
       label = "Termina hoje";
@@ -215,7 +214,7 @@ export default function Sprints() {
       cls = "bg-warning/10 text-warning";
     }
     return (
-      <span className={cn("text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap", cls)}>
+      <span className={cn("text-xs font-medium px-2 py-0.5 rounded-full whitespace-nowrap", cls)}>
         {label}
       </span>
     );
@@ -226,19 +225,19 @@ export default function Sprints() {
     return (
       <Card
         key={sprint.id}
-        className="flex flex-col bg-card border-border/60 hover:border-primary/40 hover:shadow-md transition-all duration-200 rounded-xl"
+        className="flex flex-col transition-colors hover:border-primary"
       >
         <CardHeader className="pb-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                  <Zap className="h-3 w-3" /> Ativa
+                <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
+                  Ativa
                 </span>
                 {daysBadge(sprint.end_date)}
               </div>
               <CardTitle
-                className="text-lg sm:text-xl leading-tight truncate"
+                className="font-display text-lg leading-tight break-words line-clamp-2"
                 title={sprint.title}
               >
                 {sprint.title}
@@ -259,20 +258,34 @@ export default function Sprints() {
                     </DropdownMenuTrigger>
                   </TooltipTrigger>
                   <TooltipContent side="left">Ações da sprint</TooltipContent>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent align="start">
                     <DropdownMenuItem onSelect={() => setEditing(sprint)}>
                       <Pencil className="mr-2 h-4 w-4" /> Editar
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onSelect={() =>
-                        updateMutation.mutate({
-                          id: sprint.id,
-                          status: "completed",
-                          finished_at: new Date().toISOString(),
-                        })
+                        updateMutation.mutate(
+                          {
+                            id: sprint.id,
+                            status: "completed",
+                            finished_at: new Date().toISOString(),
+                          },
+                          // ao fechar a sprint, só um aviso discreto com atalho para os troféus;
+                          // quem quiser ver abre, ninguém é interrompido
+                          {
+                            onSuccess: () =>
+                              toast.success("Sprint concluída", {
+                                description: sprint.title,
+                                action: {
+                                  label: "Ver troféus",
+                                  onClick: () => setTrophySprint({ id: sprint.id, title: sprint.title }),
+                                },
+                              }),
+                          }
+                        )
                       }
                     >
-                      <CheckCircle className="mr-2 h-4 w-4 text-success" /> Concluir Sprint
+                      <CheckCircle className="mr-2 h-4 w-4 text-success" /> Concluir sprint
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -286,7 +299,7 @@ export default function Sprints() {
               </Tooltip>
             </TooltipProvider>
           </div>
-          <p className="text-sm text-muted-foreground/90 line-clamp-2 mt-1.5 break-words min-h-[2.5rem]">
+          <p className="text-sm text-muted-foreground line-clamp-2 mt-1.5 break-words min-h-[2.5rem]">
             {sprint.goal || "Sem objetivo definido."}
           </p>
         </CardHeader>
@@ -295,21 +308,21 @@ export default function Sprints() {
           {/* Progress */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-foreground/80">Progresso</span>
+              <span className="font-medium text-foreground">Progresso</span>
               <span className="font-semibold tabular-nums text-foreground">
-                {done}/{total} tarefas • {pct}%
+                {done} de {total} tarefas · {pct}%
               </span>
             </div>
             <div className="h-2 w-full rounded-full bg-secondary overflow-hidden">
               <div
-                className="h-full bg-primary rounded-full transition-all duration-500 ease-out"
+                className="h-full bg-primary rounded-full transition-opacity duration-500 ease-out"
                 style={{ width: `${pct}%` }}
               />
             </div>
           </div>
 
           {/* Dates */}
-          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-secondary/70 px-2.5 py-1.5 rounded-lg w-fit max-w-full">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Calendar className="h-3.5 w-3.5 shrink-0" />
             <span className="whitespace-nowrap truncate">
               {sprint.start_date ? format(parseLocalDate(sprint.start_date)!, "dd/MM", { locale: ptBR }) : "-"}{" "}
@@ -319,14 +332,14 @@ export default function Sprints() {
           </div>
         </CardContent>
 
-        <CardFooter className="border-t border-border/60 pt-4">
+        <CardFooter className="border-t border-border pt-4">
           <Button
-            className="w-full transition-all duration-200"
+            className="w-full transition-opacity duration-200"
             onClick={() =>
               navigate(`/sprint-board?project=${projectId}&sprint=${sprint.id}`)
             }
           >
-            <LayoutDashboard className="mr-2 h-4 w-4" /> Quadro de Tarefas
+            Abrir quadro
           </Button>
         </CardFooter>
       </Card>
@@ -336,11 +349,9 @@ export default function Sprints() {
   const renderCompletedRow = (sprint: SprintRow) => (
     <div
       key={sprint.id}
-      className="flex items-center gap-3 p-3 sm:p-4 bg-card border border-border/60 rounded-xl hover:border-success/40 hover:shadow-sm transition-all duration-200"
+      className="flex items-center gap-3 p-3 sm:p-4 bg-card border border-border rounded-xl transition-colors hover:border-primary"
     >
-      <div className="h-9 w-9 shrink-0 rounded-full bg-success/10 text-success flex items-center justify-center">
-        <CheckCircle2 className="h-5 w-5" />
-      </div>
+      <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
       <div className="flex-1 min-w-0">
         <h4 className="font-semibold text-sm text-foreground truncate" title={sprint.title}>
           {sprint.title}
@@ -352,6 +363,14 @@ export default function Sprints() {
             : "—"}
         </p>
       </div>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="shrink-0 hover:bg-primary/10 hover:text-primary"
+        onClick={() => setTrophySprint({ id: sprint.id, title: sprint.title })}
+      >
+        <Trophy className="mr-1.5 h-4 w-4" /> Troféus
+      </Button>
       <Button
         variant="outline"
         size="sm"
@@ -365,30 +384,13 @@ export default function Sprints() {
 
   return (
     <AppLayout>
-      <div className="flex flex-col gap-4 animate-fade-in">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-3 min-w-0">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => navigate("/dashboard")}
-                aria-label="Voltar para projetos"
-                className="shrink-0"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-              <div className="min-w-0">
-                <h1 className="text-2xl font-bold tracking-tight truncate">
-                  {project?.name ?? "Projeto"}
-                </h1>
-                <p className="text-sm text-muted-foreground/90 mt-1">
-                  Ciclos de trabalho ativos e concluídos
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title={project?.name ?? <Skeleton className="h-7 w-48" />}
+          description="Sprints do projeto: ciclos ativos e concluídos."
+          onBack={goBack}
+          actions={
+            <>
               {/* Filters */}
               <div className="flex items-center gap-2">
                 <div className="relative flex-1 sm:w-56">
@@ -397,11 +399,11 @@ export default function Sprints() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Buscar sprint..."
-                    className="pl-8 h-9"
+                    className="pl-8 h-10"
                   />
                 </div>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="h-9 w-[130px]">
+                  <SelectTrigger className="h-10 w-[140px]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -414,13 +416,13 @@ export default function Sprints() {
 
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogTrigger asChild>
-                  <Button className="h-9">
-                    <Plus className="h-4 w-4 mr-2" /> Nova Sprint
+                  <Button>
+                    <Plus className="h-4 w-4 mr-2" /> Nova sprint
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
                   <DialogHeader>
-                    <DialogTitle>Criar Sprint</DialogTitle>
+                    <DialogTitle>Nova sprint</DialogTitle>
                   </DialogHeader>
                   <div className="space-y-4 py-2">
                     <div className="space-y-2">
@@ -465,14 +467,14 @@ export default function Sprints() {
                       onClick={() => createMutation.mutate(newSprint)}
                       disabled={!newSprint.title}
                     >
-                      Criar
+                      Criar sprint
                     </Button>
                   </div>
                 </DialogContent>
               </Dialog>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Carregando...</div>
@@ -481,18 +483,15 @@ export default function Sprints() {
             {/* Active sprints (or filtered view) */}
             {(statusFilter === "all" || statusFilter === "active") && (
               <section className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg sm:text-xl font-semibold">Sprints Ativas</h2>
-                  <span className="bg-primary/10 text-primary text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums">
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-lg font-semibold">Sprints ativas</h2>
+                  <span className="text-sm tabular-nums text-muted-foreground">
                     {active.length}
                   </span>
                 </div>
 
                 {active.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center text-center py-14 px-4 bg-card border border-dashed border-border rounded-2xl">
-                    <div className="h-14 w-14 rounded-full bg-primary/10 text-primary flex items-center justify-center mb-4">
-                      <Zap className="h-6 w-6" />
-                    </div>
+                  <div className="flex flex-col items-center justify-center text-center py-14 px-4 bg-card border border-dashed border-border rounded-xl">
                     <h3 className="font-semibold text-base">Nenhuma sprint ativa</h3>
                     <p className="text-sm text-muted-foreground max-w-sm mt-1">
                       Comece um novo ciclo de trabalho para organizar as tarefas do seu time.
@@ -502,7 +501,7 @@ export default function Sprints() {
                     </Button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 sm:gap-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                     {active.map(renderActiveCard)}
                   </div>
                 )}
@@ -512,12 +511,9 @@ export default function Sprints() {
             {/* Completed sprints */}
             {(statusFilter === "all" || statusFilter === "completed") && completed.length > 0 && (
               <section className="space-y-4">
-                <div className="flex items-center gap-2 pt-4 border-t border-border/60">
-                  <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="h-5 w-5 text-success" />
-                    Sprints Concluídas
-                  </h2>
-                  <span className="bg-success/10 text-success text-xs font-semibold px-2 py-0.5 rounded-full tabular-nums">
+                <div className="flex items-baseline gap-2 pt-4 border-t border-border">
+                  <h2 className="text-lg font-semibold">Sprints concluídas</h2>
+                  <span className="text-sm tabular-nums text-muted-foreground">
                     {completed.length}
                   </span>
                 </div>
@@ -528,18 +524,20 @@ export default function Sprints() {
             )}
 
             {statusFilter === "completed" && completed.length === 0 && (
-              <div className="text-center py-14 bg-card border border-dashed border-border rounded-2xl text-sm text-muted-foreground">
+              <div className="text-center py-14 bg-card border border-dashed border-border rounded-xl text-sm text-muted-foreground">
                 Nenhuma sprint concluída ainda.
               </div>
             )}
           </>
         )}
 
+        <SprintTrophies sprint={trophySprint} onOpenChange={(o) => !o && setTrophySprint(null)} />
+
         {/* Edit dialog */}
         <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
           <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Editar Sprint</DialogTitle>
+              <DialogTitle>Editar sprint</DialogTitle>
             </DialogHeader>
             {editing && (
               <div className="space-y-4 py-4">
@@ -591,7 +589,7 @@ export default function Sprints() {
                       })
                     }
                   >
-                    Salvar
+                    Salvar alterações
                   </Button>
                 </div>
               </div>

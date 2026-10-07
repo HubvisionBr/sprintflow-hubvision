@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Bot, Copy, Check } from "lucide-react";
+import { Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 
 const FUNCTION_URL = "https://yebysppnnwvudnjyydra.supabase.co/functions/v1/dev-tasks-sync";
@@ -100,17 +101,10 @@ export default function DevTasksSync() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-3xl space-y-6">
-        <div>
-          <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-            <Bot className="h-3.5 w-3.5" /> Automação
-          </div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Automação com IA</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            Endpoint para que assistentes de IA (Claude Code, Cursor, etc.) criem e concluam tarefas
-            no SprintFlow diretamente da sua sessão de desenvolvimento, sem depender de você lembrar
-            de cadastrar depois.
-          </p>
-        </div>
+        <PageHeader
+          title="Automação com IA"
+          description="Endpoint para que assistentes de IA (Claude Code, Cursor, etc.) criem e concluam tarefas no SprintFlow direto da sua sessão de desenvolvimento, sem depender de você lembrar de cadastrar depois."
+        />
 
         <Card className="p-4 md:p-6 space-y-3">
           <h3 className="font-semibold">1. Peça a API key a um administrador</h3>
@@ -123,16 +117,16 @@ export default function DevTasksSync() {
         <Card className="p-4 md:p-6 space-y-4">
           <div className="flex items-center gap-2">
             <h3 className="font-semibold">2. Endpoint</h3>
-            <Badge variant="outline" className="text-[10px]">POST</Badge>
+            <Badge variant="outline" className="text-xs">POST</Badge>
           </div>
           <CopyBlock label="URL" content={FUNCTION_URL} />
           <CopyBlock label="Exemplo de chamada (curl)" content={CURL_EXAMPLE} />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             <span className="font-medium text-foreground">Windows/Git Bash:</span> evite <code className="rounded bg-muted px-1 py-0.5">-d</code> com
             o JSON inline — a codepage do console pode corromper acentos. Salve o JSON num arquivo
             (UTF-8) e use <code className="rounded bg-muted px-1 py-0.5">--data-binary @arquivo.json</code> no lugar.
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             <span className="font-medium text-foreground">Sem duplicar:</span> se já existir uma tarefa
             com o mesmo título nesse projeto, ela é atualizada em vez de criada de novo — pode reenviar
             tarefas de sessões anteriores sem medo.

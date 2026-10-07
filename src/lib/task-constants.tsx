@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 export const statusLabels: Record<string, string> = {
-  backlog: "A Fazer",
+  backlog: "A fazer",
   in_progress: "Fazendo",
   testing: "Testando",
   done: "Concluído",
@@ -11,7 +11,7 @@ export const statusOrder = ["backlog", "in_progress", "testing", "done"] as cons
 
 export const statusBadgeColors: Record<string, string> = {
   backlog: "bg-secondary text-secondary-foreground border border-border",
-  in_progress: "bg-warning/15 text-warning border border-warning/30",
+  in_progress: "bg-info/10 text-info border border-info/30",
   testing: "bg-warning/15 text-warning border border-warning/30",
   done: "bg-success/15 text-success border border-success/30",
 };
@@ -40,7 +40,7 @@ export const taskTypes = ["BE", "FE", "DB", "N8N"] as const;
 
 export const taskTypeColors: Record<string, string> = {
   BE: "bg-primary/10 text-primary border border-primary/30",
-  FE: "bg-accent/10 text-accent border border-accent/30",
+  FE: "bg-info/10 text-info border border-info/30",
   DB: "bg-warning/15 text-warning border border-warning/30",
   N8N: "bg-destructive/10 text-destructive border border-destructive/30",
 };
@@ -50,7 +50,7 @@ export function TypeBadge({ type, className }: { type?: string | null; className
   return (
     <span
       className={cn(
-        "inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded uppercase tracking-wide",
+        "inline-flex items-center px-1.5 py-0.5 text-xs font-semibold rounded",
         taskTypeColors[type],
         className
       )}

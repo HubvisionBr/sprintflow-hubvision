@@ -25,3 +25,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Folhas de sprites locais: ficam só na máquina de quem colocou, fora do repositório
+public/sprites/*
+!public/sprites/README.md
+!public/sprites/mascots.example.json

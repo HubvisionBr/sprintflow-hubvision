@@ -4,6 +4,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { fireConfetti } from "@/lib/confetti";
+import { useProject } from "@/hooks/useProject";
+import { useGoBack } from "@/hooks/useGoBack";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,7 +36,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Plus,
-  ArrowLeft,
   Clock,
   Gauge,
   MoreVertical,
@@ -59,8 +62,8 @@ import { notifyError } from "@/lib/errors";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 
 const kanbanColumns = [
-  { key: "backlog", label: "A Fazer", colorClass: "bg-muted-foreground" },
-  { key: "in_progress", label: "Fazendo", colorClass: "bg-warning" },
+  { key: "backlog", label: "A fazer", colorClass: "bg-muted-foreground" },
+  { key: "in_progress", label: "Fazendo", colorClass: "bg-info" },
   { key: "testing", label: "Testando", colorClass: "bg-warning" },
   { key: "done", label: "Concluído", colorClass: "bg-success" },
 ];
@@ -72,6 +75,7 @@ export default function SprintBoard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get("project");
+  const goBack = useGoBack(projectId ? `/sprints?project=${projectId}` : "/sprints");
   const sprintId = searchParams.get("sprint");
 
   const profileMap = useProfileMap();
@@ -98,15 +102,7 @@ export default function SprintBoard() {
     enabled: !!sprintId,
   });
 
-  const { data: project } = useQuery({
-    queryKey: ["project", projectId],
-    queryFn: async () => {
-      if (!projectId) return null;
-      const { data } = await supabase.from("projects").select("id, user_id").eq("id", projectId).single();
-      return data;
-    },
-    enabled: !!projectId,
-  });
+  const { data: project } = useProject(projectId);
 
   const { data: projectMembers = [] } = useQuery({
     queryKey: ["project_members", projectId],
@@ -253,6 +249,16 @@ export default function SprintBoard() {
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["done-today"] });
+
+      // Última tarefa foi para "Concluído": a sprint zerou.
+      if (variables.status === "done") {
+        const list = queryClient.getQueryData<any[]>(["roadmap_items", sprintId]) ?? [];
+        if (list.length > 0 && list.every((item) => item.status === "done")) {
+          fireConfetti();
+          toast.success("Sprint zerada! Todas as tarefas concluídas.");
+        }
+      }
     },
     onError: (err) => notifyError(err),
   });
@@ -298,7 +304,10 @@ export default function SprintBoard() {
   if (!sprintId || !projectId) {
     return (
       <AppLayout>
-        <div className="p-8">Dados inválidos. Volte ao Dashboard.</div>
+        <PageHeader title="Quadro da sprint" />
+        <p className="mt-6 text-sm text-muted-foreground">
+          Não encontramos esta sprint. Volte aos projetos e abra a sprint por lá.
+        </p>
       </AppLayout>
     );
   }
@@ -388,11 +397,11 @@ export default function SprintBoard() {
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48 bg-popover z-50">
+            <DropdownMenuContent align="start" className="w-48 bg-popover z-50">
               <DropdownMenuLabel>Mover para</DropdownMenuLabel>
               {item.status !== "backlog" && (
                 <DropdownMenuItem onClick={() => moveTo("backlog")}>
-                  A Fazer
+                  A fazer
                 </DropdownMenuItem>
               )}
               {item.status !== "in_progress" && (
@@ -423,7 +432,7 @@ export default function SprintBoard() {
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => setSelectedTask(item)}>
-                <Pencil className="mr-2 h-4 w-4" /> Abrir & Editar
+                <Pencil className="mr-2 h-4 w-4" /> Abrir e editar
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => deleteMutation.mutate(item.id)}
@@ -443,42 +452,31 @@ export default function SprintBoard() {
 
   return (
     <AppLayout fullHeight>
-      <div className="flex h-full min-h-0 flex-col gap-4 p-4 sm:p-6">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => navigate(`/sprints?project=${projectId}`)}
-              aria-label="Voltar"
-            >
-              <ArrowLeft className="h-4 w-4" />
+      <div className="flex h-full min-h-0 flex-col gap-4 px-4 pb-4 pt-2 sm:px-6 md:pt-4 lg:px-8">
+        <PageHeader
+          title={sprint ? sprint.title : <Skeleton className="h-7 w-40" />}
+          description="Quadro de tarefas da sprint"
+          onBack={goBack}
+          titleExtra={
+            sprint && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0"
+                onClick={() => setEditingSprint(sprint)}
+                aria-label="Editar sprint"
+                title="Editar sprint"
+              >
+                <Settings2 className="h-4 w-4" />
+              </Button>
+            )
+          }
+          actions={
+            <Button onClick={() => setDialogOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" /> Nova tarefa
             </Button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-bold truncate">
-                  {sprint ? sprint.title : <Skeleton className="h-6 w-40" />}
-                </h1>
-                {sprint && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7"
-                    onClick={() => setEditingSprint(sprint)}
-                    aria-label="Editar sprint"
-                  >
-                    <Settings2 className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground">Quadro de Processo</p>
-            </div>
-          </div>
-
-          <Button onClick={() => setDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" /> Adicionar Tarefa
-          </Button>
-        </div>
+          }
+        />
 
         <div className="flex-1 min-h-0">
           {!isLoading && items.length > 0 ? (
@@ -542,7 +540,7 @@ export default function SprintBoard() {
                   <div className="text-center text-xs text-muted-foreground">
                     <div className="mb-2">Mostrando {shown} de {total}</div>
                     {shown < total && (
-                      <Button variant="outline" size="sm" className="w-full" onClick={() => setDoneLimit((n) => n + 15)}>
+                      <Button size="sm" className="w-full" onClick={() => setDoneLimit((n) => n + 15)}>
                         Carregar mais
                       </Button>
                     )}
@@ -551,10 +549,10 @@ export default function SprintBoard() {
               }}
             />
           ) : isLoading ? (
-            <div className="p-8 text-center">Carregando...</div>
+            <div className="p-8 text-center text-sm text-muted-foreground">Carregando...</div>
           ) : (
             <div className="flex h-full items-center justify-center border-dashed border-2 rounded-xl">
-              <p className="text-muted-foreground">O quadro da sprint está limpo.</p>
+              <p className="text-sm text-muted-foreground">Esta sprint ainda não tem tarefas.</p>
             </div>
           )}
         </div>

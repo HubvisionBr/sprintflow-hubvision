@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ListChecks, FolderKanban, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
@@ -22,25 +21,28 @@ interface PendingTask {
   projects: { id: string; name: string; status: string | null } | null;
 }
 
+/** Consulta compartilhada: o Dashboard já a dispara ao abrir, então o painel abre com os dados prontos. */
+export const pendingTasksQuery = (userId?: string) => ({
+  queryKey: ["my-pending-tasks", userId],
+  enabled: !!userId,
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("roadmap_items")
+      .select("id, title, status, priority, task_type, due_date, project_id, sprint_id, projects(id, name, status)")
+      .eq("assignee_id", userId!)
+      .neq("status", "done")
+      .order("due_date", { ascending: true, nullsFirst: false });
+    if (error) throw error;
+    return (data ?? []) as unknown as PendingTask[];
+  },
+});
+
 export function MyPendingTasks() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  const { data: tasks = [], isLoading } = useQuery({
-    queryKey: ["my-pending-tasks", user?.id],
-    enabled: !!user?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("roadmap_items")
-        .select("id, title, status, priority, task_type, due_date, project_id, sprint_id, projects(id, name, status)")
-        .eq("assignee_id", user!.id)
-        .neq("status", "done")
-        .order("due_date", { ascending: true, nullsFirst: false });
-      if (error) throw error;
-      return (data ?? []) as unknown as PendingTask[];
-    },
-  });
+  const { data: tasks = [], isLoading } = useQuery(pendingTasksQuery(user?.id));
 
   const groups = useMemo(() => {
     const map = new Map<string, { name: string; projectId: string | null; items: PendingTask[] }>();
@@ -59,11 +61,11 @@ export function MyPendingTasks() {
   }, [tasks]);
 
   if (isLoading) {
-    return <Skeleton className="h-40 rounded-xl mb-10" />;
+    return <p className="mb-10 text-sm text-muted-foreground animate-fade-in">Carregando pendências...</p>;
   }
 
   return (
-    <section className="mb-10">
+    <section className="mb-10 animate-fade-in">
       <div className="flex items-center gap-2 mb-4">
         <ListChecks className="h-5 w-5 text-primary" />
         <h2 className="font-display text-xl font-bold tracking-tight">Pendências</h2>
@@ -110,14 +112,14 @@ export function MyPendingTasks() {
                       <TypeBadge type={t.task_type} />
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${statusBadgeColors[t.status] ?? ""}`}>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusBadgeColors[t.status] ?? ""}`}>
                         {statusLabels[t.status] ?? t.status}
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${priorityColors[t.priority] ?? ""}`}>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${priorityColors[t.priority] ?? ""}`}>
                         {priorityLabels[t.priority] ?? t.priority}
                       </span>
                       {t.due_date && (
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {new Date(t.due_date).toLocaleDateString("pt-BR")}
                         </span>
                       )}

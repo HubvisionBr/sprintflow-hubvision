@@ -4,6 +4,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageHeader } from "@/components/PageHeader";
+import { useProject } from "@/hooks/useProject";
+import { useGoBack } from "@/hooks/useGoBack";
+import { ProjectPicker } from "@/components/ProjectPicker";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -34,25 +39,14 @@ export default function Roadmap() {
   const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const goBack = useGoBack("/roadmap");
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get("project");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<any>(null);
 
-  const { data: project } = useQuery({
-    queryKey: ["project", projectId],
-    queryFn: async () => {
-      if (!projectId) return null;
-      const { data } = await supabase
-        .from("projects")
-        .select("id, name, user_id")
-        .eq("id", projectId)
-        .single();
-      return data;
-    },
-    enabled: !!projectId,
-  });
+  const { data: project } = useProject(projectId);
 
   const { data: sprints = [] } = useQuery({
     queryKey: ["sprints-all", projectId],
@@ -203,12 +197,11 @@ export default function Roadmap() {
   if (!projectId) {
     return (
       <AppLayout>
-        <div className="p-8 text-center">
-          <p>Nenhum projeto selecionado.</p>
-          <Button onClick={() => navigate("/dashboard")} className="mt-4">
-            Voltar
-          </Button>
-        </div>
+        <ProjectPicker
+          title="Roadmap"
+          description="Escolha o projeto para ver o roadmap e o desempenho dele."
+          to="/roadmap"
+        />
       </AppLayout>
     );
   }
@@ -225,27 +218,12 @@ export default function Roadmap() {
 
   return (
     <AppLayout>
-      <div className="flex flex-col gap-6 animate-fade-in">
-        {/* Header */}
-        <div className="flex items-center gap-3 min-w-0">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => navigate("/dashboard")}
-            aria-label="Voltar para projetos"
-            className="shrink-0"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div className="min-w-0">
-            <h1 className="text-2xl font-bold tracking-tight truncate">
-              {project?.name ?? "Projeto"}
-            </h1>
-            <p className="text-sm text-muted-foreground/90 mt-1">
-              Roadmap e performance — trajetória do projeto
-            </p>
-          </div>
-        </div>
+      <div className="flex flex-col gap-6">
+        <PageHeader
+          title={project?.name ?? <Skeleton className="h-7 w-48" />}
+          description="Roadmap e desempenho do projeto"
+          onBack={goBack}
+        />
 
         {/* KPIs */}
         <ProjectKpis
@@ -255,7 +233,7 @@ export default function Roadmap() {
           avgCompletionRate={kpis.avgRate}
           health={kpis.health}
         />
-        <p className="text-[11px] leading-relaxed text-muted-foreground/80 -mt-3 px-1">
+        <p className="-mt-2 max-w-4xl text-sm leading-relaxed text-muted-foreground">
           <span className="font-medium text-muted-foreground">Como o Health Score funciona:</span>{" "}
           média da taxa de conclusão (tarefas concluídas ÷ planejadas) das últimas 3 sprints finalizadas, convertida em nota de 0 a 100.
           Faixas: <span className="text-success font-medium">≥ 80 Saudável</span> ·{" "}

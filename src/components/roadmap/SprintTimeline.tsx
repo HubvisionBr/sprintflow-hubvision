@@ -94,7 +94,7 @@ export function SprintTimeline({ metrics, projectId }: Props) {
                 >
                   <div
                     className={cn(
-                      "h-[26px] w-[26px] rounded-full border-2 flex items-center justify-center z-10 transition-transform group-hover:scale-110",
+                      "h-[26px] w-[26px] rounded-full border-2 flex items-center justify-center z-10",
                       meta.dotClass
                     )}
                   >
@@ -103,10 +103,10 @@ export function SprintTimeline({ metrics, projectId }: Props) {
                   <div className="text-xs font-medium line-clamp-2 group-hover:text-primary transition-colors">
                     {m.sprint.title}
                   </div>
-                  <div className="text-[10px] text-muted-foreground tabular-nums">
+                  <div className="text-xs text-muted-foreground tabular-nums">
                     {formatRange(m)}
                   </div>
-                  <Badge variant="outline" className="text-[10px] font-normal">
+                  <Badge variant="outline" className="text-xs font-normal">
                     {m.done}/{m.total}
                   </Badge>
                 </button>
@@ -127,15 +127,15 @@ export function SprintTimeline({ metrics, projectId }: Props) {
               <div className="mt-6 space-y-4">
                 <div className="grid grid-cols-3 gap-3">
                   <Card className="p-3">
-                    <div className="text-[10px] text-muted-foreground uppercase">Total</div>
+                    <div className="text-xs text-muted-foreground">Total</div>
                     <div className="text-lg font-semibold">{selected.total}</div>
                   </Card>
                   <Card className="p-3">
-                    <div className="text-[10px] text-muted-foreground uppercase">Concluídas</div>
+                    <div className="text-xs text-muted-foreground">Concluídas</div>
                     <div className="text-lg font-semibold">{selected.done}</div>
                   </Card>
                   <Card className="p-3">
-                    <div className="text-[10px] text-muted-foreground uppercase">Taxa</div>
+                    <div className="text-xs text-muted-foreground">Taxa</div>
                     <div className="text-lg font-semibold">
                       {Math.round(selected.completionRate * 100)}%
                     </div>

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -12,19 +12,43 @@ import Login from "./pages/Login";
 import { notifyError } from "@/lib/errors";
 
 // Code-splitting: só o login entra no bundle inicial; o resto carrega sob demanda.
-const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
-const ResetPassword = lazy(() => import("./pages/ResetPassword"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const Roadmap = lazy(() => import("./pages/Roadmap"));
-const Sprints = lazy(() => import("./pages/Sprints"));
-const SprintBoard = lazy(() => import("./pages/SprintBoard"));
-const ProjectDetails = lazy(() => import("./pages/ProjectDetails"));
-const Portfolio = lazy(() => import("./pages/Portfolio"));
-const AdminPanel = lazy(() => import("./pages/AdminPanel"));
-const DevTasksSync = lazy(() => import("./pages/DevTasksSync"));
-const ActivityLog = lazy(() => import("./pages/ActivityLog"));
+const pageLoaders = {
+  ForgotPassword: () => import("./pages/ForgotPassword"),
+  ResetPassword: () => import("./pages/ResetPassword"),
+  Dashboard: () => import("./pages/Dashboard"),
+  Roadmap: () => import("./pages/Roadmap"),
+  Sprints: () => import("./pages/Sprints"),
+  SprintBoard: () => import("./pages/SprintBoard"),
+  ProjectDetails: () => import("./pages/ProjectDetails"),
+  Portfolio: () => import("./pages/Portfolio"),
+  AdminPanel: () => import("./pages/AdminPanel"),
+  DevTasksSync: () => import("./pages/DevTasksSync"),
+  ActivityLog: () => import("./pages/ActivityLog"),
+  NotFound: () => import("./pages/NotFound"),
+};
 
-const NotFound = lazy(() => import("./pages/NotFound"));
+const ForgotPassword = lazy(pageLoaders.ForgotPassword);
+const ResetPassword = lazy(pageLoaders.ResetPassword);
+const Dashboard = lazy(pageLoaders.Dashboard);
+const Roadmap = lazy(pageLoaders.Roadmap);
+const Sprints = lazy(pageLoaders.Sprints);
+const SprintBoard = lazy(pageLoaders.SprintBoard);
+const ProjectDetails = lazy(pageLoaders.ProjectDetails);
+const Portfolio = lazy(pageLoaders.Portfolio);
+const AdminPanel = lazy(pageLoaders.AdminPanel);
+const DevTasksSync = lazy(pageLoaders.DevTasksSync);
+const ActivityLog = lazy(pageLoaders.ActivityLog);
+const NotFound = lazy(pageLoaders.NotFound);
+
+// Depois que a primeira tela aparece, baixa as demais em segundo plano.
+// Assim, trocar de página não precisa esperar o código dela chegar.
+const preloadPages = () => {
+  Object.values(pageLoaders).forEach((load) => {
+    load().catch(() => {
+      /* sem rede agora: a página carrega normalmente quando for aberta */
+    });
+  });
+};
 
 const queryClient = new QueryClient({
   // Falhas de leitura viram mensagens amigáveis em vez de telas vazias silenciosas.
@@ -53,12 +77,20 @@ const PageFallback = () => (
   </div>
 );
 
-const App = () => (
+const App = () => {
+  useEffect(() => {
+    const id = window.setTimeout(preloadPages, 1500);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  return (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <BrowserRouter>
+      {/* v7_startTransition: a tela atual fica visível até a próxima estar pronta,
+          em vez de piscar o fallback vazio do Suspense por um quadro. */}
+      <BrowserRouter future={{ v7_startTransition: true }}>
         <AuthProvider>
           <ErrorBoundary>
             <Suspense fallback={<PageFallback />}>
@@ -86,6 +118,7 @@ const App = () => (
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
-);
+  );
+};
 
 export default App;

@@ -3,8 +3,11 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { MyPendingTasks } from "@/components/dashboard/MyPendingTasks";
+import { MyPendingTasks, pendingTasksQuery } from "@/components/dashboard/MyPendingTasks";
 import { AppLayout } from "@/components/AppLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { MascotOption, ProjectMascot, useMascotCount } from "@/components/ProjectMascot";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 import {
   Card,
@@ -47,7 +50,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   FolderKanban,
   Plus,
-  Briefcase,
   CalendarDays,
   MoreVertical,
   Pencil,
@@ -85,8 +87,12 @@ type Project = {
   user_id: string;
   status: ProjectStatus;
   project_type: ProjectType;
+  /** Mascote escolhido para o projeto; null enquanto ninguém escolheu. */
+  mascot?: number | null;
   project_members: ProjectMember[];
 };
+
+const LOCAL_MASCOTS_KEY = "sprintflow:project-mascots";
 
 const initialsFromEmail = (email?: string | null) => {
   if (!email) return "?";
@@ -111,6 +117,8 @@ export default function Dashboard() {
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [pendingOpen, setPendingOpen] = useState(false);
+  // Busca as pendências junto com a tela, para o painel abrir na hora e o botão já mostrar o total.
+  const { data: pendingTasks } = useQuery(pendingTasksQuery(user?.id));
 
   // Profiles visible to me (myself + members of my shared projects) — used for avatar labels
   const { data: profiles = [] } = useQuery({
@@ -212,6 +220,85 @@ export default function Dashboard() {
     return result;
   }, [assignments]);
 
+
+  const mascotCount = useMascotCount();
+
+  // Reserva local das escolhas de mascote. Enquanto a coluna `mascot` não existir no
+  // banco, a escolha fica guardada só neste navegador; quando a coluna existir, o que
+  // estiver gravado no projeto passa a valer.
+  const [localMascots, setLocalMascots] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem(LOCAL_MASCOTS_KEY) ?? "{}") ?? {};
+    } catch {
+      return {};
+    }
+  });
+  const chosenMascot = (p: Project) => p.mascot ?? localMascots[p.id] ?? null;
+
+  // Um mascote por projeto, sem repetir entre ativos, concluídos e suspensos.
+  // Quem já escolheu fica com o seu; os demais recebem, do projeto mais antigo ao mais
+  // novo, o primeiro personagem ainda livre. Só há repetição se existirem mais projetos
+  // do que personagens.
+  const mascotOf = useMemo(() => {
+    const result = new Map<string, number>();
+    if (mascotCount === 0) return result;
+    const ordered = [...projects].sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+    const taken = new Set<number>();
+    for (const p of ordered) {
+      const chosen = chosenMascot(p);
+      if (chosen != null && chosen < mascotCount && !taken.has(chosen)) {
+        result.set(p.id, chosen);
+        taken.add(chosen);
+      }
+    }
+    let next = 0;
+    ordered.forEach((p, i) => {
+      if (result.has(p.id)) return;
+      while (next < mascotCount && taken.has(next)) next++;
+      const pickIndex = next < mascotCount ? next : i % mascotCount;
+      result.set(p.id, pickIndex);
+      taken.add(pickIndex);
+    });
+    return result;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, mascotCount, localMascots]);
+
+  const [mascotPickerFor, setMascotPickerFor] = useState<string | null>(null);
+
+  // O mascote é do projeto: fica gravado nele e continua o mesmo em qualquer situação
+  // (ativo, suspenso ou concluído) e para todo mundo que abre o projeto.
+  const setMascot = useMutation({
+    mutationFn: async ({ id, mascot }: { id: string; mascot: number }) => {
+      const { error } = await supabase.from("projects").update({ mascot }).eq("id", id);
+      if (!error) return { savedLocally: false };
+      // coluna ainda não criada no banco: guarda a escolha neste navegador
+      if (error.code === "PGRST204" || error.code === "42703") {
+        setLocalMascots((prev) => {
+          const next = { ...prev, [id]: mascot };
+          try {
+            window.localStorage.setItem(LOCAL_MASCOTS_KEY, JSON.stringify(next));
+          } catch {
+            /* armazenamento indisponível: vale só até recarregar */
+          }
+          return next;
+        });
+        return { savedLocally: true };
+      }
+      throw error;
+    },
+    onMutate: () => setMascotPickerFor(null),
+    onSuccess: ({ savedLocally }) => {
+      if (savedLocally) {
+        toast.message("Mascote salvo só neste navegador", {
+          description: "Para valer para todo o time, falta aplicar a migração da coluna mascot no banco.",
+        });
+      }
+    },
+    onError: (e) => notifyError(e, "Não foi possível salvar o mascote do projeto."),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["projects"] }),
+  });
 
   const resetCreate = () => {
     setNewProject({ name: "", description: "", project_type: "standard" });
@@ -340,45 +427,26 @@ export default function Dashboard() {
 
   return (
     <AppLayout>
-        <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-1 mb-6">
-          <button
-            onClick={() => setPendingOpen((v) => !v)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors flex items-center gap-2 ${
-              pendingOpen
-                ? "bg-primary/10 text-primary"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            }`}
-          >
-            <ListChecks className="h-4 w-4" />
-            Pendências
-          </button>
-          <span className="rounded-md bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary">
-            Meus Projetos
-          </span>
-          <button
-            onClick={() => navigate("/visao-geral")}
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-          >
-            Visão geral
-          </button>
-        </div>
-
-        {pendingOpen && <MyPendingTasks />}
-
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between mb-10">
-          <div>
-            <h1 className="font-display text-3xl font-bold tracking-tight">
-              Meus Projetos
-            </h1>
-            <p className="text-muted-foreground mt-1.5 text-sm">
-              Selecione um workspace para visualizar a equipe, sprints e tarefas.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
+        <PageHeader
+          className="mb-6"
+          title="Meus projetos"
+          description="Abra um projeto para ver sprints, tarefas e equipe."
+          actions={
+            <>
+            <Button
+              variant="outline"
+              aria-pressed={pendingOpen}
+              onClick={() => setPendingOpen((v) => !v)}
+              className={pendingOpen ? "border-primary text-primary" : undefined}
+            >
+              <ListChecks className="mr-2 h-4 w-4" /> Minhas pendências
+              {pendingTasks && pendingTasks.length > 0 && (
+                <span className="ml-2 font-semibold tabular-nums text-primary">{pendingTasks.length}</span>
+              )}
+            </Button>
             <Dialog>
               <DialogTrigger asChild>
-                <Button variant="outline" size="sm">
+                <Button variant="outline">
                   <Users className="mr-2 h-4 w-4" /> Equipe
                 </Button>
               </DialogTrigger>
@@ -422,16 +490,16 @@ export default function Dashboard() {
           >
             <DialogTrigger asChild>
               <Button>
-                <Plus className="mr-2 h-4 w-4" /> Novo Projeto
+                <Plus className="mr-2 h-4 w-4" /> Novo projeto
               </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-[500px]">
               <DialogHeader>
-                <DialogTitle>Criar Projeto Colaborativo</DialogTitle>
+                <DialogTitle>Novo projeto</DialogTitle>
               </DialogHeader>
               <div className="space-y-4 py-2">
                 <div className="space-y-2">
-                  <Label htmlFor="project-name">Nome do Projeto</Label>
+                  <Label htmlFor="project-name">Nome do projeto</Label>
                   <Input
                     id="project-name"
                     placeholder="Ex: Lançamento Q1"
@@ -485,7 +553,7 @@ export default function Dashboard() {
                 </div>
                 <div className="space-y-2">
                   <Label className="flex items-center gap-2">
-                    <Users className="h-4 w-4" /> Adicionar Equipe (Opcional)
+                    <Users className="h-4 w-4" /> Equipe (opcional)
                   </Label>
                   <Input
                     placeholder="Buscar por email (mín. 2 caracteres)..."
@@ -544,31 +612,31 @@ export default function Dashboard() {
                   onClick={() => createProject.mutate(newProject)}
                   disabled={!newProject.name || createProject.isPending}
                 >
-                  {createProject.isPending ? "Criando..." : "Criar Projeto"}
+                  {createProject.isPending ? "Criando..." : "Criar projeto"}
                 </Button>
               </div>
             </DialogContent>
           </Dialog>
-          </div>
-        </div>
+            </>
+          }
+        />
+
+        {pendingOpen && <MyPendingTasks />}
 
         {isLoading ? (
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {[1, 2, 3, 4].map((i) => (
               <Skeleton key={i} className="h-52 rounded-xl" />
             ))}
           </div>
         ) : projects.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-24 text-center bg-card rounded-2xl border border-dashed border-border shadow-sm">
-            <div className="h-16 w-16 bg-primary/10 rounded-full flex items-center justify-center mb-4">
-              <FolderKanban className="h-8 w-8 text-primary" />
-            </div>
+          <div className="flex flex-col items-center justify-center py-24 text-center bg-card rounded-xl border border-dashed border-border">
             <h3 className="text-xl font-semibold mb-2">Nenhum projeto encontrado</h3>
             <p className="text-muted-foreground max-w-sm mb-6 text-sm">
               Você ainda não criou ou foi convidado para nenhum projeto.
             </p>
             <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Iniciar um Projeto
+              <Plus className="mr-2 h-4 w-4" /> Novo projeto
             </Button>
           </div>
         ) : (() => {
@@ -593,62 +661,138 @@ export default function Dashboard() {
                       : `/sprints?project=${project.id}`
                   )
                 }
-                className={`group bg-card hover:bg-accent/5 border-border/50 hover:border-primary/30 shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col h-full ${currentStatus !== "active" ? "opacity-80" : ""}`}
+                className={`group relative flex h-full cursor-pointer flex-col transition-colors hover:border-primary ${currentStatus !== "active" ? "bg-card/60" : ""}`}
               >
-                <CardHeader className="pb-3 flex-grow">
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="p-2 bg-primary/10 rounded-lg text-primary">
-                      <Briefcase className="h-5 w-5" />
+                {/* Mascote do projeto, sentado na borda de cima do cartão. Clicar nele abre a
+                    escolha; o clique não pode vazar para o cartão, que abriria o projeto. */}
+                <Popover
+                  open={mascotPickerFor === project.id}
+                  onOpenChange={(o) => setMascotPickerFor(o ? project.id : null)}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Escolher o mascote de ${project.name}`}
+                      className="absolute bottom-full right-10 -mb-px flex cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <ProjectMascot
+                        seed={project.id}
+                        slot={mascotOf.get(project.id)}
+                        status={currentStatus}
+                        lastTouchedAt={lastTouchedAt(project)}
+                      />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    className="max-h-[70vh] w-auto max-w-[18rem] overflow-y-auto p-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <p className="mb-2 text-sm font-medium">Mascote do projeto</p>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {Array.from({ length: mascotCount }, (_, i) => {
+                        const current = mascotOf.get(project.id) === i;
+                        const usedBy = projects.find(
+                          (other) => other.id !== project.id && mascotOf.get(other.id) === i
+                        );
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            aria-pressed={current}
+                            aria-label={`Mascote ${i + 1}${usedBy ? `, já é de ${usedBy.name}` : ""}`}
+                            title={usedBy ? `Já é o mascote de ${usedBy.name}` : undefined}
+                            disabled={!!usedBy}
+                            onClick={() => setMascot.mutate({ id: project.id, mascot: i })}
+                            className={`relative flex h-16 w-14 items-end justify-center rounded-lg border pb-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                              current
+                                ? "border-primary bg-primary/10"
+                                : usedBy
+                                  ? "cursor-not-allowed border-border opacity-35"
+                                  : "border-border hover:border-primary"
+                            }`}
+                          >
+                            <MascotOption index={i} />
+                          </button>
+                        );
+                      })}
                     </div>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      Os apagados já são de outro projeto.
+                    </p>
+                  </PopoverContent>
+                </Popover>
+                <CardHeader className="pb-3 flex-grow">
+                  <div className="flex items-start justify-between gap-3">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+                        currentStatus === "completed"
+                          ? "bg-success/10 text-success"
+                          : currentStatus === "suspended"
+                            ? "bg-warning/15 text-warning"
+                            : "bg-primary/10 text-primary"
+                      }`}
+                    >
+                      {currentStatus === "completed" ? (
+                        <CheckCircle2 className="h-5 w-5" />
+                      ) : currentStatus === "suspended" ? (
+                        <PauseCircle className="h-5 w-5" />
+                      ) : project.project_type === "log" ? (
+                        <ListChecks className="h-5 w-5" />
+                      ) : (
+                        <FolderKanban className="h-5 w-5" />
+                      )}
+                    </div>
+                    <CardTitle className="font-display text-lg leading-tight line-clamp-2 break-words flex-1 min-w-0 pt-1.5">
+                      {project.name}
+                    </CardTitle>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2 -mt-1 text-muted-foreground hover:text-foreground">
+                        <Button variant="ghost" size="icon" aria-label="Ações do projeto" className="h-8 w-8 -mr-2 -mt-1 shrink-0 text-muted-foreground hover:text-foreground">
                           <MoreVertical className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()}>
                         <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditClick(project); }}>
-                          <Pencil className="mr-2 h-4 w-4" /> Editar Projeto
+                          <Pencil className="mr-2 h-4 w-4" /> Editar projeto
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         {currentStatus !== "active" && (
                           <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "active" }); }}>
-                            <RotateCcw className="mr-2 h-4 w-4" /> Reativar Projeto
+                            <RotateCcw className="mr-2 h-4 w-4" /> Reativar projeto
                           </DropdownMenuItem>
                         )}
                         {currentStatus !== "completed" && (
                           <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "completed" }); }}>
-                            <CheckCircle2 className="mr-2 h-4 w-4 text-success" /> Marcar como Concluído
+                            <CheckCircle2 className="mr-2 h-4 w-4 text-success" /> Marcar como concluído
                           </DropdownMenuItem>
                         )}
                         {currentStatus !== "suspended" && (
                           <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "suspended" }); }}>
-                            <PauseCircle className="mr-2 h-4 w-4 text-warning" /> Suspender Projeto
+                            <PauseCircle className="mr-2 h-4 w-4 text-warning" /> Suspender projeto
                           </DropdownMenuItem>
                         )}
                         <DropdownMenuSeparator />
                         <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(e) => { e.preventDefault(); setDeleting(project); }}>
-                          <Trash2 className="mr-2 h-4 w-4" /> Excluir Projeto
+                          <Trash2 className="mr-2 h-4 w-4" /> Excluir projeto
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <CardTitle className="font-display text-lg leading-tight group-hover:text-primary transition-colors line-clamp-2 break-words flex-1 min-w-0">
-                      {project.name}
-                    </CardTitle>
+                  <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
                     {project.project_type === "log" && (
-                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
                         <ListChecks className="h-3 w-3" /> Diário
                       </span>
                     )}
                     {currentStatus === "completed" && (
-                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-success/10 text-success px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
                         <CheckCircle2 className="h-3 w-3" /> Concluído
                       </span>
                     )}
                     {currentStatus === "suspended" && (
-                      <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-warning/10 text-warning px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">
                         <PauseCircle className="h-3 w-3" /> Suspenso
                       </span>
                     )}
@@ -677,8 +821,8 @@ export default function Dashboard() {
                     );
                   })()}
                 </CardHeader>
-                <CardFooter className="pt-4 border-t border-border/50 text-xs text-muted-foreground flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5 shrink-0">
+                <CardFooter className="pt-4 border-t border-border text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <CalendarDays className="h-3.5 w-3.5" />
                     <span>
                       {format(new Date(project.created_at), "dd MMM, yyyy", { locale: ptBR })}
@@ -699,13 +843,13 @@ export default function Dashboard() {
                     {visible.map((m) => {
                       const profile = profileById(m.user_id);
                       return (
-                        <div key={m.user_id} title={profile?.email ?? "Membro"} className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-primary/15 items-center justify-center text-[10px] font-semibold text-primary">
+                        <div key={m.user_id} title={profile?.email ?? "Membro"} className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-secondary items-center justify-center text-xs font-semibold text-foreground">
                           {initialsFromEmail(profile?.email)}
                         </div>
                       );
                     })}
                     {overflow > 0 && (
-                      <div className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-muted items-center justify-center text-[10px] font-semibold text-muted-foreground">
+                      <div className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-muted items-center justify-center text-xs font-semibold text-muted-foreground">
                         +{overflow}
                       </div>
                     )}
@@ -716,7 +860,7 @@ export default function Dashboard() {
           };
 
           const emptyState = (label: string) => (
-            <div className="flex flex-col items-center justify-center py-16 text-center bg-card/50 rounded-2xl border border-dashed border-border">
+            <div className="flex flex-col items-center justify-center py-16 text-center bg-card/50 rounded-xl border border-dashed border-border">
               <p className="text-sm text-muted-foreground">Nenhum projeto {label}.</p>
             </div>
           );
@@ -726,35 +870,35 @@ export default function Dashboard() {
               <TabsList className="mb-6">
                 <TabsTrigger value="active" className="gap-2">
                   Ativos
-                  <span className="rounded-full bg-primary/10 text-primary px-1.5 py-0.5 text-[10px] font-semibold">{grouped.active.length}</span>
+                  <span className="font-semibold tabular-nums text-primary">{grouped.active.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="completed" className="gap-2">
                   Concluídos
-                  <span className="rounded-full bg-success/10 text-success px-1.5 py-0.5 text-[10px] font-semibold">{grouped.completed.length}</span>
+                  <span className="font-semibold tabular-nums text-success">{grouped.completed.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="suspended" className="gap-2">
                   Suspensos
-                  <span className="rounded-full bg-warning/10 text-warning px-1.5 py-0.5 text-[10px] font-semibold">{grouped.suspended.length}</span>
+                  <span className="font-semibold tabular-nums text-warning">{grouped.suspended.length}</span>
                 </TabsTrigger>
               </TabsList>
 
               <TabsContent value="active">
                 {grouped.active.length === 0 ? emptyState("ativo") : (
-                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {grouped.active.map(renderCard)}
                   </div>
                 )}
               </TabsContent>
               <TabsContent value="completed">
                 {grouped.completed.length === 0 ? emptyState("concluído") : (
-                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {grouped.completed.map(renderCard)}
                   </div>
                 )}
               </TabsContent>
               <TabsContent value="suspended">
                 {grouped.suspended.length === 0 ? emptyState("suspenso") : (
-                  <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     {grouped.suspended.map(renderCard)}
                   </div>
                 )}
@@ -775,13 +919,13 @@ export default function Dashboard() {
         >
           <DialogContent className="sm:max-w-[500px]">
             <DialogHeader>
-              <DialogTitle>Editar Projeto</DialogTitle>
+              <DialogTitle>Editar projeto</DialogTitle>
             </DialogHeader>
             {editing && (
               <>
                 <div className="space-y-4 py-2">
                   <div className="space-y-2">
-                    <Label>Nome do Projeto</Label>
+                    <Label>Nome do projeto</Label>
                     <Input
                       value={editing.name}
                       onChange={(e) =>
@@ -800,7 +944,7 @@ export default function Dashboard() {
                   </div>
                   <div className="space-y-2">
                     <Label className="flex items-center gap-2">
-                      <Users className="h-4 w-4" /> Gerenciar Equipe
+                      <Users className="h-4 w-4" /> Equipe
                     </Label>
                     <Input
                       placeholder="Buscar por email (mín. 2 caracteres)..."
@@ -859,7 +1003,7 @@ export default function Dashboard() {
                     onClick={() => updateProject.mutate(editing)}
                     disabled={!editing.name || updateProject.isPending}
                   >
-                    {updateProject.isPending ? "Salvando..." : "Salvar Alterações"}
+                    {updateProject.isPending ? "Salvando..." : "Salvar alterações"}
                   </Button>
                 </div>
               </>

@@ -58,13 +58,13 @@ export function UpcomingMilestones({ sprints, projectId }: Props) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{s.title}</div>
-                    <div className="text-[11px] text-muted-foreground inline-flex items-center gap-1 mt-0.5">
+                    <div className="text-xs text-muted-foreground inline-flex items-center gap-1 mt-0.5">
                       <CalendarDays className="h-3 w-3" />
                       {format(parseLocalDate(s.start_date)!, "dd MMM", { locale: ptBR })}
                       {s.end_date && ` → ${format(parseLocalDate(s.end_date)!, "dd MMM yy", { locale: ptBR })}`}
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[10px] shrink-0">
+                  <Badge variant="outline" className="text-xs shrink-0">
                     {daysUntil === 0 ? "Hoje" : `Em ${daysUntil}d`}
                   </Badge>
                 </button>

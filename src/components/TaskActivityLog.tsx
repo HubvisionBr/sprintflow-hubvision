@@ -13,8 +13,8 @@ interface ActivityRow {
 }
 
 const statusLabels: Record<string, string> = {
-  backlog: "A Fazer",
-  todo: "A Fazer",
+  backlog: "A fazer",
+  todo: "A fazer",
   in_progress: "Fazendo",
   testing: "Testando",
   review: "Em Revisão",
@@ -68,7 +68,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
 
   return (
     <section className="rounded-xl border border-border/60 bg-muted/20 p-4">
-      <h4 className="mb-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+      <h4 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-foreground">
         <History className="h-3.5 w-3.5" /> Histórico
       </h4>
       <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
@@ -78,7 +78,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
         )}
         {Object.entries(groups).map(([day, rows]) => (
           <div key={day}>
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">
+            <p className="text-xs font-semibold text-muted-foreground mb-1.5">
               {day}
             </p>
             <div className="relative space-y-2 before:absolute before:bottom-2 before:left-3 before:top-2 before:w-px before:bg-border/60">
@@ -89,7 +89,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
                 const isEdit = a.action === "edited";
                 return (
                   <div key={a.id} className="text-xs flex items-start gap-2">
-                    <div className="h-6 w-6 shrink-0 rounded-full bg-primary/15 text-primary text-[10px] font-semibold flex items-center justify-center">
+                    <div className="h-6 w-6 shrink-0 rounded-full bg-primary/15 text-primary text-xs font-semibold flex items-center justify-center">
                       {initials(email)}
                     </div>
                     <div className="mt-0.5 shrink-0">
@@ -124,7 +124,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
                           </>
                         )}
                       </p>
-                      <p className="text-muted-foreground text-[10px]">{timeLabel(new Date(a.created_at))}</p>
+                      <p className="text-muted-foreground text-xs">{timeLabel(new Date(a.created_at))}</p>
                     </div>
                   </div>
                 );

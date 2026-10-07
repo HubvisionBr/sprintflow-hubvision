@@ -90,14 +90,14 @@ export function KanbanBoard({
               onStatusChange(id, col.key);
             }}
             className={cn(
-              "flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border bg-muted/30 md:w-80 transition-colors",
+              "flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border bg-muted/40 md:w-80 lg:w-auto lg:min-w-0 lg:max-w-none lg:flex-1 transition-colors",
               dragOverCol === col.key
                 ? "border-primary/60 bg-primary/5 ring-2 ring-primary/30"
-                : "border-border/50"
+                : "border-border"
             )}
           >
             {/* Sticky column header */}
-            <div className="sticky top-0 z-10 rounded-t-xl bg-muted/60 backdrop-blur-sm p-3 border-b border-border/50">
+            <div className="rounded-t-xl border-b border-border p-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 min-w-0">
                   <div
@@ -133,18 +133,18 @@ export function KanbanBoard({
                     }}
                     onClick={item.onClick}
                     className={cn(
-                      "group relative rounded-lg border bg-card p-3 shadow-sm transition-all cursor-grab active:cursor-grabbing",
-                      item.onClick && "hover:shadow hover:-translate-y-0.5",
+                      "group relative rounded-lg border bg-card p-3 transition-colors cursor-grab active:cursor-grabbing",
+                      item.onClick && "hover:border-primary",
                       draggingId === item.id && "opacity-40"
                     )}
                   >
                     <div className="pr-7">
                       {(item.tag || item.blockedBy) && (
-                        <div className="mb-1.5 flex items-center gap-1.5">
+                        <div className="mb-1.5 flex min-w-0 items-center gap-1.5">
                           {item.tag && (
                             <span
                               className={cn(
-                                "inline-block px-1.5 py-0.5 text-[10px] font-bold tracking-wide rounded uppercase",
+                                "inline-block shrink-0 px-1.5 py-0.5 text-xs font-semibold rounded",
                                 item.tag.className
                               )}
                             >
@@ -155,16 +155,17 @@ export function KanbanBoard({
                             <span
                               title={`Bloqueada por: ${item.blockedBy}`}
                               aria-label={`Bloqueada por: ${item.blockedBy}`}
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-warning/15 text-warning border border-warning/30"
+                              className="inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-warning/15 text-warning border border-warning/30"
                             >
-                              <Lock className="h-3 w-3" />
+                              <Lock className="h-3 w-3 shrink-0" />
+                              <span className="truncate">Aguarda: {item.blockedBy}</span>
                             </span>
                           )}
                         </div>
                       )}
 
                       <p
-                        className="text-sm font-medium leading-snug break-words line-clamp-2"
+                        className="text-sm font-medium leading-snug break-words line-clamp-3"
                         title={item.title}
                       >
                         {item.title}
@@ -181,7 +182,7 @@ export function KanbanBoard({
                       {item.badge && (
                         <span
                           className={cn(
-                            "shrink-0 px-2 py-0.5 text-[10px] rounded-full whitespace-nowrap",
+                            "shrink-0 px-2 py-0.5 text-xs rounded-full whitespace-nowrap",
                             item.badge.className
                           )}
                         >
@@ -191,7 +192,7 @@ export function KanbanBoard({
                     </div>
 
                     {item.meta && (
-                      <div className="mt-2 pt-2 border-t border-border/50 flex items-center gap-3 text-[11px] text-muted-foreground">
+                      <div className="mt-2 pt-2 border-t border-border flex items-center gap-3 text-xs text-muted-foreground">
                         {item.meta}
                       </div>
                     )}

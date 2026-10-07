@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { AppLayout } from "@/components/AppLayout";
+import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -17,7 +18,7 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Shield, Trash2, UserX, UserCheck } from "lucide-react";
+import { Trash2, UserX, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Navigate } from "react-router-dom";
 import { notifyError } from "@/lib/errors";
@@ -104,15 +105,15 @@ export default function AdminPanel() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <div className="flex items-center gap-3">
-          <Shield className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold text-foreground">Painel de Usuários</h1>
-        </div>
+        <PageHeader
+          title="Usuários"
+          description="Quem tem acesso ao workspace, com que perfil e em que situação."
+        />
 
         {isLoading ? (
           <p className="text-muted-foreground">Carregando usuários...</p>
         ) : (
-          <div className="rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -164,18 +165,19 @@ export default function AdminPanel() {
                                 variant="ghost"
                                 size="icon"
                                 title={u.is_active ? "Desativar" : "Ativar"}
+                                aria-label={u.is_active ? "Desativar usuário" : "Ativar usuário"}
                                 onClick={() => toggleActiveMutation.mutate(u.id)}
                               >
                                 {u.is_active ? (
-                                  <UserX className="h-4 w-4 text-orange-500" />
+                                  <UserX className="h-4 w-4 text-warning" />
                                 ) : (
-                                  <UserCheck className="h-4 w-4 text-green-500" />
+                                  <UserCheck className="h-4 w-4 text-success" />
                                 )}
                               </Button>
 
                               <AlertDialog>
                                 <AlertDialogTrigger asChild>
-                                  <Button variant="ghost" size="icon" title="Excluir">
+                                  <Button variant="ghost" size="icon" title="Excluir" aria-label="Excluir usuário">
                                     <Trash2 className="h-4 w-4 text-destructive" />
                                   </Button>
                                 </AlertDialogTrigger>

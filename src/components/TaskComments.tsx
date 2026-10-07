@@ -83,14 +83,14 @@ export function TaskComments({ taskId }: { taskId: string }) {
 
   return (
     <section className="rounded-xl border border-border/60 bg-muted/20 p-4">
-      <h4 className="mb-3 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+      <h4 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-foreground">
         <MessageSquare className="h-3.5 w-3.5" /> Comentários ({comments.length})
       </h4>
 
       <div className="space-y-3 mb-3 max-h-56 overflow-y-auto">
         {isLoading && <p className="text-xs text-muted-foreground">Carregando...</p>}
         {!isLoading && comments.length === 0 && (
-          <p className="text-sm text-muted-foreground/70">
+          <p className="text-sm text-muted-foreground">
             Nenhum comentário ainda. Seja o primeiro a comentar.
           </p>
         )}
@@ -105,7 +105,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-medium truncate">{email ?? "Usuário"}</span>
-                  <span className="text-[10px] text-muted-foreground">{fmt(c.created_at)}</span>
+                  <span className="text-xs text-muted-foreground">{fmt(c.created_at)}</span>
                   {mine && (
                     <button
                       onClick={() => deleteMutation.mutate(c.id)}
@@ -132,7 +132,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
           onChange={(e) => setBody(e.target.value.slice(0, COMMENT_MAX))}
           placeholder="Escreva um comentário..."
           rows={2}
-          className="resize-none rounded-lg border-border/70 bg-background shadow-none transition-all duration-200 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
+          className="resize-none rounded-lg border-border/70 bg-background shadow-none transition-opacity duration-200 focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/25 focus-visible:ring-offset-0"
           onKeyDown={(e) => {
             if (
               e.key === "Enter" &&
@@ -149,7 +149,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
           disabled={!body.trim() || addMutation.isPending}
           onClick={() => addMutation.mutate(body.trim())}
           aria-label="Enviar comentário"
-          className="rounded-lg transition-all duration-200 hover:shadow-md hover:shadow-primary/20"
+          className="rounded-lg transition-opacity duration-200"
         >
           {addMutation.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -159,8 +159,8 @@ export function TaskComments({ taskId }: { taskId: string }) {
         </Button>
       </div>
       <div className="flex items-center justify-between mt-1">
-        <p className="text-[10px] text-muted-foreground">Dica: Ctrl/⌘ + Enter para enviar</p>
-        <p className="text-[10px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">Dica: Ctrl/⌘ + Enter para enviar</p>
+        <p className="text-xs text-muted-foreground">
           {body.length}/{COMMENT_MAX}
         </p>
       </div>
