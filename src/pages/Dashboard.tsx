@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { MyPendingTasks, pendingTasksQuery } from "@/components/dashboard/MyPendingTasks";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
-import { MascotOption, ProjectMascot, useMascotCount } from "@/components/ProjectMascot";
+import { MASCOTS_ENABLED, MascotOption, ProjectMascot, useMascotCount } from "@/components/ProjectMascot";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 import {
@@ -91,6 +91,11 @@ type Project = {
   mascot?: number | null;
   project_members: ProjectMember[];
 };
+
+// Com mascotes, a grade ganha espaço entre as linhas para o boneco em cima do cartão.
+const projectGrid = MASCOTS_ENABLED
+  ? "grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+  : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 const LOCAL_MASCOTS_KEY = "sprintflow:project-mascots";
 
@@ -624,7 +629,7 @@ export default function Dashboard() {
         {pendingOpen && <MyPendingTasks />}
 
         {isLoading ? (
-          <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className={projectGrid}>
             {[1, 2, 3, 4].map((i) => (
               <Skeleton key={i} className="h-52 rounded-xl" />
             ))}
@@ -665,6 +670,7 @@ export default function Dashboard() {
               >
                 {/* Mascote do projeto, sentado na borda de cima do cartão. Clicar nele abre a
                     escolha; o clique não pode vazar para o cartão, que abriria o projeto. */}
+                {MASCOTS_ENABLED && (
                 <Popover
                   open={mascotPickerFor === project.id}
                   onOpenChange={(o) => setMascotPickerFor(o ? project.id : null)}
@@ -723,6 +729,7 @@ export default function Dashboard() {
                     </p>
                   </PopoverContent>
                 </Popover>
+                )}
                 <CardHeader className="pb-3 flex-grow">
                   <div className="flex items-start justify-between gap-3">
                     <div
@@ -884,21 +891,21 @@ export default function Dashboard() {
 
               <TabsContent value="active">
                 {grouped.active.length === 0 ? emptyState("ativo") : (
-                  <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className={projectGrid}>
                     {grouped.active.map(renderCard)}
                   </div>
                 )}
               </TabsContent>
               <TabsContent value="completed">
                 {grouped.completed.length === 0 ? emptyState("concluído") : (
-                  <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className={projectGrid}>
                     {grouped.completed.map(renderCard)}
                   </div>
                 )}
               </TabsContent>
               <TabsContent value="suspended">
                 {grouped.suspended.length === 0 ? emptyState("suspenso") : (
-                  <div className="grid gap-x-4 gap-y-12 pt-8 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  <div className={projectGrid}>
                     {grouped.suspended.map(renderCard)}
                   </div>
                 )}

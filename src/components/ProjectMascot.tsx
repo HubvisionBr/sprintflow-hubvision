@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 
+/**
+ * Liga/desliga os mascotes de projeto no app inteiro. Desligados por decisão do time;
+ * o código fica aqui para reativar depois: basta trocar para `true`.
+ */
+export const MASCOTS_ENABLED = false;
+
 /** A partir de quantos dias sem atividade o personagem deita para dormir. */
 const SLEEP_AFTER_DAYS = 2;
 
@@ -402,6 +408,8 @@ async function measureGaps(sheet: SheetConfig): Promise<Gaps[]> {
 function useMascotSheets() {
   return useQuery({
     queryKey: ["mascot-sheet"],
+    // com os mascotes desligados, nem busca a folha de sprites
+    enabled: MASCOTS_ENABLED,
     staleTime: Infinity,
     retry: false,
     // arquivo opcional: a consulta nunca falha; sem arquivo ela devolve [] e o app
