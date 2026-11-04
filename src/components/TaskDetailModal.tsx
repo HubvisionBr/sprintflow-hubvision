@@ -602,7 +602,7 @@ export function TaskDetailModal({
                       <SelectItem value="none">Não atribuído</SelectItem>
                       {profiles.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
-                          {p.email}
+                          {profileMap.get(p.id) ?? p.email}
                         </SelectItem>
                       ))}
                     </SelectContent>

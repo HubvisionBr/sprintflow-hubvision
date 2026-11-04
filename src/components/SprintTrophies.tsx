@@ -1,17 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useProfileMap } from "@/hooks/useProfiles";
-import {
-  computeTrophies,
-  type TrophyCompletion,
-  type TrophyTask,
-} from "@/lib/sprint-trophies";
-
-const shortName = (email?: string | null) => (email ? email.split("@")[0] : "Alguém do time");
+import { computeTrophies } from "@/lib/sprint-trophies";
+import { fetchSprintTrophyData, shortName } from "@/lib/trophy-data";
 
 /** Cartão de premiação bem-humorado de uma sprint, aberto ao concluí-la ou pelo botão "Troféus". */
 export function SprintTrophies({
@@ -27,29 +21,7 @@ export function SprintTrophies({
   const { data, isLoading } = useQuery({
     queryKey: ["sprint-trophies", sprintId],
     enabled: !!sprintId,
-    queryFn: async () => {
-      const { data: tasks, error } = await supabase
-        .from("roadmap_items")
-        .select(
-          "id, title, status, priority, difficulty_level, task_type, assignee_id, user_id, actual_hours, depends_on_task_id, created_at, updated_at"
-        )
-        .eq("sprint_id", sprintId!);
-      if (error) throw error;
-
-      const ids = (tasks ?? []).map((t) => t.id);
-      let completions: TrophyCompletion[] = [];
-      if (ids.length > 0) {
-        const { data: rows, error: actErr } = await supabase
-          .from("roadmap_item_activity")
-          .select("roadmap_item_id, user_id, created_at")
-          .eq("action", "status_change")
-          .eq("to_value", "done")
-          .in("roadmap_item_id", ids);
-        if (actErr) throw actErr;
-        completions = (rows ?? []) as TrophyCompletion[];
-      }
-      return { tasks: (tasks ?? []) as TrophyTask[], completions };
-    },
+    queryFn: () => fetchSprintTrophyData(sprintId!),
   });
 
   const trophies = useMemo(

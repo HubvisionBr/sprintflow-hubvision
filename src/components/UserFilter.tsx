@@ -1,5 +1,6 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useProfiles } from "@/hooks/useProfiles";
+import { profileLabel, useProfiles } from "@/hooks/useProfiles";
+import { isRetiredAccount } from "@/lib/accounts";
 
 interface UserFilterProps {
   value: string;
@@ -16,9 +17,9 @@ export function UserFilter({ value, onChange }: UserFilterProps) {
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="all">Todos os usuários</SelectItem>
-        {profiles.map((p) => (
+        {profiles.filter((p) => !isRetiredAccount(p.email)).map((p) => (
           <SelectItem key={p.id} value={p.id}>
-            {p.email ?? "Desconhecido"}
+            {profileLabel(p)}
           </SelectItem>
         ))}
       </SelectContent>

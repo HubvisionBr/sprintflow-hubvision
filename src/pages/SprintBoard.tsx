@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -60,6 +61,7 @@ import {
 import { useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { LiveTrophyRace } from "@/components/LiveTrophyRace";
 
 const kanbanColumns = [
   { key: "backlog", label: "A fazer", colorClass: "bg-muted-foreground" },
@@ -114,7 +116,7 @@ export default function SprintBoard() {
         .eq("project_id", projectId);
       if (error) throw error;
       return data
-        .filter((member: any) => member.profiles?.id)
+        .filter((member: any) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
         .map((member: any) => ({
           id: member.profiles?.id,
           email: member.profiles?.email,
@@ -472,9 +474,15 @@ export default function SprintBoard() {
             )
           }
           actions={
-            <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" /> Nova tarefa
-            </Button>
+            <>
+              {/* Sprint encerrada já tem os troféus de verdade; a disputa é só enquanto roda. */}
+              {sprint && sprint.status !== "completed" && !sprint.finished_at && (
+                <LiveTrophyRace sprintId={sprint.id} tasks={items} currentUserId={user?.id} />
+              )}
+              <Button onClick={() => setDialogOpen(true)}>
+                <Plus className="mr-2 h-4 w-4" /> Nova tarefa
+              </Button>
+            </>
           }
         />
 

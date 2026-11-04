@@ -1,0 +1,657 @@
+# Documentação do SprintFlow
+
+> Atualizada em 27/10/2026, a partir do código da branch `main` (commit `0319ce0`) **mais as mudanças locais ainda não commitadas**. O que só existe nessas mudanças locais está marcado com *(local)*: a tela Métricas, os relatórios automáticos, o Hall da Fama e a Disputa da sprint.
+
+O SprintFlow é o gestor de projetos interno da equipe de Inovação da HubVision. Ele organiza projetos em sprints e quadro kanban, registra as horas gastas em cada tarefa, mostra a saúde dos projetos e premia a equipe com troféus. Também recebe tarefas direto das sessões de desenvolvimento com IA e manda resumos automáticos por e-mail e WhatsApp.
+
+- **Parte 1** explica os papéis, como eles se relacionam e o caminho que uma tarefa percorre.
+- **Parte 2** é o manual de uso, um capítulo por papel.
+- **Parte 3** é para quem mantém o sistema: stack, banco, integrações, deploy.
+
+## Parte 1 — Como o sistema funciona
+
+### 1.1 Os papéis
+
+O SprintFlow tem só dois perfis de sistema: **Administrador** e **Usuário**. O que um usuário pode fazer depende também do papel dele em cada projeto.
+
+| Papel | Quem é | O que faz, em uma frase |
+| :-- | :-- | :-- |
+| **ADMIN** | Quem administra o SprintFlow | Vê e edita todos os projetos, mesmo sem ser membro, gerencia os usuários e configura os relatórios automáticos. |
+| **DONO DO PROJETO** | Quem criou o projeto | Tudo o que o membro faz, mais montar a equipe do projeto e excluir o projeto. |
+| **MEMBRO** | Quem foi colocado na equipe de um projeto | Cria e move tarefas, cria e conclui sprints, registra horas, comenta e anexa arquivos. |
+| **INTEGRAÇÃO (IA)** | Assistente de IA ou script do dev | Cria e atualiza tarefas em lote pelo endpoint `dev-tasks-sync`, em nome de um usuário. |
+
+Regras de acesso:
+
+- O perfil de sistema fica em `user_roles` (`admin` ou `user`). Quem não tem linha nessa tabela é **Usuário**.
+- Dono e membro são definidos por projeto: o dono está em `projects.user_id`, e a equipe em `project_members`. O dono entra na equipe sozinho quando cria o projeto.
+- O Admin entra em todo projeto, mas só **aparece** na equipe dos projetos em que foi colocado.
+- Todas as telas exigem login. O que cada pessoa vê dentro delas é filtrado pelo banco (RLS): fora o Admin, ninguém enxerga projeto, sprint ou tarefa de um projeto do qual não faz parte.
+- Quem tenta abrir **Usuários** sem ser Admin vê só uma mensagem de acesso negado.
+
+### 1.2 Quem enxerga o quê
+
+| Tela (menu) | Rota | ADMIN | USUÁRIO |
+| :-- | :-- | :-: | :-: |
+| Projetos | `/dashboard` | ✅ todos | ✅ só os seus |
+| Diário de atividades | `/log?project=…` | ✅ | ✅ se for membro |
+| Visão geral | `/visao-geral` (ou `/portfolio`) | ✅ todos os projetos | ✅ só os seus |
+| Métricas *(local)* | `/metricas` | ✅ equipe + relatórios automáticos | ✅ só os seus projetos |
+| Sprints | `/sprints?project=…` | ✅ | ✅ se for membro |
+| Quadro da sprint | `/sprint-board?project=…&sprint=…` | ✅ | ✅ se for membro |
+| Roadmap | `/roadmap?project=…` | ✅ | ✅ se for membro |
+| Automação IA | `/automacao-ia` | ✅ | ✅ |
+| Usuários | `/admin` | ✅ | — |
+
+Fora do menu: `/login`, `/forgot-password`, `/reset-password`. A rota `/project/:projectId` existe, mas só mostra "Em construção".
+
+O menu é uma coluna de ícones à esquerda, que mostra o nome ao passar o mouse. Em telas estreitas vira uma fileira abaixo do topo. **Sprints** e **Roadmap** levam junto o projeto que está aberto. Fora de um projeto, os dois abrem um seletor de projetos.
+
+### 1.3 Como os papéis se relacionam
+
+```mermaid
+flowchart LR
+    ADMIN["ADMIN<br/>gerencia usuários e relatórios"]
+    DONO["DONO<br/>cria o projeto e a equipe"]
+    MEMBRO["MEMBRO<br/>planeja e executa"]
+    IA["INTEGRAÇÃO (IA)<br/>registra o que foi feito"]
+    EQUIPE["Gestores e grupo geral<br/>(WhatsApp)"]
+
+    ADMIN -- "cria contas, dá perfil Admin,<br/>desativa e exclui usuários" --> DONO
+    DONO -- "adiciona à equipe do projeto" --> MEMBRO
+    MEMBRO -- "cria sprints e tarefas,<br/>move no quadro, aponta horas" --> MEMBRO
+    IA -- "cria e atualiza tarefas<br/>por nome de projeto e sprint" --> MEMBRO
+    MEMBRO -- "conclui a sprint:<br/>troféus e retrospectiva" --> DONO
+    ADMIN -- "configura e dispara<br/>os relatórios" --> EQUIPE
+```
+
+Em palavras:
+
+1. **Alguém cria a conta.** A tela de login permite criar conta com e-mail e senha. O Admin depois decide quem é Admin e pode desativar ou excluir contas.
+2. **O dono cria o projeto.** Escolhe o tipo (*Padrão*, com sprints e kanban, ou *Diário de atividades*) e monta a equipe buscando colegas por e-mail.
+3. **A equipe planeja.** Cria sprints com objetivo e datas, e tarefas com prioridade, dificuldade, tipo, responsável e dependência.
+4. **A equipe executa.** Move as tarefas no quadro de *A fazer* até *Concluído*. Ao concluir, informa as horas gastas.
+5. **A IA também registra.** No fim de uma sessão de desenvolvimento, o assistente de IA manda as tarefas feitas e planejadas para o endpoint, e elas aparecem no projeto.
+6. **A sprint fecha.** Ao concluir a sprint saem os troféus da equipe. O Roadmap mostra a retrospectiva, a velocidade e a saúde do projeto.
+7. **Gestores acompanham.** A Visão geral compara os projetos. *(local)* As Métricas mostram o ritmo da equipe, e os relatórios automáticos mandam um resumo diário no WhatsApp privado dos gestores e um semanal no grupo geral.
+
+### 1.4 O ciclo de vida da tarefa
+
+```mermaid
+stateDiagram-v2
+    [*] --> backlog: tarefa criada
+    backlog --> in_progress: começa (dependência precisa estar concluída)
+    in_progress --> testing
+    testing --> done: informa as horas gastas
+    in_progress --> done: informa as horas gastas
+    backlog --> done: informa as horas gastas
+    done --> in_progress: reaberta
+    testing --> in_progress
+    done --> [*]
+```
+
+| Status | Nome na tela | Significado |
+| :-- | :-- | :-- |
+| `backlog` | A fazer | Planejada, ainda não começou. |
+| `in_progress` | Fazendo | Em execução. |
+| `testing` | Testando | Pronta, em validação. Não existe no Diário de atividades. |
+| `done` | Concluído (no Diário: Feito) | Entregue, com horas gastas registradas. |
+
+As colunas do quadro não têm ordem obrigatória: dá para mover uma tarefa de qualquer coluna para qualquer outra.
+
+Regras que valem para todos:
+
+- **Concluir exige horas gastas.** Toda tarefa que passa para *Concluído* precisa de horas gastas maiores que zero. A tela pede o número e o banco recusa sem ele (trigger `validate_roadmap_item`). A regra vale só na passagem para *Concluído*: editar uma tarefa já concluída não pede as horas de novo.
+- **Dependência trava o início.** Uma tarefa pode depender de outra do mesmo projeto. Enquanto a outra não estiver concluída, ela não sai de *A fazer*. O banco também recusa dependência de si mesma, de outro projeto ou em círculo.
+- **Quem pode concluir.** Pela tela, só concluem uma tarefa o criador, o responsável, o dono do projeto, o dono da sprint ou um Admin. Essa regra está só na tela, não no banco.
+- **Histórico automático.** Toda criação e toda troca de status ficam registradas em `roadmap_item_activity`, com quem fez e quando. É daí que saem o histórico da tarefa, a chama do dia, os troféus e as métricas.
+- **Tarefa sem sprint é backlog do projeto.** Ela aparece no Roadmap, em *Backlog do projeto*. Excluir uma sprint não apaga as tarefas: elas voltam para o backlog do projeto.
+- **Tipos de tarefa:** `BE`, `FE`, `DB` e `N8N`. **Prioridades:** Baixa, Média, Alta, Crítica. **Dificuldades:** Fácil, Médio, Difícil.
+
+O projeto tem três situações: **Ativo**, **Concluído** e **Suspenso**. A sprint tem duas na tela: **ativa** e **concluída**. Concluir a sprint grava `status = completed` e a data em `finished_at`.
+
+## Parte 2 — Passo a passo por papel
+
+### 2.0 Comum a todos
+
+**Criar conta.** Em `/login`, clique em *Criar conta*, informe e-mail e senha e confirme pelo link que chega por e-mail.
+
+**Login.** Em `/login`, com e-mail e senha. Conta desativada pelo Admin não entra.
+
+**Esqueci a senha.** *Esqueceu a senha?* envia um link para `/reset-password`, onde se define a nova senha (mínimo 6 caracteres). Depois de trocar, o sistema desconecta e pede login de novo.
+
+**Topo da tela.** Mostra a sua foto e o seu apelido (ou o e-mail, sem apelido) e o botão *Sair*. Clicar na foto abre **Meu perfil**, onde você escolhe o apelido (até 40 caracteres) e a foto. A partir da terceira tarefa diferente que você conclui no dia, aparece uma **chama** com o número. Ela some sozinha na virada do dia.
+
+**Carregamento.** As telas são baixadas em segundo plano logo depois da primeira, então trocar de tela não espera. Erro ao carregar dados vira uma mensagem amigável na tela.
+
+### 2.1 MEMBRO
+
+Menu: Projetos · Visão geral · Métricas *(local)* · Sprints · Roadmap · Automação IA.
+
+#### Rotina do dia
+
+1. **Abra Projetos.** Os seus projetos aparecem em cartões, separados nas abas *Ativos*, *Concluídos* e *Suspensos*. Cada cartão mostra o responsável designado (quem tem mais tarefas atribuídas no projeto), a equipe e quando o projeto foi mexido por último.
+2. **Veja suas pendências.** O botão **Minhas pendências** abre as tarefas não concluídas atribuídas a você, agrupadas por projeto, com status, prioridade e prazo.
+3. **Abra um projeto.** Clicar no cartão leva às Sprints do projeto ou, se for um projeto de diário, ao Diário de atividades.
+4. **Abra a sprint ativa** com **Ver quadro** e trabalhe no kanban.
+
+O botão **Equipe** lista as pessoas que você enxerga: você e quem divide projeto com você.
+
+#### Sprints (`/sprints`)
+
+1. A tela separa **Sprints ativas** e **Sprints concluídas**, com busca e filtro *Todas / Ativas / Concluídas*.
+2. Cada sprint ativa mostra o objetivo, o progresso (tarefas concluídas sobre o total) e o prazo: "N dias restantes", "Termina hoje" ou "Atrasada há N dias".
+3. **Nova sprint**: nome, objetivo, início e fim. O fim não pode ser antes do início.
+4. No menu de cada sprint: **Editar**, **Concluir sprint** e **Excluir**.
+5. Ao concluir, aparece o aviso "Sprint concluída" com o atalho **Ver troféus**. Sprints concluídas mantêm o botão **Troféus**.
+
+#### Quadro da sprint (`/sprint-board`)
+
+1. Quatro colunas: *A fazer*, *Fazendo*, *Testando* e *Concluído*. **Arraste** o cartão para mudar o status, ou use o menu **Mover para** do cartão.
+2. Ao soltar em *Concluído*, abre **Concluir tarefa**, que pede as horas gastas (ex.: 4.5).
+3. Se a tarefa depende de outra ainda aberta, ela não sai de *A fazer*. Aparece: "Esta tarefa depende de … ser concluída antes de iniciar."
+4. A coluna *Concluído* tem filtro de período (*Toda a sprint*, *Últimos 7 dias*, *Hoje*) e mostra 15 por vez, com botão para carregar mais.
+5. Quando a última tarefa é concluída, aparece "Sprint zerada!" com confete.
+6. O lápis ao lado do título edita nome, objetivo e datas da sprint.
+7. *(local)* Enquanto a sprint roda, o botão **Disputa** mostra quem levaria cada troféu se a sprint fechasse agora e quem vem logo atrás. O número ao lado indica quantos títulos você lidera.
+
+#### Criar e editar tarefas
+
+**Nova tarefa** no quadro abre o formulário:
+
+- **título** (3 a 160 caracteres) e **descrição** (até 2000);
+- **imagem** opcional, anexada já na criação;
+- **responsável**, **prioridade**, **dificuldade** e **tipo**;
+- **status inicial**;
+- **dependência**: uma tarefa do mesmo projeto que precisa ser concluída antes.
+
+Clicar num cartão abre os **detalhes da tarefa**. Ali se edita tudo, e também ficam:
+
+- projeto, prazo, horas gastas e dependências;
+- **anexos** (até 10 MB cada; imagens, PDF, TXT, CSV, ZIP, XLSX e DOCX);
+- **histórico** de criação e trocas de status;
+- **comentários** (até 2000 caracteres). Só o autor edita o próprio comentário, e só o autor ou um Admin apaga.
+
+#### Diário de atividades (`/log`)
+
+Para projetos do tipo *Diário de atividades*: demandas internas sem sprint, só um registro de horas.
+
+1. Três colunas: *A fazer*, *Fazendo* e *Feito*. No topo aparece o total de horas do projeto.
+2. **Nova atividade**: "O que você fez / vai fazer?", detalhes opcionais, status e horas gastas. Para *Feito* as horas são obrigatórias.
+3. Clique numa atividade para editar ou excluir.
+
+Projetos de diário não aparecem no seletor de Sprints e Roadmap. Na Visão geral eles têm uma seção própria.
+
+#### Roadmap (`/roadmap`)
+
+O painel de desempenho de um projeto, de cima para baixo:
+
+1. **Indicadores**: sprints executadas, tarefas concluídas, duração média e conclusão média das sprints, e o **Health Score**.
+2. **Linha do tempo** das sprints. Clicar numa sprint abre o resumo dela ao lado.
+3. **Velocidade**: tarefas concluídas por sprint, com média móvel de 3 sprints.
+4. **Retrospectiva da última sprint**: taxa de conclusão contra a média, tarefas críticas resolvidas, distribuição das concluídas por tipo e por prioridade, e uma frase de leitura da sprint.
+5. **Histórico de tarefas concluídas**, com busca por título e filtros por tipo, prioridade, período (30 ou 90 dias) e sprint, em páginas.
+6. **Backlog do projeto** (tarefas sem sprint, com botão para adicionar) e **Próximos marcos** (sprints futuras).
+
+**Health Score** é a taxa média de conclusão das 3 últimas sprints concluídas:
+
+| Faixa | Rótulo |
+| :-- | :-- |
+| 80 ou mais | Saudável |
+| 60 a 79 | Atenção |
+| abaixo de 60 | Crítico |
+| sem sprint concluída | Sem dados |
+
+#### Visão geral (`/visao-geral`)
+
+Comparativo entre os projetos que você enxerga.
+
+1. Filtros de período (*Últimos 30 dias*, *Último trimestre*, *Último ano*, *Todo o período*), de status e de projetos.
+2. Indicadores: projetos concluídos no período, tarefas concluídas, tempo médio de entrega, horas gastas e Health Score médio.
+3. Gráfico de horas por projeto.
+4. **Tabela comparativa**: projeto, status, tarefas, duração, horas e health. Ordena por coluna, exporta em CSV e, ao clicar num projeto, abre o Roadmap dele.
+5. **Projetos tipo diário**, à parte, com as horas de cada um.
+6. **Histórico global de tarefas concluídas**.
+
+#### Troféus da sprint
+
+Ao concluir uma sprint (ou pelo botão **Troféus**), o SprintFlow entrega títulos bem-humorados calculados só a partir do que foi concluído. Cada título só aparece quando o critério faz sentido naquela sprint.
+
+| Título | Quem leva |
+| :-- | :-- |
+| Imparável | Quem concluiu mais tarefas (mínimo 2). |
+| Incansável | Quem somou mais horas em tarefas concluídas. |
+| Terror dos Chefões | Quem concluiu mais tarefas de prioridade alta ou crítica. |
+| Indomável | Quem concluiu mais tarefas difíceis. |
+| Abre-Caminhos | Quem concluiu mais tarefas que travavam outras. |
+| Multiclasse | Quem entregou em 3 ou mais tipos (BE, FE, DB, N8N). |
+| Necromante | Quem fechou a tarefa mais antiga, aberta havia 7 dias ou mais. |
+| Fulminante | Quem fechou uma tarefa em até 4 horas depois de criada. |
+| Vigia da Noite | A conclusão mais tarde, entre 22h e 4h59. |
+| Sentinela da Aurora | A conclusão mais cedo, entre 5h e 7h59. |
+| Ícone do Sextou | A conclusão mais tarde numa sexta, depois das 17h. |
+| Alma de Plantão | Quem concluiu mais tarefas no fim de semana. |
+| Chave de Ouro | Quem concluiu a tarefa que zerou a sprint. |
+| Lenda dos Acréscimos | Quem fez a última entrega, se a sprint fechou com tarefas abertas. |
+
+O crédito vai para o responsável da tarefa. Sem responsável, vai para quem a concluiu. Tarefas que já nasceram concluídas (como as que a IA registra) não contam para os títulos de tempo.
+
+*(local)* **Hall da Fama.** Em Projetos, acima dos cartões, fica a **temporada do mês**: todas as entregas do mês, de todos os projetos, disputam os mesmos títulos. Ele mostra quantos títulos você está segurando e os campeões do mês anterior. Os dois títulos de fechamento de sprint não entram na temporada.
+
+#### Automação IA (`/automacao-ia`)
+
+Tela de instruções para ligar o assistente de IA (Claude Code, Cursor etc.) ao SprintFlow:
+
+1. **Peça a API key a um Admin.** Ela não aparece na tela.
+2. **Endpoint**: URL e exemplo de chamada `curl`.
+3. **Prompt pronto** para colar nas instruções do assistente.
+4. **Valores aceitos** para status, prioridade, tipo e dificuldade.
+
+No Windows/Git Bash, mande o JSON por arquivo (`--data-binary @arquivo.json`), porque o `-d` com o JSON na linha de comando estraga os acentos.
+
+O funcionamento do endpoint está em 3.7.
+
+### 2.2 DONO DO PROJETO
+
+O dono faz tudo o que está em 2.1. O que é só dele:
+
+#### 1. Criar o projeto
+
+1. Em Projetos, **Novo projeto**.
+2. Informe nome (2 a 120 caracteres) e descrição.
+3. Escolha o tipo:
+   - **Padrão** — sprints e quadro kanban;
+   - **Diário de atividades** — sem sprints, só registro cronológico de horas.
+
+   O tipo não muda depois pela tela.
+4. Monte a **equipe** (opcional): busque colegas por e-mail, com pelo menos 2 letras.
+
+#### 2. Manter o projeto
+
+No menu **⋮** do cartão:
+
+- **Editar projeto** — nome, descrição e equipe;
+- **Marcar como concluído**, **Suspender projeto** ou **Reativar projeto**;
+- **Excluir projeto**.
+
+Qualquer membro consegue editar nome, descrição e situação do projeto. **Mudar a equipe e excluir o projeto** só o dono e o Admin conseguem.
+
+> Excluir o projeto apaga junto as sprints, tarefas, comentários e anexos dele. Não há desfazer.
+
+### 2.3 ADMIN
+
+Menu: tudo do Membro, mais **Usuários**. O Admin vê e edita todos os projetos, sprints e tarefas, mesmo sem estar na equipe.
+
+#### 1. Usuários (`/admin`)
+
+A tabela lista todas as contas com e-mail, perfil, status e data de criação. Em cada linha:
+
+- **Perfil** — *Administrador* ou *Usuário*;
+- **Ativar / desativar** — desativar bloqueia o login na hora;
+- **Excluir** — apaga a conta, depois de confirmar.
+
+Na sua própria linha não há ações, só a etiqueta *Você*.
+
+**Primeiro Admin.** Sem nenhum Admin, ninguém consegue dar o perfil pela tela. Rode no SQL Editor do Supabase, com a pessoa já cadastrada:
+
+```sql
+select public.bootstrap_admin_by_email('pessoa@hubvision.com.br');
+```
+
+#### 2. Métricas e relatórios automáticos *(local)*
+
+Na tela **Métricas** todos veem o ritmo da equipe nos projetos de que participam. O período pode ser *Últimos 7*, *30* ou *90 dias*.
+
+- Indicadores:
+  - tarefas concluídas, comparadas com o período anterior;
+  - horas apontadas nas tarefas concluídas;
+  - tarefas em andamento agora (fazendo e testando);
+  - tarefas atrasadas agora (prazo vencido e não concluídas);
+  - tempo médio da criação à conclusão, em dias.
+- Gráfico de **entregas por dia**, com as horas.
+- Tabela **por pessoa**: concluídas, horas, em andamento e atrasadas.
+
+A data de conclusão vem do histórico de atividades. Por isso, editar o título de uma tarefa antiga não a faz contar como entrega nova.
+
+Só o Admin vê, abaixo, a seção **Relatórios automáticos**, com dois relatórios:
+
+| Relatório | Canal | Conteúdo | Padrão |
+| :-- | :-- | :-- | :-- |
+| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e horas) e, por pessoa, quantas concluiu com as horas e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
+| **Relatório semanal** | WhatsApp, no grupo geral | O que foi entregue nos últimos 7 dias nos projetos marcados para o relatório semanal, mais o que está em andamento neles. | 17h, sexta |
+
+Os dois começam desligados. Em cada cartão:
+
+1. Ligue o envio, escolha o **horário** e os **dias** (fuso de Brasília).
+2. Informe o **WhatsApp dos gestores** (diário; um número por linha, com DDD, por exemplo `(11) 99999-0000`; o `55` entra sozinho) ou o **grupo do WhatsApp** (semanal; o id que termina em `@g.us`).
+3. Informe o **webhook do n8n** e o **segredo**, enviado no header `x-sprintflow-secret`.
+4. **Pré-visualizar** mostra o conteúdo sem enviar. **Enviar agora** manda na hora, depois de confirmar. **Salvar** grava a configuração.
+
+O resumo diário cobre desde o começo do último dia de envio até a hora do envio. Na segunda, com envio de segunda a sexta, ele pega sexta e o fim de semana.
+
+Ainda na seção:
+
+- **Projetos no relatório semanal** — marque os projetos externos que entram no semanal. Os demais são internos e ficam de fora.
+- **Como ligar no n8n** — passo a passo e exemplo do que chega no webhook.
+- **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhuma entrega é pulado, sem mandar nada ao grupo.
+
+#### 3. Chave da Automação IA
+
+O Admin é quem repassa a API key do endpoint `dev-tasks-sync` ao time. Ela fica no segredo `DEV_TASKS_SYNC_SECRET` das edge functions do Supabase. Trocar o segredo invalida a chave de todo mundo.
+
+## Parte 3 — Referência técnica
+
+### 3.1 Stack
+
+| Camada | Tecnologia | Versão |
+| :-- | :-- | :-- |
+| Interface | React | ^18.3.1 |
+| Build | Vite (plugin React SWC) | ^5.4.19 |
+| Linguagem | TypeScript | ^5.8.3 |
+| Estilo | Tailwind CSS + shadcn/ui (Radix) | ^3.4.17 |
+| Rotas | React Router DOM | ^6.30.1 |
+| Dados assíncronos | TanStack React Query | ^5.83.0 |
+| Formulários / validação | React Hook Form + Zod | ^7.61 / ^3.25 |
+| Backend | Supabase (PostgreSQL, Auth, Storage, Edge Functions, pg_cron) | @supabase/supabase-js ^2.99.3 |
+| Gráficos | Recharts | ^2.15.4 |
+| Datas | date-fns (pt-BR) | ^3.6.0 |
+| Avisos | Sonner | ^1.7.4 |
+| Testes | Vitest + Testing Library; Playwright configurado | ^3.2.4 / ^1.57.0 |
+| Edge functions | Deno | — |
+| Automações | n8n | externo |
+| Hospedagem e edição | Lovable | — |
+
+O `@hello-pangea/dnd` está nas dependências, mas o quadro usa o arrastar e soltar nativo do navegador.
+
+### 3.2 Rodar localmente
+
+Pré-requisitos: Node.js 20+ e npm.
+
+```bash
+npm install
+```
+
+Crie um `.env` na raiz (não existe `.env.example`):
+
+| Variável | Para quê |
+| :-- | :-- |
+| `VITE_SUPABASE_URL` | URL da API do Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Chave pública (anon) |
+| `VITE_SUPABASE_PROJECT_ID` | Id do projeto Supabase (`yebysppnnwvudnjyydra`) |
+
+Todas as `VITE_*` vão para o bundle do navegador, ou seja, são **públicas**. Quem protege os dados é a RLS do banco.
+
+```bash
+npm run dev
+```
+
+O servidor sobe em `http://localhost:8080` (definido em `vite.config.ts`). A configuração de preview do Claude Code (`.claude/launch.json`) usa a porta 5180.
+
+Outros scripts: `npm run build`, `npm run build:dev`, `npm run lint`, `npm run preview`.
+
+### 3.3 Estrutura de pastas
+
+```
+sprintflow-hubvision/
+├── index.html                     # Página base
+├── schema.sql                     # Esquema de referência do banco (ver 3.5)
+├── n8n/                           # (local) Fluxo dos relatórios e exemplos de payload
+├── public/
+│   └── sprites/                   # Folha de sprites opcional dos mascotes (fora do git)
+├── src/
+│   ├── components/
+│   │   ├── dashboard/             # Minhas pendências, Hall da Fama (local)
+│   │   ├── metrics/               # (local) Relatórios automáticos e histórico de envios
+│   │   ├── portfolio/             # Gráfico de horas e tabela comparativa da Visão geral
+│   │   ├── roadmap/               # KPIs, timeline, velocidade, retrospectiva, backlog, marcos
+│   │   ├── ui/                    # Componentes base (shadcn)
+│   │   ├── AppLayout.tsx          # Topo, menu de ícones e chama do dia
+│   │   ├── KanbanBoard.tsx        # Quadro com arrastar e soltar
+│   │   ├── TaskCreateModal.tsx    # Nova tarefa
+│   │   ├── TaskDetailModal.tsx    # Detalhes, anexos, histórico e comentários
+│   │   ├── SprintTrophies.tsx     # Troféus da sprint
+│   │   ├── LiveTrophyRace.tsx     # (local) Disputa da sprint em andamento
+│   │   └── ProjectMascot.tsx      # Mascotes dos projetos (desligados)
+│   ├── contexts/AuthContext.tsx   # Sessão do usuário
+│   ├── hooks/                     # useIsAdmin, useProfiles, useProject…
+│   ├── integrations/supabase/     # Cliente e tipos gerados
+│   ├── lib/                       # Regras puras: troféus, métricas de roadmap e equipe, validação, erros
+│   ├── pages/                     # Uma página por rota
+│   ├── test/                      # Testes unitários
+│   └── App.tsx                    # Rotas e guarda de login
+└── supabase/
+    ├── config.toml                # Projeto e verify_jwt das edge functions
+    ├── functions/                 # Edge functions (ver 3.7)
+    ├── migrations/                # 38 migrations SQL (37 commitadas + 1 local)
+    └── diagnostics/               # SQL de diagnóstico da criação de usuários
+```
+
+### 3.4 Arquitetura
+
+```mermaid
+flowchart TD
+    Browser["SPA React<br/>(navegador)"]
+    Lovable["Lovable<br/>hospedagem do site"]
+    Supa["Supabase<br/>PostgREST · Auth · Storage"]
+    PG[("PostgreSQL<br/>RLS + triggers + pg_cron")]
+    Fn["Edge Functions<br/>admin-users · dev-tasks-sync<br/>team-reports · e-mail"]
+    IA["Assistente de IA<br/>(Claude Code, Cursor…)"]
+    N8N["n8n"]
+    WA["WhatsApp<br/>(privado dos gestores · grupo geral)"]
+    LovMail["API de e-mail do Lovable"]
+
+    Browser -->|carrega o site| Lovable
+    Browser -->|REST / RPC com JWT| Supa
+    Supa --> PG
+    Browser -->|functions.invoke com JWT| Fn
+    IA -->|POST com x-api-key| Fn
+    PG -->|pg_cron de hora em hora| Fn
+    Fn -->|service_role| PG
+    Fn -->|webhook + x-sprintflow-secret| N8N
+    N8N --> WA
+    Fn -->|e-mails de autenticação| LovMail
+```
+
+- **Não há servidor de aplicação próprio.** O frontend fala direto com o Supabase. O que precisa de privilégio (gerenciar usuários, receber tarefas da IA, montar relatórios) roda em edge functions com a `service_role`, que checam quem chamou antes de agir.
+- **A segurança está na RLS.** A guarda de rota do frontend só confere se há login. Quem pode ver e mudar cada linha é decidido pelas políticas do banco.
+- **Regras de negócio no banco:** horas obrigatórias ao concluir, dependências e histórico de status são triggers. Os indicadores da Visão geral são RPCs (`portfolio_projects`, `portfolio_kpis`) com `SECURITY INVOKER`, ou seja, respeitam a RLS de quem chama.
+- **Métricas, troféus e roadmap são calculados no navegador**, a partir das tarefas e do histórico de atividades.
+- **Carregamento sob demanda.** Só o login vai no pacote inicial. Cada página é um `lazy()` e as demais são baixadas em segundo plano depois de 1,5 s. Um erro numa página não derruba o menu.
+
+### 3.5 Banco de dados
+
+```mermaid
+erDiagram
+    profiles ||--o{ user_roles : tem
+    profiles ||--o{ projects : "é dono"
+    projects ||--o{ project_members : equipe
+    profiles ||--o{ project_members : participa
+    projects ||--o{ sprints : tem
+    projects ||--o{ roadmap_items : tem
+    sprints ||--o{ roadmap_items : agrupa
+    roadmap_items ||--o| roadmap_items : "depende de"
+    profiles ||--o{ roadmap_items : "responsável"
+    roadmap_items ||--o{ roadmap_item_activity : histórico
+    roadmap_items ||--o{ task_comments : comentários
+    roadmap_items ||--o{ task_attachments : anexos
+    sprints ||--o{ sprint_items : legado
+    report_settings ||--o{ report_runs : envios
+```
+
+| Grupo | Tabelas |
+| :-- | :-- |
+| Acesso | `profiles`, `user_roles` |
+| Projetos | `projects`, `project_members` |
+| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `sprint_items` |
+| Relatórios *(local)* | `report_settings`, `report_runs` |
+| E-mail | `email_send_log`, `email_send_state`, `email_unsubscribe_tokens`, `suppressed_emails` |
+
+`roadmap_items` é a tabela das tarefas. A sprint de cada tarefa vem de `roadmap_items.sprint_id`; a tabela `sprint_items` é da primeira versão e o app não a usa mais.
+
+Colunas que valem conhecer:
+
+- `projects.project_type` — `standard` (sprints + kanban) ou `log` (diário de atividades).
+- `projects.status` — `active`, `completed` ou `suspended`.
+- `projects.mascot` — mascote escolhido para o projeto (os mascotes estão desligados no código).
+- `projects.in_weekly_report` *(local)* — o projeto entra no relatório semanal.
+- `roadmap_items.status`, `priority`, `difficulty_level`, `task_type`, `estimated_hours`, `actual_hours`, `due_date`, `assignee_id`, `depends_on_task_id`.
+- `sprints.status` e `sprints.finished_at` — o padrão no banco é `planning`, mas a tela cria a sprint já como `active`.
+- `profiles.is_active` — conta ativa ou desativada pelo Admin.
+
+Enum: `app_role` (`admin`, `user`). Os demais valores são texto validado por trigger ou pela tela.
+
+Triggers:
+
+| Trigger | O que faz |
+| :-- | :-- |
+| `on_auth_user_created` | Cria o `profiles` de cada conta nova. |
+| `projects_add_owner_member` | Coloca o dono na equipe do projeto. |
+| `validate_roadmap_item_trigger` | Valida dificuldade e tipo, e exige horas gastas ao concluir. |
+| `validate_roadmap_item_dependency_trg` | Barra dependência inválida ou em círculo e o início de tarefa com dependência aberta. |
+| `roadmap_item_activity_trigger` | Grava criação e troca de status no histórico. |
+| `update_*_updated_at` | Atualiza `updated_at`. |
+
+Funções:
+
+| Função | Para quê |
+| :-- | :-- |
+| `has_role`, `is_project_member`, `users_share_project`, `can_access_roadmap_item` | Auxiliares das políticas de RLS. |
+| `search_profiles` | Busca colegas por e-mail ao montar a equipe (mínimo 2 letras, até 20 resultados). |
+| `portfolio_projects`, `portfolio_kpis` | Indicadores da Visão geral. |
+| `bootstrap_admin_by_email` | Dá o perfil Admin a uma conta. Só a `service_role` executa. |
+| `verify_team_reports_cron_secret` *(local)* | Confere o segredo do pg_cron na edge function de relatórios. |
+| `enqueue_email`, `read_email_batch`, `delete_email`, `move_to_dlq` | Fila de e-mails. Só a `service_role` executa. |
+
+Storage: bucket privado `task-attachments`, até 10 MB por arquivo. O caminho começa pelo id da tarefa, e as políticas usam isso para checar o acesso.
+
+**`schema.sql` e as migrations.** O `schema.sql` é um esquema de referência, com "políticas de exemplo". As políticas reais são as das migrations. A migration `team_reports` registra que o banco atual foi montado a partir do `schema.sql`: por isso algumas tabelas ficaram com RLS ligada e sem nenhuma política, e as migrations de `20260929…` e `20261021…` existem para repor essas políticas. Política nova deve ir numa migration, e de forma que possa rodar duas vezes (`DROP POLICY IF EXISTS` antes do `CREATE POLICY`).
+
+### 3.6 Segurança e permissões
+
+Resumo das políticas em vigor (migrations):
+
+| Tabela | Ler | Criar | Alterar | Excluir |
+| :-- | :-- | :-- | :-- | :-- |
+| `projects` | dono ou membro | qualquer um, como dono | dono ou membro | só o dono |
+| `project_members` | membros | só o dono | — | só o dono |
+| `sprints` | membros | membros | membros | membros |
+| `roadmap_items` | membros | membros | membros | membros |
+| `task_comments` | membros | membros, como autor | só o autor | autor |
+| `task_attachments` | membros | membros, como quem enviou | — | quem enviou |
+| `roadmap_item_activity` | membros | membros (o trigger grava sozinho) | — | — |
+| `profiles` | você e quem divide projeto com você | — | o próprio | — |
+| `user_roles` | o próprio | — | — | — |
+| `report_settings`, `report_runs` *(local)* | Admin | — | Admin (settings) | — |
+
+O Admin tem acesso total a `projects`, `project_members`, `sprints`, `roadmap_items`, `sprint_items`, `task_comments` e `task_attachments`, e lê todos os `profiles`. Sprint ou tarefa sem projeto só é vista por quem a criou.
+
+- **Três camadas**, da mais fraca para a mais forte:
+  1. o menu esconde *Usuários* de quem não é Admin;
+  2. a rota (`ProtectedRoute`) só confere se há login;
+  3. a RLS, o trigger ou a edge function recusa.
+
+  Só a terceira é segurança de fato.
+- **Edge functions com a `service_role`** conferem quem chama:
+  - `admin-users` exige o JWT de um Admin;
+  - `team-reports` exige o JWT de um Admin ou o segredo do pg_cron;
+  - `dev-tasks-sync` exige a `x-api-key` do time.
+- **Conta desativada** fica com `profiles.is_active = false` e é banida no Auth do Supabase, então não consegue mais logar.
+- **Funções internas** (fila de e-mail, `handle_new_user`, `add_owner_as_member`, `bootstrap_admin_by_email`) tiveram o `EXECUTE` revogado de `anon` e `authenticated`.
+
+### 3.7 Integrações
+
+**Edge functions** (`supabase/functions/`):
+
+| Função | Gatilho | O que faz | `verify_jwt` |
+| :-- | :-- | :-- | :-: |
+| `admin-users` | Tela Usuários | Lista contas, troca perfil, ativa/desativa e exclui. Exige Admin. | sim |
+| `dev-tasks-sync` | Assistente de IA, `POST` com `x-api-key` | Cria ou atualiza tarefas em lote num projeto. | não |
+| `team-reports` *(local)* | pg_cron de hora em hora, e a tela Métricas | Monta o resumo diário ou semanal, entrega ao webhook do n8n e registra o envio. | não |
+| `auth-email-hook` | Supabase Auth | Monta os e-mails de cadastro, convite, link mágico, recuperação e troca de e-mail e os põe na fila. | não |
+| `process-email-queue` | pg_cron a cada 5 segundos | Envia a fila de e-mails pela API de e-mail do Lovable, respeitando limites e tentativas. | sim |
+
+Nas funções com `verify_jwt = false`, a autenticação é feita dentro da própria função.
+
+**`dev-tasks-sync` em detalhe.** O corpo é:
+
+```json
+{
+  "project": "Nome do projeto",
+  "sprint": "Nome da sprint (opcional)",
+  "author_email": "dev@hubvision.com.br",
+  "tasks": [
+    { "title": "…", "description": "…", "status": "done", "priority": "high",
+      "task_type": "BE", "difficulty_level": "medium", "estimated_hours": 3,
+      "actual_hours": 2.5, "assignee_email": "colega@hubvision.com.br" }
+  ]
+}
+```
+
+- Projeto e sprint são achados pelo nome exato, sem diferenciar maiúsculas. Nome que não existe ou que bate com mais de um dá erro.
+- `author_email` precisa ser de alguém que já logou no SprintFlow. Ele vira o criador das tarefas.
+- **Sem duplicar:** se já existe tarefa com o mesmo título no projeto, ela é atualizada, e só os campos enviados mudam.
+- Passar para `done` exige `actual_hours` maior que zero.
+- A resposta traz o total de `created`, `updated` e `failed` e o resultado de cada tarefa.
+
+**Relatórios no n8n** *(local)*. O fluxo exportado está em `n8n/sprintflow-relatorios.workflow.json`, com exemplos de payload em `n8n/exemplos/`. Ele tem:
+
+1. um **Webhook** em `sprintflow-relatorios`, que confere o `x-sprintflow-secret`;
+2. um nó **Code** que gera um item por destino de `whatsapp_targets` (os números dos gestores no diário, o grupo no semanal);
+3. **Enviar WhatsApp** (HTTP Request, no formato da Evolution API), que roda uma vez por destino.
+
+O webhook deve responder só depois do último nó (*When Last Node Finishes*). Assim, se o envio falhar, o SprintFlow registra *Falhou*. Um envio automático do mesmo período nunca sai duas vezes: a função confere o histórico, e há um índice único no banco como rede de segurança.
+
+**E-mails de autenticação.** Saem de `noreply@notificacao.hubvision.com.br`, pela API de e-mail do Lovable (segredo `LOVABLE_API_KEY`). Vão por uma fila (pgmq), com registro em `email_send_log` e lista de supressão em `suppressed_emails`.
+
+Segredos das edge functions: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DEV_TASKS_SYNC_SECRET` e `LOVABLE_API_KEY`. O segredo do cron dos relatórios fica no Vault do banco (`team_reports_cron_secret`) e é criado pela própria migration.
+
+### 3.8 Deploy
+
+O projeto foi criado e é publicado pelo **Lovable**. Não há workflow de deploy no repositório.
+
+1. O código fica no GitHub, branch `main`. Um push na `main` sincroniza com o projeto no Lovable, e o que se edita no Lovable vira commit na `main`.
+2. O Lovable faz o build e publica o site em `sprintflow-hubvision.lovable.app`.
+3. O banco é um projeto Supabase na nuvem (`yebysppnnwvudnjyydra`). A CLI está ligada a ele (`supabase/.temp`).
+
+Pontos a saber:
+
+- **Migrations não fazem parte do deploy do site.** Precisam ser aplicadas no banco antes ou junto do código que depende delas. A tela Métricas, por exemplo, avisa quando a migration `team_reports` ainda não foi aplicada.
+- **Edge functions também não.** Cada função é publicada no Supabase, e os segredos são configurados lá.
+- **A URL da edge function está fixa no código** em dois lugares: na tela Automação IA e no agendamento do pg_cron da migration `team_reports`. Se o projeto Supabase mudar, os dois precisam mudar.
+
+### 3.9 Testes
+
+```bash
+npm run test
+```
+
+```bash
+npm run test:watch
+```
+
+Há 4 arquivos em `src/test/`. `sprint-trophies.test.ts` cobre o cálculo dos troféus e da temporada. `team-reports-format.test.ts` cobre o texto do resumo diário, o período e a leitura dos números de WhatsApp (as partes puras da edge function ficam em `supabase/functions/team-reports/format.ts`). `report-settings-card.test.tsx` cobre o cartão do resumo diário na tela Métricas. `example.test.ts` é o teste de exemplo do modelo.
+
+Estado em 04/11/2026, com as mudanças locais: **20 testes passam e nenhum falha.**
+
+O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), mas não há testes de ponta a ponta escritos. Não há testes SQL para as políticas de RLS.
+
+---
+
+### Anexo — em andamento
+
+**Mudanças locais, ainda não commitadas na `main`:**
+
+- **Meu perfil** (clique na sua foto/nome no topo): apelido e foto. O apelido substitui o e-mail no app inteiro e nos relatórios do WhatsApp; a foto é reduzida para 256×256 no navegador e vai para o bucket público `avatars`, na pasta de cada pessoa. Precisa da migration `20261104000000_profile_nickname_avatar.sql`.
+- **Tela Métricas** (`/metricas`) e o item no menu.
+- **Relatórios automáticos**:
+  - edge function `team-reports`;
+  - migration `20261021000000_team_reports.sql`, que cria as tabelas, o segredo no Vault e o agendamento no pg_cron;
+  - fluxo do n8n em `n8n/`.
+
+  A migration também repõe as políticas do histórico de atividades, que estava vazio no app.
+- **Hall da Fama** em Projetos e **Disputa** no quadro da sprint, com os troféus revistos em `src/lib/sprint-trophies.ts` e `src/lib/trophy-data.ts`.
+
+**Desligado ou incompleto no código:**
+
+- **Mascotes de projeto.** Estão prontos, mas desligados (`MASCOTS_ENABLED = false` em `src/components/ProjectMascot.tsx`). A folha de sprites opcional é explicada em `public/sprites/README.md`.
+- **Detalhes do projeto** (`/project/:projectId`) mostra só "Em construção".

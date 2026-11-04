@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTrophies, type TrophyCompletion, type TrophyTask } from "@/lib/sprint-trophies";
+import { computeTrophies, seasonTrophies, type TrophyCompletion, type TrophyTask } from "@/lib/sprint-trophies";
 
 const task = (over: Partial<TrophyTask> & { id: string }): TrophyTask => ({
   title: `Tarefa ${over.id}`,
@@ -88,6 +88,25 @@ describe("computeTrophies", () => {
     expect(result).toContain("canivete-suico:bia");
   });
 
+  it("informa o placar do líder e quem vem logo atrás", () => {
+    const tasks = [
+      task({ id: "1", assignee_id: "ana", actual_hours: 2.25 }),
+      task({ id: "2", assignee_id: "ana", actual_hours: 1 }),
+      task({ id: "3", assignee_id: "ana" }),
+      task({ id: "4", assignee_id: "bia", actual_hours: 5 }),
+      task({ id: "5", assignee_id: "bia" }),
+    ];
+    const trophies = computeTrophies(tasks, []);
+
+    const most = trophies.find((t) => t.id === "rolo-compressor")!;
+    expect(most).toMatchObject({ winnerId: "ana", score: 3, runnerUp: { id: "bia", score: 2 } });
+    expect(most.formatScore!(3)).toBe("3 tarefas");
+
+    const hours = trophies.find((t) => t.id === "maratonista")!;
+    expect(hours).toMatchObject({ winnerId: "bia", score: 5, runnerUp: { id: "ana", score: 3.25 } });
+    expect(hours.formatScore!(3.25)).toBe("3,3h");
+  });
+
   it("usa 'último suspiro' quando a sprint fecha com tarefas em aberto", () => {
     const tasks = [
       task({ id: "1" }),
@@ -97,5 +116,40 @@ describe("computeTrophies", () => {
     const result = ids(tasks, [doneAt("1", "2026-09-02T14:00:00"), doneAt("2", "2026-09-02T15:00:00")]);
     expect(result).toContain("ultimo-suspiro:ana");
     expect(result.some((r) => r.startsWith("fechou-a-conta"))).toBe(false);
+  });
+
+  it("temporada junta as entregas do mês de todas as sprints e ignora as de fora", () => {
+    const tasks = [
+      // sprint solo da Ana, no fim do mês
+      task({ id: "a1", assignee_id: "ana" }),
+      task({ id: "a2", assignee_id: "ana" }),
+      // Bia entregou mais, numa sprint do começo do mês
+      task({ id: "b1", assignee_id: "bia" }),
+      task({ id: "b2", assignee_id: "bia" }),
+      task({ id: "b3", assignee_id: "bia" }),
+      // fora da temporada: não conta
+      task({ id: "c1", assignee_id: "caio" }),
+      task({ id: "c2", assignee_id: "caio" }),
+      task({ id: "c3", assignee_id: "caio" }),
+      task({ id: "c4", assignee_id: "caio" }),
+    ];
+    const completions = [
+      doneAt("a1", "2026-10-28T10:00:00"),
+      doneAt("a2", "2026-10-29T10:00:00"),
+      doneAt("b1", "2026-10-02T10:00:00", "bia"),
+      doneAt("b2", "2026-10-03T10:00:00", "bia"),
+      doneAt("b3", "2026-10-04T10:00:00", "bia"),
+      ...["c1", "c2", "c3", "c4"].map((id) => doneAt(id, "2026-09-20T10:00:00", "caio")),
+    ];
+    const { trophies, deliveries } = seasonTrophies(
+      tasks,
+      completions,
+      new Date("2026-10-01T00:00:00"),
+      new Date("2026-11-01T00:00:00")
+    );
+    expect(deliveries).toBe(5);
+    expect(trophies.find((t) => t.id === "rolo-compressor")?.winnerId).toBe("bia");
+    // "quem fechou por último" não faz sentido numa temporada
+    expect(trophies.some((t) => t.id === "fechou-a-conta" || t.id === "ultimo-suspiro")).toBe(false);
   });
 });
