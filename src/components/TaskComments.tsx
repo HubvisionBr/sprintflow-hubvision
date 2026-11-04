@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { useProfileMap } from "@/hooks/useProfiles";
+import { useProfileIndex, useProfileMap } from "@/hooks/useProfiles";
+import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { MessageSquare, Trash2, Loader2, Send } from "lucide-react";
@@ -15,12 +16,6 @@ interface Comment {
   author_id: string;
   body: string;
   created_at: string;
-}
-
-function initials(email?: string | null) {
-  if (!email) return "??";
-  const base = email.split("@")[0];
-  return base.slice(0, 2).toUpperCase();
 }
 
 function fmt(d: string) {
@@ -37,6 +32,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
   const { user } = useAuth();
   const qc = useQueryClient();
   const profileMap = useProfileMap();
+  const profileIndex = useProfileIndex();
   const [body, setBody] = useState("");
 
   const { data: comments = [], isLoading } = useQuery({
@@ -99,9 +95,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
           const mine = c.author_id === user?.id;
           return (
             <div key={c.id} className="flex gap-2">
-              <div className="h-8 w-8 shrink-0 rounded-full bg-primary/15 text-primary text-xs font-semibold flex items-center justify-center">
-                {initials(email)}
-              </div>
+              <UserAvatar profile={profileIndex.get(c.author_id) ?? { email: email ?? null }} className="h-8 w-8" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-medium truncate">{email ?? "Usuário"}</span>

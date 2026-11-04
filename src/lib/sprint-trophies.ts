@@ -45,6 +45,10 @@ export type Trophy = {
   winnerId: string;
   /** Frase curta com o número ou a tarefa que rendeu o troféu. */
   reason: string;
+  /** Títulos de placar (tarefas, horas…): quanto o líder fez e quem vem logo atrás. */
+  score?: number;
+  runnerUp?: { id: string; score: number };
+  formatScore?: (n: number) => string;
 };
 
 type Done = TrophyTask & { owner: string; doneAt: Date; openMs: number };
@@ -61,29 +65,48 @@ const duration = (ms: number) => {
   return plural(Math.round(h / 24), "dia", "dias");
 };
 
-/** Quem mais pontuou em `score`; só vale se passar de `min`. */
-function topBy(done: Done[], score: (d: Done) => number, min: number) {
+type Ranking = { id: string; value: number; runnerUp?: { id: string; value: number } };
+
+/** Quem mais pontuou em `score` (só vale se passar de `min`) e quem vem logo atrás. */
+function topBy(done: Done[], score: (d: Done) => number, min: number): Ranking | null {
   const totals = new Map<string, number>();
   for (const d of done) totals.set(d.owner, (totals.get(d.owner) ?? 0) + score(d));
-  let best: { id: string; value: number } | null = null;
-  totals.forEach((value, id) => {
-    if (value >= min && (!best || value > best.value)) best = { id, value };
-  });
-  return best as { id: string; value: number } | null;
+  // sort estável: no empate, fica na frente quem apareceu primeiro
+  const ranked = Array.from(totals).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const [first, second] = ranked;
+  if (!first || first[1] < min) return null;
+  return { id: first[0], value: first[1], runnerUp: second && { id: second[0], value: second[1] } };
 }
 
-/**
- * Troféus da sprint, calculados só a partir do que foi de fato concluído.
- * Cada título só aparece quando o critério faz sentido naquela sprint
- * (ninguém ganha "Coruja" se nada foi fechado de noite).
- */
-export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompletion[]): Trophy[] {
-  // Última vez que cada tarefa foi concluída.
+const roundHours = (h: number) => Math.round(h * 10) / 10;
+const countOf = (one: string, many: string) => (n: number) => plural(n, one, many);
+const hoursOf = (n: number) => `${roundHours(n).toLocaleString("pt-BR")}h`;
+
+/** Campos de placar de um título ganho por `topBy`. */
+const standing = (r: Ranking, formatScore: (n: number) => string) => ({
+  winnerId: r.id,
+  score: r.value,
+  runnerUp: r.runnerUp && { id: r.runnerUp.id, score: r.runnerUp.value },
+  formatScore,
+});
+
+/** Última vez que cada tarefa foi concluída (se foi e voltou, vale a última). */
+function latestCompletions(completions: TrophyCompletion[]) {
   const lastDone = new Map<string, TrophyCompletion>();
   for (const c of completions) {
     const cur = lastDone.get(c.roadmap_item_id);
     if (!cur || new Date(c.created_at) > new Date(cur.created_at)) lastDone.set(c.roadmap_item_id, c);
   }
+  return lastDone;
+}
+
+/**
+ * Troféus da sprint, calculados só a partir do que foi de fato concluído.
+ * São títulos, não descrições: cada um só aparece quando o critério faz sentido naquela sprint
+ * (ninguém vira "Vigia da Noite" se nada foi fechado de noite).
+ */
+export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompletion[]): Trophy[] {
+  const lastDone = latestCompletions(completions);
 
   const done: Done[] = tasks
     .filter((t) => t.status === "done")
@@ -106,37 +129,37 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   const most = topBy(done, () => 1, 2);
   add(most && {
     id: "rolo-compressor",
-    title: "Rolo compressor",
+    title: "Imparável",
     icon: Layers,
-    winnerId: most.id,
+    ...standing(most, countOf("tarefa", "tarefas")),
     reason: `Concluiu ${plural(most.value, "tarefa", "tarefas")}, mais que qualquer pessoa na sprint.`,
   });
 
   const hours = topBy(done, (d) => d.actual_hours ?? 0, 1);
   add(hours && {
     id: "maratonista",
-    title: "Maratonista",
+    title: "Incansável",
     icon: Timer,
-    winnerId: hours.id,
+    ...standing(hours, hoursOf),
     // soma de decimais gera restos como 31.849999…; mostra com no máximo uma casa
-    reason: `${(Math.round(hours.value * 10) / 10).toLocaleString("pt-BR")}h apontadas em tarefas concluídas.`,
+    reason: `${hoursOf(hours.value)} apontadas em tarefas concluídas.`,
   });
 
   const bosses = topBy(done, (d) => (d.priority === "critical" || d.priority === "high" ? 1 : 0), 1);
   add(bosses && {
     id: "caca-chefao",
-    title: "Caça-chefão",
+    title: "Terror dos Chefões",
     icon: Swords,
-    winnerId: bosses.id,
+    ...standing(bosses, countOf("chefão", "chefões")),
     reason: `Derrubou ${plural(bosses.value, "tarefa", "tarefas")} de prioridade alta ou crítica.`,
   });
 
   const hard = topBy(done, (d) => (d.difficulty_level === "hard" ? 1 : 0), 1);
   add(hard && {
     id: "alpinista",
-    title: "Alpinista",
+    title: "Indomável",
     icon: Mountain,
-    winnerId: hard.id,
+    ...standing(hard, countOf("tarefa difícil", "tarefas difíceis")),
     reason: `Encarou ${plural(hard.value, "tarefa difícil", "tarefas difíceis")}.`,
   });
 
@@ -145,9 +168,9 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   const unblock = topBy(done, (d) => (blockers.has(d.id) ? 1 : 0), 1);
   add(unblock && {
     id: "desbloqueador",
-    title: "Desbloqueador",
+    title: "Abre-Caminhos",
     icon: Unlock,
-    winnerId: unblock.id,
+    ...standing(unblock, countOf("tarefa", "tarefas")),
     reason: `Concluiu ${plural(unblock.value, "tarefa", "tarefas")} que estavam travando outras.`,
   });
 
@@ -167,29 +190,29 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   const v = versatile as { id: string; types: string[] } | null;
   add(v && {
     id: "canivete-suico",
-    title: "Canivete suíço",
+    title: "Multiclasse",
     icon: Wrench,
     winnerId: v.id,
     reason: `Entregou em ${v.types.length} frentes diferentes: ${v.types.join(", ")}.`,
   });
 
   // Tarefas que nasceram já concluídas (ex.: sincronizadas pela automação) não contam
-  // para os troféus de tempo, senão toda sprint teria um "Relâmpago" de 0 minutos.
+  // para os troféus de tempo, senão toda sprint teria um "Fulminante" de 0 minutos.
   const timed = done.filter((d) => d.openMs >= 2 * 60000);
 
   const oldest = [...timed].sort((a, b) => b.openMs - a.openMs)[0];
   add(oldest && oldest.openMs >= 7 * 86400000 && {
     id: "arqueologo",
-    title: "Arqueólogo",
+    title: "Necromante",
     icon: Pickaxe,
     winnerId: oldest.owner,
-    reason: `Desenterrou ${quote(oldest.title)}, aberta havia ${duration(oldest.openMs)}.`,
+    reason: `Trouxe de volta dos mortos ${quote(oldest.title)}, aberta havia ${duration(oldest.openMs)}.`,
   });
 
   const fastest = [...timed].sort((a, b) => a.openMs - b.openMs)[0];
   add(fastest && fastest.openMs <= 4 * 3600000 && fastest.id !== oldest?.id && {
     id: "relampago",
-    title: "Relâmpago",
+    title: "Fulminante",
     icon: Zap,
     winnerId: fastest.owner,
     reason: `Fechou ${quote(fastest.title)} ${duration(fastest.openMs)} depois de criada.`,
@@ -201,7 +224,7 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   const owl = [...night].sort((a, b) => lateness(b.doneAt) - lateness(a.doneAt))[0];
   add(owl && {
     id: "coruja",
-    title: "Coruja",
+    title: "Vigia da Noite",
     icon: Moon,
     winnerId: owl.owner,
     reason: `Concluiu ${quote(owl.title)} às ${hhmm(owl.doneAt)}.`,
@@ -211,7 +234,7 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   const early = [...dawn].sort((a, b) => lateness(a.doneAt) - lateness(b.doneAt))[0];
   add(early && {
     id: "madrugador",
-    title: "Madrugador",
+    title: "Sentinela da Aurora",
     icon: Sunrise,
     winnerId: early.owner,
     reason: `Já tinha fechado ${quote(early.title)} às ${hhmm(early.doneAt)}.`,
@@ -222,7 +245,7 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
     .sort((a, b) => lateness(b.doneAt) - lateness(a.doneAt))[0];
   add(friday && {
     id: "sextou",
-    title: "Sextou, mas entregou",
+    title: "Ícone do Sextou",
     icon: PartyPopper,
     winnerId: friday.owner,
     reason: `Fechou ${quote(friday.title)} numa sexta às ${hhmm(friday.doneAt)}.`,
@@ -231,9 +254,9 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   const weekend = topBy(done, (d) => (d.doneAt.getDay() === 0 || d.doneAt.getDay() === 6 ? 1 : 0), 1);
   add(weekend && {
     id: "plantonista",
-    title: "Plantonista",
+    title: "Alma de Plantão",
     icon: Siren,
-    winnerId: weekend.id,
+    ...standing(weekend, countOf("tarefa", "tarefas")),
     reason: `Concluiu ${plural(weekend.value, "tarefa", "tarefas")} em pleno fim de semana.`,
   });
 
@@ -241,7 +264,7 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   const last = [...done].sort((a, b) => b.doneAt.getTime() - a.doneAt.getTime())[0];
   add(last && done.length >= 2 && {
     id: allDone ? "fechou-a-conta" : "ultimo-suspiro",
-    title: allDone ? "Fechou a conta" : "Último suspiro",
+    title: allDone ? "Chave de Ouro" : "Lenda dos Acréscimos",
     icon: allDone ? Crown : FlagTriangleRight,
     winnerId: last.owner,
     reason: allDone
@@ -250,4 +273,32 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
   });
 
   return trophies;
+}
+
+/** Títulos que só fazem sentido com uma sprint encerrada (quem fechou por último). */
+export const CLOSING_TROPHIES = new Set(["fechou-a-conta", "ultimo-suspiro"]);
+
+/**
+ * Títulos de uma temporada (um mês, por exemplo): todas as entregas do período disputam
+ * no mesmo pote, sem separar por sprint ou projeto. Assim uma sprint de uma pessoa só não
+ * leva todos os títulos, e quem entregou muito numa sprint antiga continua contando.
+ */
+export function seasonTrophies(
+  tasks: TrophyTask[],
+  completions: TrophyCompletion[],
+  from: Date,
+  to: Date
+): { trophies: Trophy[]; deliveries: number } {
+  const lastDone = latestCompletions(completions);
+  const inSeason = tasks.filter((t) => {
+    if (t.status !== "done") return false;
+    const at = new Date(lastDone.get(t.id)?.created_at ?? t.updated_at).getTime();
+    return at >= from.getTime() && at < to.getTime();
+  });
+  const ids = new Set(inSeason.map((t) => t.id));
+  const trophies = computeTrophies(
+    inSeason,
+    completions.filter((c) => ids.has(c.roadmap_item_id))
+  ).filter((t) => !CLOSING_TROPHIES.has(t.id));
+  return { trophies, deliveries: inSeason.length };
 }

@@ -1,0 +1,483 @@
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  dailyPeriod,
+  fmtDate,
+  formatDailyText,
+  local,
+  personName,
+  plural,
+  weeklyPeriod,
+} from "./format.ts";
+
+/**
+ * Relatórios automáticos da equipe.
+ *
+ *   * daily  → resumo do dia da equipe toda, no WhatsApp privado de cada gestor.
+ *   * weekly → o que foi entregue nos projetos marcados como "no relatório semanal"
+ *              (os externos: Hora Point, Portal de Chamados…), em texto para o WhatsApp.
+ *
+ * O SprintFlow monta o conteúdo e entrega pronto para um webhook do n8n, que só faz o envio.
+ * A configuração (horário, dias, destinatários, webhook) fica em public.report_settings e
+ * cada envio é registrado em public.report_runs.
+ *
+ * Modos (body JSON):
+ *   { "mode": "cron" }                         → chamado pelo pg_cron de hora em hora; envia
+ *                                                 o que estiver na hora. Header x-cron-secret.
+ *   { "mode": "preview", "type": "daily" }     → só monta e devolve o conteúdo (admin).
+ *   { "mode": "send",    "type": "weekly" }    → monta e envia agora (admin).
+ *
+ * Por isso `verify_jwt = false` em supabase/config.toml: a autenticação é feita aqui dentro
+ * (segredo do cron OU JWT de um usuário admin).
+ */
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+};
+
+type ReportType = "daily" | "weekly";
+type Mode = "cron" | "preview" | "send";
+
+type Settings = {
+  report_type: ReportType;
+  enabled: boolean;
+  send_hour: number;
+  weekdays: number[];
+  recipients: string[];
+  whatsapp_target: string | null;
+  webhook_url: string | null;
+  webhook_secret: string | null;
+};
+
+type Project = { id: string; name: string; project_type: string; in_weekly_report: boolean };
+
+type Item = {
+  id: string;
+  title: string;
+  project_id: string | null;
+  assignee_id: string | null;
+  user_id: string;
+  status: string;
+  actual_hours: number | null;
+  due_date: string | null;
+};
+
+type DoneItem = Item & { done_at: string; done_by: string | null };
+
+type Report = {
+  report_type: ReportType;
+  channel: "whatsapp";
+  period: { key: string; start: string; end: string; label: string };
+  subject: string;
+  text: string;
+  html: string | null;
+  metrics: Record<string, unknown>;
+  /** Semanal sem nenhuma entrega: não vale a pena mandar para o grupo. */
+  empty: boolean;
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+// ------------------------------------------------------------
+// Dados
+// ------------------------------------------------------------
+
+const ITEM_COLUMNS = "id, title, project_id, assignee_id, user_id, status, actual_hours, due_date";
+
+/**
+ * Tarefas que chegaram em "Concluído" no período (e continuam lá). Toda tarefa concluída
+ * depois de `start` tem updated_at depois disso; o momento exato vem do histórico de
+ * atividades, ou de updated_at quando a tarefa não tem histórico.
+ */
+async function fetchDone(admin: SupabaseClient, start: Date, end: Date): Promise<DoneItem[]> {
+  const { data: candidates, error } = await admin
+    .from("roadmap_items")
+    .select(`${ITEM_COLUMNS}, updated_at`)
+    .eq("status", "done")
+    .gte("updated_at", start.toISOString())
+    .limit(5000);
+  if (error) throw error;
+
+  // Se a tarefa foi e voltou, vale a última vez que chegou em "Concluído".
+  const lastDone = new Map<string, { at: string; by: string | null }>();
+  const ids = (candidates ?? []).map((c) => c.id as string);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: acts, error: actsErr } = await admin
+      .from("roadmap_item_activity")
+      .select("roadmap_item_id, user_id, created_at")
+      .eq("to_value", "done")
+      .in("action", ["created", "status_change"])
+      .in("roadmap_item_id", ids.slice(i, i + 200))
+      .order("created_at", { ascending: true });
+    if (actsErr) throw actsErr;
+    for (const a of acts ?? []) lastDone.set(a.roadmap_item_id, { at: a.created_at, by: a.user_id });
+  }
+
+  const items: DoneItem[] = [];
+  for (const c of (candidates ?? []) as (Item & { updated_at: string })[]) {
+    const { updated_at, ...it } = c;
+    const d = lastDone.get(it.id);
+    const doneAt = d?.at ?? updated_at;
+    const t = new Date(doneAt).getTime();
+    if (t < start.getTime() || t >= end.getTime()) continue;
+    items.push({ ...it, done_at: doneAt, done_by: d?.by ?? null });
+  }
+  return items.sort((a, b) => new Date(a.done_at).getTime() - new Date(b.done_at).getTime());
+}
+
+async function fetchOpen(admin: SupabaseClient): Promise<Item[]> {
+  const { data, error } = await admin
+    .from("roadmap_items")
+    .select(ITEM_COLUMNS)
+    .in("status", ["in_progress", "testing"])
+    .order("updated_at", { ascending: false })
+    .limit(1000);
+  if (error) throw error;
+  return (data ?? []) as Item[];
+}
+
+async function fetchOverdue(admin: SupabaseClient, now: Date): Promise<Item[]> {
+  const { data, error } = await admin
+    .from("roadmap_items")
+    .select(ITEM_COLUMNS)
+    .neq("status", "done")
+    .not("due_date", "is", null)
+    .lt("due_date", now.toISOString())
+    .order("due_date", { ascending: true })
+    .limit(500);
+  if (error) throw error;
+  return (data ?? []) as Item[];
+}
+
+async function fetchLookups(admin: SupabaseClient) {
+  const [{ data: projects, error: pErr }, { data: profiles, error: prErr }] = await Promise.all([
+    admin.from("projects").select("id, name, project_type, in_weekly_report"),
+    // "*": funciona antes e depois da migration do apelido (display_name).
+    admin.from("profiles").select("*"),
+  ]);
+  if (pErr) throw pErr;
+  if (prErr) throw prErr;
+  return {
+    projects: new Map((projects ?? []).map((p) => [p.id, p as Project])),
+    // Nome de cada pessoa no relatório: o apelido, ou o e-mail enquanto não houver apelido.
+    emails: new Map(
+      (profiles ?? []).map((p) => [p.id as string, ((p.display_name as string | null)?.trim() || p.email) as string | null])
+    ),
+  };
+}
+
+// ------------------------------------------------------------
+// Relatório diário (WhatsApp, no privado de cada gestor)
+// ------------------------------------------------------------
+
+async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
+  const period = dailyPeriod(now, settings.weekdays);
+  const [done, open, overdue, { projects, emails }] = await Promise.all([
+    fetchDone(admin, period.start, period.end),
+    fetchOpen(admin),
+    fetchOverdue(admin, now),
+    fetchLookups(admin),
+  ]);
+
+  const projectName = (id: string | null) => (id ? projects.get(id)?.name ?? "Sem projeto" : "Sem projeto");
+  const toTask = (it: Item & { done_by?: string | null }) => ({
+    title: it.title,
+    project: projectName(it.project_id),
+    person: personName(emails.get(it.assignee_id ?? it.done_by ?? it.user_id)),
+    hours: it.actual_hours,
+    status: it.status,
+    due_date: it.due_date,
+  });
+
+  const { text, totalHours, people } = formatDailyText({
+    now,
+    periodStart: period.start,
+    periodEnd: period.end,
+    done: done.map(toTask),
+    open: open.map(toTask),
+    overdue: overdue.map(toTask),
+  });
+
+  return {
+    report_type: "daily",
+    channel: "whatsapp",
+    period: {
+      key: period.key,
+      start: period.start.toISOString(),
+      end: period.end.toISOString(),
+      label: `${fmtDate(period.start)} a ${fmtDate(period.end)}`,
+    },
+    subject: `Resumo diário da equipe · ${fmtDate(now)}`,
+    text,
+    html: null,
+    metrics: {
+      done: done.length,
+      hours: Math.round(totalHours * 10) / 10,
+      open: open.length,
+      overdue: overdue.length,
+      people,
+    },
+    empty: false,
+  };
+}
+
+// ------------------------------------------------------------
+// Relatório semanal (texto para o grupo de WhatsApp)
+// ------------------------------------------------------------
+
+async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
+  const period = weeklyPeriod(now);
+  const [doneAll, openAll, { projects }] = await Promise.all([
+    fetchDone(admin, period.start, period.end),
+    fetchOpen(admin),
+    fetchLookups(admin),
+  ]);
+
+  // Só o que não é interno: projetos marcados para o relatório semanal.
+  const isPublic = (it: Item) => !!it.project_id && !!projects.get(it.project_id)?.in_weekly_report;
+  const done = doneAll.filter(isPublic);
+  const open = openAll.filter(isPublic);
+
+  const byProject = new Map<string, { name: string; done: Item[]; open: Item[] }>();
+  const group = (id: string) => {
+    if (!byProject.has(id)) byProject.set(id, { name: projects.get(id)!.name, done: [], open: [] });
+    return byProject.get(id)!;
+  };
+  for (const it of done) group(it.project_id!).done.push(it);
+  for (const it of open) group(it.project_id!).open.push(it);
+  const groups = [...byProject.values()]
+    .filter((g) => g.done.length)
+    .sort((a, b) => b.done.length - a.done.length || a.name.localeCompare(b.name));
+
+  const periodLabel = `${fmtDate(period.start)} a ${fmtDate(period.end)}`;
+  const subject = `Inovação · Resumo da semana (${periodLabel})`;
+
+  // Formatação do WhatsApp: *negrito*, _itálico_.
+  const lines: string[] = [];
+  lines.push("*Equipe de Inovação · Resumo da semana*");
+  lines.push(`_${periodLabel}_`);
+  if (!groups.length) {
+    lines.push("", "Nenhuma entrega registrada nos projetos nesta semana.");
+  }
+  for (const g of groups) {
+    lines.push("", `*${g.name}* — ${plural(g.done.length, "entrega", "entregas")}`);
+    for (const it of g.done) lines.push(`• ${it.title}`);
+  }
+  const inProgress = [...byProject.values()].filter((g) => g.open.length);
+  if (groups.length && inProgress.length) {
+    lines.push("", "*Em andamento*");
+    for (const g of inProgress) {
+      const shown = g.open.slice(0, 5);
+      for (const it of shown) lines.push(`• ${g.name}: ${it.title}`);
+      if (g.open.length > shown.length) lines.push(`• ${g.name}: +${g.open.length - shown.length} outras`);
+    }
+  }
+  if (groups.length) {
+    lines.push("", `Total: ${plural(done.length, "entrega", "entregas")} na semana.`);
+  }
+
+  return {
+    report_type: "weekly",
+    channel: "whatsapp",
+    period: { key: period.key, start: period.start.toISOString(), end: period.end.toISOString(), label: periodLabel },
+    subject,
+    text: lines.join("\n"),
+    html: null,
+    metrics: {
+      done: done.length,
+      open: open.length,
+      projects: groups.map((g) => ({ name: g.name, done: g.done.length, open: g.open.length })),
+    },
+    empty: done.length === 0,
+  };
+}
+
+// ------------------------------------------------------------
+// Envio para o n8n + registro
+// ------------------------------------------------------------
+
+/** Para onde vai cada relatório: números dos gestores (diário) ou o grupo (semanal). */
+function targets(settings: Settings): string[] {
+  if (settings.report_type === "daily") return settings.recipients.filter(Boolean);
+  return settings.whatsapp_target ? [settings.whatsapp_target] : [];
+}
+
+function missingConfig(settings: Settings): string | null {
+  if (!settings.webhook_url) return "Configure o webhook do n8n antes de enviar.";
+  if (!targets(settings).length) {
+    return settings.report_type === "daily"
+      ? "Informe pelo menos um número de WhatsApp."
+      : "Informe o grupo do WhatsApp.";
+  }
+  return null;
+}
+
+async function deliver(
+  admin: SupabaseClient,
+  settings: Settings,
+  report: Report,
+  trigger: "cron" | "manual",
+  userId: string | null
+) {
+  const recipients = targets(settings);
+
+  const base = {
+    report_type: report.report_type,
+    period_key: report.period.key,
+    period_start: report.period.start,
+    period_end: report.period.end,
+    trigger,
+    channel: report.channel,
+    recipients,
+    subject: report.subject,
+    content_text: report.text,
+    content_html: report.html,
+    metrics: report.metrics,
+    created_by: userId,
+  };
+
+  if (report.empty && trigger === "cron") {
+    await admin.from("report_runs").insert({ ...base, status: "skipped", error: "Nenhuma entrega no período." });
+    return { status: "skipped" as const };
+  }
+
+  let error: string | null = null;
+  try {
+    const res = await fetch(settings.webhook_url!, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(settings.webhook_secret ? { "x-sprintflow-secret": settings.webhook_secret } : {}),
+      },
+      body: JSON.stringify({
+        report_type: report.report_type,
+        channel: report.channel,
+        trigger,
+        period: report.period,
+        // Um envio por destino: números (diário) ou o id do grupo (semanal).
+        whatsapp_targets: recipients,
+        subject: report.subject,
+        text: report.text,
+        metrics: report.metrics,
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) {
+      error = `O n8n respondeu ${res.status}: ${(await res.text()).slice(0, 300)}`;
+    }
+  } catch (e) {
+    error = `Não foi possível falar com o n8n: ${e instanceof Error ? e.message : String(e)}`;
+  }
+
+  const { data: run } = await admin
+    .from("report_runs")
+    .insert({ ...base, status: error ? "failed" : "sent", error })
+    .select("id")
+    .single();
+  return { status: error ? ("failed" as const) : ("sent" as const), error, run_id: run?.id ?? null };
+}
+
+function build(admin: SupabaseClient, settings: Settings, now: Date) {
+  return settings.report_type === "daily" ? buildDaily(admin, settings, now) : buildWeekly(admin, now);
+}
+
+// ------------------------------------------------------------
+// Handler
+// ------------------------------------------------------------
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+
+  let body: { mode?: Mode; type?: ReportType };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "JSON inválido no corpo da requisição." }, 400);
+  }
+
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const now = new Date();
+
+  const { data: settingsRows, error: settingsErr } = await admin.from("report_settings").select("*");
+  if (settingsErr) return json({ error: "Erro ao ler a configuração dos relatórios." }, 500);
+  const settingsByType = new Map((settingsRows ?? []).map((s) => [s.report_type as ReportType, s as Settings]));
+
+  // --- pg_cron ---
+  if (body.mode === "cron") {
+    const secret = req.headers.get("x-cron-secret");
+    const { data: ok } = secret
+      ? await admin.rpc("verify_team_reports_cron_secret", { _secret: secret })
+      : { data: false };
+    if (!ok) return json({ error: "Não autorizado." }, 401);
+
+    const p = local(now);
+    const results: Record<string, unknown> = {};
+    for (const settings of settingsByType.values()) {
+      const due = settings.enabled && settings.send_hour === p.hour && settings.weekdays.includes(p.weekday);
+      if (!due) continue;
+      if (missingConfig(settings)) {
+        results[settings.report_type] = { status: "not_configured", error: missingConfig(settings) };
+        continue;
+      }
+      try {
+        const report = await build(admin, settings, now);
+        const { data: already } = await admin
+          .from("report_runs")
+          .select("id")
+          .eq("report_type", settings.report_type)
+          .eq("period_key", report.period.key)
+          .eq("trigger", "cron")
+          .in("status", ["sent", "skipped"])
+          .limit(1);
+        if (already?.length) {
+          results[settings.report_type] = { status: "already_sent" };
+          continue;
+        }
+        results[settings.report_type] = await deliver(admin, settings, report, "cron", null);
+      } catch (e) {
+        console.error("team-reports cron", settings.report_type, e);
+        results[settings.report_type] = { status: "error", error: e instanceof Error ? e.message : String(e) };
+      }
+    }
+    return json({ ran_at: now.toISOString(), results });
+  }
+
+  // --- tela de Métricas (admin) ---
+  if (body.mode !== "preview" && body.mode !== "send") {
+    return json({ error: 'Use "mode": "preview" ou "send".' }, 400);
+  }
+  if (body.type !== "daily" && body.type !== "weekly") {
+    return json({ error: 'Use "type": "daily" ou "weekly".' }, 400);
+  }
+
+  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "Não autorizado." }, 401);
+  const { data: userData, error: userErr } = await admin.auth.getUser(token);
+  if (userErr || !userData.user) return json({ error: "Não autorizado." }, 401);
+  const { data: isAdmin } = await admin.rpc("has_role", { _user_id: userData.user.id, _role: "admin" });
+  if (!isAdmin) return json({ error: "Apenas administradores podem gerar relatórios." }, 403);
+
+  const settings = settingsByType.get(body.type);
+  if (!settings) return json({ error: "Configuração do relatório não encontrada." }, 404);
+
+  try {
+    const report = await build(admin, settings, now);
+    if (body.mode === "preview") {
+      return json({ ...report, warning: missingConfig(settings) });
+    }
+    const problem = missingConfig(settings);
+    if (problem) return json({ error: problem }, 400);
+    const result = await deliver(admin, settings, report, "manual", userData.user.id);
+    if (result.status === "failed") return json({ error: result.error }, 502);
+    return json({ ...result, report });
+  } catch (e) {
+    console.error("team-reports", body, e);
+    return json({ error: "Erro ao montar o relatório." }, 500);
+  }
+});

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -71,7 +72,7 @@ export default function Roadmap() {
         .eq("project_id", projectId);
       if (error) throw error;
       return data
-        .filter((member: any) => member.profiles?.id)
+        .filter((member: any) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
         .map((member: any) => ({
           id: member.profiles?.id,
           email: member.profiles?.email,

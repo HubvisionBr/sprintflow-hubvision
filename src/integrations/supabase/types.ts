@@ -103,19 +103,25 @@ export type Database = {
       }
       profiles: {
         Row: {
+          avatar_url: string | null
           created_at: string
+          display_name: string | null
           email: string | null
           id: string
           is_active: boolean
         }
         Insert: {
+          avatar_url?: string | null
           created_at?: string
+          display_name?: string | null
           email?: string | null
           id: string
           is_active?: boolean
         }
         Update: {
+          avatar_url?: string | null
           created_at?: string
+          display_name?: string | null
           email?: string | null
           id?: string
           is_active?: boolean
@@ -153,6 +159,7 @@ export type Database = {
           created_at: string
           description: string | null
           id: string
+          in_weekly_report: boolean
           mascot: number | null
           name: string
           project_type: string
@@ -164,6 +171,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          in_weekly_report?: boolean
           mascot?: number | null
           name: string
           project_type?: string
@@ -175,12 +183,109 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          in_weekly_report?: boolean
           mascot?: number | null
           name?: string
           project_type?: string
           status?: string
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      report_runs: {
+        Row: {
+          channel: string
+          content_html: string | null
+          content_text: string | null
+          created_at: string
+          created_by: string | null
+          error: string | null
+          id: string
+          metrics: Json | null
+          period_end: string
+          period_key: string
+          period_start: string
+          recipients: string[]
+          report_type: string
+          status: string
+          subject: string | null
+          trigger: string
+        }
+        Insert: {
+          channel: string
+          content_html?: string | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          id?: string
+          metrics?: Json | null
+          period_end: string
+          period_key: string
+          period_start: string
+          recipients?: string[]
+          report_type: string
+          status: string
+          subject?: string | null
+          trigger: string
+        }
+        Update: {
+          channel?: string
+          content_html?: string | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          id?: string
+          metrics?: Json | null
+          period_end?: string
+          period_key?: string
+          period_start?: string
+          recipients?: string[]
+          report_type?: string
+          status?: string
+          subject?: string | null
+          trigger?: string
+        }
+        Relationships: []
+      }
+      report_settings: {
+        Row: {
+          enabled: boolean
+          recipients: string[]
+          report_type: string
+          send_hour: number
+          updated_at: string
+          updated_by: string | null
+          webhook_secret: string | null
+          webhook_url: string | null
+          weekdays: number[]
+          whatsapp_target: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          recipients?: string[]
+          report_type: string
+          send_hour: number
+          updated_at?: string
+          updated_by?: string | null
+          webhook_secret?: string | null
+          webhook_url?: string | null
+          weekdays: number[]
+          whatsapp_target?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          recipients?: string[]
+          report_type?: string
+          send_hour?: number
+          updated_at?: string
+          updated_by?: string | null
+          webhook_secret?: string | null
+          webhook_url?: string | null
+          weekdays?: number[]
+          whatsapp_target?: string | null
         }
         Relationships: []
       }
@@ -539,6 +644,10 @@ export type Database = {
         Args: { payload: Json; queue_name: string }
         Returns: number
       }
+      verify_team_reports_cron_secret: {
+        Args: { _secret: string }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -602,6 +711,8 @@ export type Database = {
       search_profiles: {
         Args: { _search: string }
         Returns: {
+          avatar_url: string | null
+          display_name: string | null
           email: string
           id: string
         }[]

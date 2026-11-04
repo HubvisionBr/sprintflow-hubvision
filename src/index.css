@@ -115,6 +115,12 @@
     font-family: 'Hanken Grotesk', system-ui, sans-serif;
   }
 
+  /* A área que rola reserva sempre o espaço da barra: quando o conteúdo cresce e ela
+     aparece, a página não pula para a esquerda. */
+  .app-scroll {
+    scrollbar-gutter: stable;
+  }
+
   /* Barra de rolagem na cor da marca, sem trilho: só o polegar aparece sobre o fundo */
   * {
     scrollbar-width: thin;

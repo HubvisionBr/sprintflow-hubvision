@@ -4,6 +4,10 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { MyPendingTasks, pendingTasksQuery } from "@/components/dashboard/MyPendingTasks";
+import { HallOfFame } from "@/components/dashboard/HallOfFame";
+import { isRetiredAccount } from "@/lib/accounts";
+import { profileLabel, useProfiles, type Profile } from "@/hooks/useProfiles";
+import { UserAvatar } from "@/components/UserAvatar";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { MASCOTS_ENABLED, MascotOption, ProjectMascot, useMascotCount } from "@/components/ProjectMascot";
@@ -70,7 +74,6 @@ import { projectSchema, firstZodMessage } from "@/lib/validation";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatRelativeTime } from "@/lib/utils";
 
-type Profile = { id: string; email: string | null };
 type ProjectMember = {
   user_id: string;
   profiles?: { id: string; email: string | null } | null;
@@ -99,12 +102,6 @@ const projectGrid = MASCOTS_ENABLED
 
 const LOCAL_MASCOTS_KEY = "sprintflow:project-mascots";
 
-const initialsFromEmail = (email?: string | null) => {
-  if (!email) return "?";
-  const name = email.split("@")[0];
-  return name.slice(0, 2).toUpperCase();
-};
-
 export default function Dashboard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -126,14 +123,7 @@ export default function Dashboard() {
   const { data: pendingTasks } = useQuery(pendingTasksQuery(user?.id));
 
   // Profiles visible to me (myself + members of my shared projects) — used for avatar labels
-  const { data: profiles = [] } = useQuery({
-    queryKey: ["profiles"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("id, email");
-      if (error) throw error;
-      return (data ?? []) as Profile[];
-    },
-  });
+  const { data: profiles = [] } = useProfiles();
 
   // Search results for the invite picker (requires >= 2 chars)
   const { data: searchResults = [], isFetching: searching } = useQuery({
@@ -141,7 +131,7 @@ export default function Dashboard() {
     queryFn: async () => {
       const { data, error } = await supabase.rpc("search_profiles", { _search: debouncedSearch });
       if (error) throw error;
-      return (data ?? []) as Profile[];
+      return ((data ?? []) as Profile[]).filter((p) => !isRetiredAccount(p.email));
     },
     enabled: debouncedSearch.trim().length >= 2,
   });
@@ -355,17 +345,36 @@ export default function Dashboard() {
         .eq("id", p.id);
       if (updErr) throw updErr;
 
-      const { error: delErr } = await supabase
-        .from("project_members")
-        .delete()
-        .eq("project_id", p.id)
-        .neq("user_id", user.id);
-      if (delErr) throw delErr;
+      // Mexe só na diferença. Apagar todo mundo e reinserir quebrava para quem não é o dono:
+      // a RLS barrava o DELETE sem erro (0 linhas) e o INSERT batia em "duplicate key",
+      // então ninguém novo entrava.
+      const current = new Set((p.project_members ?? []).map((m) => m.user_id));
+      const wanted = new Set(selectedMembers.map((m) => m.id).filter((id) => id !== user.id));
+      // Quem edita, o dono do projeto e as contas old_ (escondidas da lista) nunca saem por aqui.
+      const toRemove = [...current].filter(
+        (id) =>
+          id !== user.id && id !== p.user_id && !wanted.has(id) && !isRetiredAccount(profileById(id)?.email)
+      );
+      const toAdd = [...wanted].filter((id) => !current.has(id));
 
-      const extras = selectedMembers.filter((m) => m.id !== user.id);
-      if (extras.length > 0) {
-        const rows = extras.map((m) => ({ project_id: p.id, user_id: m.id }));
-        const { error: insErr } = await supabase.from("project_members").insert(rows);
+      if (toRemove.length > 0) {
+        const { data: removed, error: delErr } = await supabase
+          .from("project_members")
+          .delete()
+          .eq("project_id", p.id)
+          .in("user_id", toRemove)
+          .select("user_id");
+        if (delErr) throw delErr;
+        if ((removed?.length ?? 0) < toRemove.length) {
+          throw new Error("Você não tem permissão para remover membros deste projeto.");
+        }
+      }
+
+      if (toAdd.length > 0) {
+        const rows = toAdd.map((id) => ({ project_id: p.id, user_id: id }));
+        const { error: insErr } = await supabase
+          .from("project_members")
+          .upsert(rows, { onConflict: "project_id,user_id", ignoreDuplicates: true });
         if (insErr) throw insErr;
       }
     },
@@ -420,7 +429,7 @@ export default function Dashboard() {
   const handleEditClick = (project: Project) => {
     setEditing(project);
     const members = (project.project_members ?? [])
-      .filter((m) => m.user_id !== user?.id)
+      .filter((m) => m.user_id !== user?.id && !isRetiredAccount(profileById(m.user_id)?.email))
       .map((m) => {
         const profile = profileById(m.user_id);
         return { id: m.user_id, email: profile?.email ?? null } as Profile;
@@ -471,13 +480,14 @@ export default function Dashboard() {
                     ) : (
                       profiles
                         .slice()
-                        .sort((a, b) => (a.email ?? "").localeCompare(b.email ?? ""))
+                        .sort((a, b) => profileLabel(a).localeCompare(profileLabel(b)))
                         .map((p) => (
                           <div key={p.id} className="flex items-center gap-3 p-3 hover:bg-muted/40 transition-colors">
-                            <div className="h-9 w-9 shrink-0 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-semibold">
-                              {initialsFromEmail(p.email)}
+                            <UserAvatar profile={p} className="h-9 w-9" />
+                            <div className="min-w-0">
+                              <div className="text-sm truncate">{profileLabel(p, "Sem email")}</div>
+                              {p.display_name && <div className="text-xs text-muted-foreground truncate">{p.email}</div>}
                             </div>
-                            <span className="text-sm truncate">{p.email ?? "Sem email"}</span>
                           </div>
                         ))
                     )}
@@ -581,7 +591,11 @@ export default function Dashboard() {
                               onClick={() => addMember(p)}
                               className="w-full text-left text-sm p-2 hover:bg-secondary transition-colors truncate"
                             >
-                              {p.email}
+                              <span className="flex min-w-0 items-center gap-2">
+                                <UserAvatar profile={p} className="h-6 w-6 text-[10px]" />
+                                <span className="truncate">{profileLabel(p)}</span>
+                                {p.display_name && <span className="truncate text-xs text-muted-foreground">{p.email}</span>}
+                              </span>
                             </button>
                           ))
                       )}
@@ -594,7 +608,7 @@ export default function Dashboard() {
                           key={m.id}
                           className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs"
                         >
-                          {m.email ?? m.id}
+                          {profileLabel(profileById(m.id) ?? m, m.id)}
                           <button
                             type="button"
                             onClick={() => removeMember(m.id)}
@@ -628,6 +642,8 @@ export default function Dashboard() {
 
         {pendingOpen && <MyPendingTasks />}
 
+        <HallOfFame />
+
         {isLoading ? (
           <div className={projectGrid}>
             {[1, 2, 3, 4].map((i) => (
@@ -652,7 +668,9 @@ export default function Dashboard() {
           };
 
           const renderCard = (project: Project) => {
-            const members = project.project_members ?? [];
+            const members = (project.project_members ?? []).filter(
+              (m) => !isRetiredAccount(profileById(m.user_id)?.email)
+            );
             const visible = members.slice(0, 3);
             const overflow = members.length - visible.length;
             const currentStatus = (project.status ?? "active") as ProjectStatus;
@@ -817,7 +835,7 @@ export default function Dashboard() {
                           <span className="truncate" title={ownerProfile?.email ?? "Responsável"}>
                             Responsável:{" "}
                             <span className="font-medium text-foreground">
-                              {ownerProfile?.email?.split("@")[0] ?? "Membro"}
+                              {ownerProfile ? profileLabel(ownerProfile).split("@")[0] : "Membro"}
                             </span>{" "}
                             ({ownerEntry.count} {ownerEntry.count === 1 ? "tarefa" : "tarefas"})
                           </span>
@@ -850,9 +868,12 @@ export default function Dashboard() {
                     {visible.map((m) => {
                       const profile = profileById(m.user_id);
                       return (
-                        <div key={m.user_id} title={profile?.email ?? "Membro"} className="inline-flex h-7 w-7 rounded-full ring-2 ring-card bg-secondary items-center justify-center text-xs font-semibold text-foreground">
-                          {initialsFromEmail(profile?.email)}
-                        </div>
+                        <UserAvatar
+                          key={m.user_id}
+                          profile={profile}
+                          title={profile ? profileLabel(profile) : "Membro"}
+                          className="ring-2 ring-card"
+                        />
                       );
                     })}
                     {overflow > 0 && (
@@ -974,7 +995,11 @@ export default function Dashboard() {
                                 onClick={() => addMember(p)}
                                 className="w-full text-left text-sm p-2 hover:bg-secondary transition-colors truncate"
                               >
-                                {p.email}
+                                <span className="flex min-w-0 items-center gap-2">
+                                  <UserAvatar profile={p} className="h-6 w-6 text-[10px]" />
+                                  <span className="truncate">{profileLabel(p)}</span>
+                                  {p.display_name && <span className="truncate text-xs text-muted-foreground">{p.email}</span>}
+                                </span>
                               </button>
                             ))
                         )}
@@ -987,7 +1012,7 @@ export default function Dashboard() {
                             key={m.id}
                             className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs"
                           >
-                            {m.email ?? m.id}
+                            {profileLabel(profileById(m.id) ?? m, m.id)}
                             <button
                               type="button"
                               onClick={() => removeMember(m.id)}

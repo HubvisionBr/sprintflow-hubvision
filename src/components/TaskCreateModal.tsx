@@ -47,6 +47,7 @@ import {
 } from "@/lib/task-constants";
 import { taskDraftSchema, firstZodMessage, validateAttachment } from "@/lib/validation";
 import { toast } from "sonner";
+import { useProfileMap } from "@/hooks/useProfiles";
 
 export interface DependencyOption {
   id: string;
@@ -143,6 +144,7 @@ export function TaskCreateModal({
   /** Tarefas do mesmo projeto que podem ser usadas como dependência. */
   dependencyOptions?: DependencyOption[];
 }) {
+  const profileMap = useProfileMap();
   const [draft, setDraft] = useState<NewTaskDraft>({ ...DEFAULT_DRAFT });
   const [depOpen, setDepOpen] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -313,7 +315,7 @@ export function TaskCreateModal({
                     <SelectItem value="none">Não atribuído</SelectItem>
                     {profiles.map((p) => (
                       <SelectItem key={p?.id} value={p?.id}>
-                        {p?.email}
+                        {profileMap.get(p?.id) ?? p?.email}
                       </SelectItem>
                     ))}
                   </SelectContent>

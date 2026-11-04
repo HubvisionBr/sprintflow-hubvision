@@ -28,6 +28,8 @@ CREATE TABLE public.projects (
     status text NOT NULL DEFAULT 'active',
     project_type text NOT NULL DEFAULT 'standard' CHECK (project_type IN ('standard', 'log')),
     mascot smallint CHECK (mascot IS NULL OR mascot >= 0),
+    -- Entregas deste projeto aparecem no relatório semanal do grupo geral (o resto é interno).
+    in_weekly_report boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -167,6 +169,43 @@ CREATE TABLE public.suppressed_emails (
     email text NOT NULL UNIQUE,
     reason text NOT NULL,
     metadata jsonb,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- ============================================================
+-- RELATÓRIOS AUTOMÁTICOS (no WhatsApp, via n8n: diário no privado dos gestores, semanal no grupo)
+-- Agendamento (pg_cron + vault) em supabase/migrations/20261021000000_team_reports.sql
+-- ============================================================
+
+CREATE TABLE public.report_settings (
+    report_type text PRIMARY KEY CHECK (report_type IN ('daily', 'weekly')),
+    enabled boolean NOT NULL DEFAULT false,
+    send_hour smallint NOT NULL CHECK (send_hour BETWEEN 0 AND 23),
+    weekdays smallint[] NOT NULL,
+    recipients text[] NOT NULL DEFAULT '{}',   -- diário: WhatsApp dos gestores (5511999990000)
+    whatsapp_target text,                      -- semanal: id do grupo (...@g.us)
+    webhook_url text,
+    webhook_secret text,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE public.report_runs (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    report_type text NOT NULL CHECK (report_type IN ('daily', 'weekly')),
+    period_key text NOT NULL,
+    period_start timestamptz NOT NULL,
+    period_end timestamptz NOT NULL,
+    trigger text NOT NULL CHECK (trigger IN ('cron', 'manual')),
+    status text NOT NULL CHECK (status IN ('sent', 'failed', 'skipped')),
+    channel text NOT NULL CHECK (channel IN ('email', 'whatsapp')),
+    recipients text[] NOT NULL DEFAULT '{}',
+    subject text,
+    content_text text,
+    content_html text,
+    metrics jsonb,
+    error text,
+    created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -589,3 +628,34 @@ CREATE POLICY "Usuários veem membros dos seus projetos"
         public.is_project_member(project_id, auth.uid())
         OR public.has_role(auth.uid(), 'admin')
     );
+
+CREATE POLICY "Members can view activity"
+    ON public.roadmap_item_activity
+    FOR SELECT
+    TO authenticated
+    USING (public.can_access_roadmap_item(roadmap_item_id, auth.uid()));
+
+CREATE POLICY "Members can insert activity"
+    ON public.roadmap_item_activity
+    FOR INSERT
+    TO authenticated
+    WITH CHECK (
+        public.can_access_roadmap_item(roadmap_item_id, auth.uid())
+        AND (user_id IS NULL OR user_id = auth.uid())
+    );
+
+ALTER TABLE public.report_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.report_runs ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Admins veem configuração dos relatórios"
+    ON public.report_settings FOR SELECT TO authenticated
+    USING (public.has_role(auth.uid(), 'admin'));
+
+CREATE POLICY "Admins alteram configuração dos relatórios"
+    ON public.report_settings FOR UPDATE TO authenticated
+    USING (public.has_role(auth.uid(), 'admin'))
+    WITH CHECK (public.has_role(auth.uid(), 'admin'));
+
+CREATE POLICY "Admins veem histórico dos relatórios"
+    ON public.report_runs FOR SELECT TO authenticated
+    USING (public.has_role(auth.uid(), 'admin'));

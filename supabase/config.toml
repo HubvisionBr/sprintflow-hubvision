@@ -7,3 +7,5 @@ project_id = "yebysppnnwvudnjyydra"
     verify_jwt = true
   [functions.dev-tasks-sync]
     verify_jwt = false
+  [functions.team-reports]
+    verify_jwt = false

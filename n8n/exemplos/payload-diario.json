@@ -1,0 +1,39 @@
+{
+  "report_type": "daily",
+  "channel": "whatsapp",
+  "trigger": "manual",
+  "period": {
+    "key": "daily:2026-11-04",
+    "start": "2026-11-03T03:00:00.000Z",
+    "end": "2026-11-04T11:02:00.000Z",
+    "label": "03/11 a 04/11"
+  },
+  "whatsapp_targets": [
+    "5511999990000",
+    "5511988880000"
+  ],
+  "subject": "Resumo diário da equipe · 04/11",
+  "text": "*RESUMO DIÁRIO · 04/11 (quarta-feira)*\n\n📊 *Visão geral*\n3 concluídas · 3 em andamento · 1 atrasada\n7,5h registradas\n\n*Dev Um* · 2 concluídas · 4h\n🔄 Hora Point — Aprovação de horas extras pelo gestor\n🔄 SprintFlow — Relatórios automáticos\n\n*Dev Dois* · 1 concluída · 3,5h\n🔄 Portal de Chamados — Anexar arquivos no chamado\n⚠️ Portal de Chamados — Migrar autenticação para SSO (venceu 01/11)",
+  "metrics": {
+    "done": 3,
+    "hours": 7.5,
+    "open": 3,
+    "overdue": 1,
+    "people": [
+      {
+        "name": "Dev Um",
+        "done": 2,
+        "hours": 4,
+        "open": 2,
+        "overdue": 0
+      },
+      {
+        "name": "Dev Dois",
+        "done": 1,
+        "hours": 3.5,
+        "open": 1,
+        "overdue": 1
+      }
+    ]
+  }
+}

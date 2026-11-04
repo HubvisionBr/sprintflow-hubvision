@@ -1,9 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { profileLabel, useProfileIndex } from "@/hooks/useProfiles";
+import { UserAvatar } from "@/components/UserAvatar";
+import { ProfileDialog } from "@/components/ProfileDialog";
 import {
   LayoutDashboard,
   BarChart3,
@@ -13,6 +16,7 @@ import {
   Flame,
   Shield,
   Bot,
+  Activity,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -31,6 +35,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { to: "/dashboard", label: "Projetos", icon: LayoutDashboard, contextual: false, match: ["/dashboard", "/log", "/project"] },
   { to: "/visao-geral", label: "Visão geral", icon: BarChart3, contextual: false, match: ["/visao-geral", "/portfolio"] },
+  { to: "/metricas", label: "Métricas", icon: Activity, contextual: false, match: ["/metricas"] },
   { to: "/sprints", label: "Sprints", icon: Zap, contextual: true, match: ["/sprints", "/sprint-board"] },
   { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true, match: ["/roadmap"] },
   { to: "/automacao-ia", label: "Automação IA", icon: Bot, contextual: false, match: ["/automacao-ia"] },
@@ -38,20 +43,34 @@ const navItems: NavItem[] = [
 
 const adminItem: NavItem = { to: "/admin", label: "Usuários", icon: Shield, contextual: false, match: ["/admin"] };
 
-// Ícones flutuantes, sem caixa nem fundo. No hover (ou foco) o nome aparece ao lado com
-// um fade de opacidade; atrás do nome há um desfoque que se dissolve nas bordas, para o
-// texto ficar legível sobre o conteúdo sem parecer uma etiqueta recortada.
+// Ícones flutuantes, sem caixa nem fundo. Com o mouse em qualquer ponto da coluna (grupo
+// "rail") todos os nomes aparecem ao lado, menores e em tom apagado; o item sob o ponteiro
+// (grupo do próprio link) cresce com uma transição suave e ganha a cor do texto. O nome faz
+// parte do link, então dá para clicar nele também. Atrás da coluna inteira entra um único
+// painel desfocado (o ::before do <nav>), que some suavemente para a direita.
 const railItem =
   "group relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full " +
   "text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
+// Só recebe o mouse enquanto está visível: escondido, não pode "acender" o menu sozinho.
 const railLabel =
-  "pointer-events-none absolute left-full top-1/2 isolate ml-1 hidden -translate-y-1/2 whitespace-nowrap px-3 py-1.5 " +
-  "text-sm font-medium text-foreground opacity-0 transition-opacity duration-200 " +
-  "group-hover:opacity-100 group-focus-visible:opacity-100 md:block " +
-  "before:absolute before:-inset-x-5 before:-inset-y-3 before:-z-10 before:bg-background/80 before:backdrop-blur-md " +
-  "before:content-[''] before:[mask-image:radial-gradient(closest-side,black_55%,transparent)]";
+  "pointer-events-none absolute left-full top-1/2 isolate ml-1 hidden -translate-y-1/2 origin-left scale-90 whitespace-nowrap px-3 py-1.5 " +
+  "text-sm font-medium text-muted-foreground/70 opacity-0 transition-[opacity,color,transform] duration-200 ease-out md:block " +
+  "group-hover/rail:pointer-events-auto group-hover/rail:opacity-100 group-focus-within/rail:opacity-100 " +
+  "group-hover:scale-110 group-hover:text-foreground group-focus-visible:scale-110 group-focus-visible:text-foreground";
+
+// Gaveta atrás da coluna aberta: sólida, da faixa do topo até o pé da janela, com borda e
+// sombra leves e uma entrada curta (fade + deslize). Sólida de propósito: o conteúdo da
+// página não vaza por trás dos nomes. Também é a área de hover que segura o menu aberto nos
+// vãos entre os nomes; fechada, não recebe o mouse.
+const railBackdrop =
+  "md:before:pointer-events-none md:before:fixed md:before:bottom-0 md:before:left-0 md:before:top-14 md:before:-z-10 md:before:w-56 " +
+  "md:before:border-r md:before:border-border md:before:bg-background md:before:content-[''] " +
+  "md:before:shadow-[12px_0_32px_-16px_rgb(0_0_0/0.16)] " +
+  "md:before:-translate-x-2 md:before:opacity-0 md:before:transition-[opacity,transform] md:before:duration-200 md:before:ease-out " +
+  "md:hover:before:pointer-events-auto md:hover:before:translate-x-0 md:hover:before:opacity-100 " +
+  "md:focus-within:before:translate-x-0 md:focus-within:before:opacity-100";
 
 export function AppLayout({
   children,
@@ -82,7 +101,8 @@ export function AppLayout({
   const isActive = (item: NavItem) =>
     item.match.some((m) => location.pathname === m || location.pathname.startsWith(`${m}/`));
 
-  const initial = (user?.email ?? "?").slice(0, 1).toUpperCase();
+  const me = useProfileIndex().get(user?.id ?? "");
+  const [profileOpen, setProfileOpen] = useState(false);
 
   // Sequência do dia: quantas tarefas diferentes eu movi para "Concluído" hoje.
   // A chama só aparece a partir de 3 e some sozinha na virada do dia.
@@ -138,12 +158,17 @@ export function AppLayout({
               {doneToday}
             </span>
           )}
-          <div className="flex min-w-0 items-center gap-2 pr-1" title={user?.email ?? undefined}>
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-foreground">
-              {initial}
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            title={`Meu perfil · ${user?.email ?? ""}`}
+            className="flex min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <UserAvatar profile={me ?? { email: user?.email ?? null }} />
+            <span className="hidden truncate text-sm text-muted-foreground sm:block">
+              {profileLabel(me ?? { email: user?.email ?? null })}
             </span>
-            <span className="hidden truncate text-sm text-muted-foreground sm:block">{user?.email}</span>
-          </div>
+          </button>
           <button
             type="button"
             onClick={() => signOut()}
@@ -156,6 +181,8 @@ export function AppLayout({
         </div>
       </header>
 
+      <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
+
       {/* Mesma navegação em todas as telas. No desktop os ícones flutuam fixos no alto
           da janela, logo abaixo da faixa do topo; em telas estreitas viram uma fileira abaixo do topo. */}
       {/* Linha vertical leve que separa a coluna de ícones do conteúdo (só no desktop). */}
@@ -166,7 +193,10 @@ export function AppLayout({
 
       <nav
         aria-label="Navegação principal"
-        className="no-print z-40 flex shrink-0 items-center gap-1 overflow-x-auto px-3 py-2 md:fixed md:left-4 md:top-[4.5rem] md:flex-col md:gap-2 md:overflow-visible md:p-0"
+        className={cn(
+          "group/rail no-print z-40 flex shrink-0 items-center gap-1 overflow-x-auto px-3 py-2 md:fixed md:left-4 md:top-[4.5rem] md:flex-col md:gap-2 md:overflow-visible md:p-0",
+          railBackdrop
+        )}
       >
         {items.map((item) => {
           const active = isActive(item);
@@ -180,7 +210,7 @@ export function AppLayout({
               className={cn(railItem, active && "text-primary hover:text-primary focus-visible:text-primary")}
             >
               <Icon className="h-5 w-5" />
-              <span className={railLabel}>{item.label}</span>
+              <span className={cn(railLabel, active && "text-primary/70 group-hover:text-primary")}>{item.label}</span>
             </Link>
           );
         })}
