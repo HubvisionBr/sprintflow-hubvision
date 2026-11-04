@@ -15,25 +15,6 @@ import { fetchSeasons, shortName } from "@/lib/trophy-data";
 
 const COLLAPSED = 8;
 
-const OPEN_KEY = "sprintflow:hall-of-fame-open";
-
-// Lembra se a pessoa deixou o Hall aberto ou recolhido (só neste navegador).
-function readOpen() {
-  try {
-    return localStorage.getItem(OPEN_KEY) !== "0";
-  } catch {
-    return true;
-  }
-}
-
-function saveOpen(open: boolean) {
-  try {
-    localStorage.setItem(OPEN_KEY, open ? "1" : "0");
-  } catch {
-    /* navegação privada ou armazenamento bloqueado: só não lembra */
-  }
-}
-
 // Texto do cabeçalho no gradiente inverso ao do fundo: neutro onde o fundo é tingido
 // (esquerda) e na cor primária onde o fundo some (direita).
 const headerText = "bg-gradient-to-r from-foreground to-primary bg-clip-text text-transparent";
@@ -70,11 +51,9 @@ export function HallOfFame() {
   const { user } = useAuth();
   const profileMap = useProfileMap();
   const [showAll, setShowAll] = useState(false);
-  const [open, setOpen] = useState(readOpen);
-  const toggle = (next: boolean) => {
-    setOpen(next);
-    saveOpen(next);
-  };
+  // Sempre começa recolhido: a tela inicial abre direto nos projetos, e o Hall abre num clique.
+  const [open, setOpen] = useState(false);
+  const toggle = setOpen;
 
   const monthKey = format(new Date(), "yyyy-MM");
   const { data, isLoading } = useQuery({
@@ -92,7 +71,7 @@ export function HallOfFame() {
     return Array.from(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
   }, [data]);
 
-  if (isLoading) return <Skeleton className="mb-6 h-72 rounded-xl" />;
+  if (isLoading) return <Skeleton className="mb-6 h-[88px] rounded-xl" />;
   if (!data) return null;
   const { current, previous } = data;
   // Nada entregue nos dois meses: a faixa só ocuparia espaço.
