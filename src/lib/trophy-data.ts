@@ -46,12 +46,29 @@ export type Season = {
   deliveries: number;
 };
 
-/** Temporada atual (mês corrente) e a anterior, com os campeões já definidos. */
-export async function fetchSeasons(now = new Date()): Promise<{ current: Season; previous: Season }> {
-  const currentStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const nextStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  const previousStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+/** Nome e foto de quem aparece no Hall (vem junto, para quem não enxerga todos os perfis). */
+export type HallPerson = { id: string; email: string; display_name?: string | null; avatar_url?: string | null };
 
+type HallData = { tasks: TrophyTask[]; completions: TrophyCompletion[]; people: HallPerson[] };
+
+/**
+ * Dados do Hall para a equipe toda, pela função `hall_of_fame_data` do banco: o ranking é o
+ * mesmo para todo mundo, não só com os projetos de que a pessoa participa.
+ * Devolve null se a função ainda não existe no banco (migration não aplicada).
+ */
+async function fetchHallData(since: Date): Promise<HallData | null> {
+  const { data, error } = await supabase.rpc("hall_of_fame_data", { _since: since.toISOString() });
+  if (error) {
+    // PGRST202: função não encontrada no cache do PostgREST; 42883: não existe no banco.
+    if (error.code === "PGRST202" || error.code === "42883") return null;
+    throw error;
+  }
+  const d = (data ?? {}) as Partial<HallData>;
+  return { tasks: d.tasks ?? [], completions: d.completions ?? [], people: d.people ?? [] };
+}
+
+/** Caminho antigo: só o que o RLS deixa a pessoa ver. */
+async function fetchVisibleHallData(since: Date): Promise<HallData> {
   // Toda tarefa concluída desde o começo do mês passado foi atualizada depois disso.
   const tasks: TrophyTask[] = [];
   for (let offset = 0; ; offset += 1000) {
@@ -59,14 +76,26 @@ export async function fetchSeasons(now = new Date()): Promise<{ current: Season;
       .from("roadmap_items")
       .select(TROPHY_TASK_COLUMNS)
       .eq("status", "done")
-      .gte("updated_at", previousStart.toISOString())
+      .gte("updated_at", since.toISOString())
       .order("updated_at", { ascending: true })
       .range(offset, offset + 999);
     if (error) throw error;
     tasks.push(...((data ?? []) as TrophyTask[]));
     if (!data || data.length < 1000) break;
   }
-  const completions = await fetchCompletions(tasks.map((t) => t.id));
+  return { tasks, completions: await fetchCompletions(tasks.map((t) => t.id)), people: [] };
+}
+
+/** Temporada atual (mês corrente) e a anterior, com os campeões já definidos. */
+export async function fetchSeasons(
+  now = new Date()
+): Promise<{ current: Season; previous: Season; people: HallPerson[] }> {
+  const currentStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const nextStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const previousStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+
+  const { tasks, completions, people } =
+    (await fetchHallData(previousStart)) ?? (await fetchVisibleHallData(previousStart));
 
   const season = (start: Date, end: Date): Season => ({
     start,
@@ -76,5 +105,6 @@ export async function fetchSeasons(now = new Date()): Promise<{ current: Season;
   return {
     current: season(currentStart, nextStart),
     previous: season(previousStart, currentStart),
+    people,
   };
 }
