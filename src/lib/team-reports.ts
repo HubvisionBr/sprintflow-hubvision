@@ -28,7 +28,8 @@ export const reportMeta: Record<ReportType, { title: string; channel: string; de
   weekly: {
     title: "Relatório semanal",
     channel: "WhatsApp · grupo",
-    description: "O que foi entregue na semana nos projetos marcados abaixo, em texto para o grupo geral.",
+    description:
+      "Progresso (%) de cada projeto marcado abaixo, com barra e a variação da semana, para o grupo geral.",
   },
 };
 
