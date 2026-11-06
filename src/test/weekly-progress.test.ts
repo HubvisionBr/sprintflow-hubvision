@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatWeeklyCaption,
   formatWeeklyText,
   pickActiveSprint,
   progressBar,
   projectProgress,
+  weekNumberFromKey,
+  weeklyPdfFileName,
   weeklyPeriod,
   type ProgressItem,
 } from "../../supabase/functions/team-reports/format";
@@ -107,7 +110,7 @@ describe("formatWeeklyText", () => {
     });
     expect(text).toBe(
       [
-        "*Inovação · Semana 31/10 a 06/11*",
+        "*Time Inovação · Semana 31/10 a 06/11*",
         "",
         "*Hora Point*",
         "▓▓▓▓▓▓░░░░ 62% (+8% na semana)",
@@ -124,5 +127,39 @@ describe("formatWeeklyText", () => {
   it("sem projetos marcados avisa", () => {
     const text = formatWeeklyText({ periodStart: week.start, periodEnd: week.end, projects: [] });
     expect(text).toContain("Nenhum projeto marcado para o relatório semanal.");
+  });
+});
+
+describe("legenda e arquivo do PDF", () => {
+  it("número da semana vem da chave do período", () => {
+    expect(week.key).toBe("weekly:2026-W45");
+    expect(weekNumberFromKey(week.key)).toBe(45);
+    expect(weekNumberFromKey("daily:2026-11-06")).toBeNull();
+  });
+
+  it("legenda curta, assinada pelo Time Inovação", () => {
+    const caption = formatWeeklyCaption({
+      periodStart: week.start,
+      periodEnd: week.end,
+      weekNumber: 45,
+      projects: [
+        { pct: 87, delta: 4 },
+        { pct: 79, delta: 1 },
+        { pct: 36, delta: 0 },
+      ],
+    });
+    expect(caption).toBe(
+      [
+        "*Time Inovação · Acompanhamento semanal*",
+        "Semana 45 · 31/10 a 06/11",
+        "",
+        "Progresso médio de 67% em 3 projetos; 2 avançaram na semana.",
+        "O detalhe de cada projeto está no PDF.",
+      ].join("\n")
+    );
+  });
+
+  it("nome do arquivo sem acentos nem barras", () => {
+    expect(weeklyPdfFileName(week.start, week.end)).toBe("Time-Inovacao-Acompanhamento-31-10-a-06-11.pdf");
   });
 });

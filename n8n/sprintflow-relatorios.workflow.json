@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## SprintFlow · Relatórios automáticos\n\nO SprintFlow monta o relatório pronto e chama este webhook. Aqui só entregamos no WhatsApp, pela Evolution API (instância **HubVision**).\n\n- **Diário**: vem com os números dos gestores em `whatsapp_targets`; cada um recebe no privado.\n- **Semanal**: vem com o id do grupo (`...@g.us`) em `whatsapp_targets`.\n\n**Configurar antes de ativar (2 credenciais Header Auth):**\n1. **Webhook SprintFlow** → credencial *Header Auth* \"SprintFlow secret\": Name `x-sprintflow-secret`, Value = um texto longo qualquer. O mesmo texto vai no campo \"Segredo do webhook\" na tela Métricas.\n2. **Enviar WhatsApp** e **Listar grupos** → credencial *Header Auth* \"Evolution apikey\": Name `apikey`, Value = o token da instância HubVision (o que aparece no Dashboard da Evolution).\n3. Ative o workflow e cole a **Production URL** do webhook nos dois relatórios, na tela Métricas.\n\nSe algum envio falhar, o webhook responde erro e o SprintFlow marca \"Falhou\" no histórico.",
+        "content": "## SprintFlow · Relatórios automáticos\n\nO SprintFlow monta o relatório pronto e chama este webhook. Aqui só entregamos no WhatsApp, pela Evolution API (instância **HubVision**).\n\n- **Diário**: vem com os números dos gestores em `whatsapp_targets`; cada um recebe no privado.\n- **Semanal**: vem com o id do grupo (`...@g.us`) em `whatsapp_targets` e o PDF em `document` (base64). Vai como documento (`sendMedia`), com uma legenda curta.\n\n**Configurar antes de ativar (2 credenciais Header Auth):**\n1. **Webhook SprintFlow** → credencial *Header Auth* \"SprintFlow secret\": Name `x-sprintflow-secret`, Value = um texto longo qualquer. O mesmo texto vai no campo \"Segredo do webhook\" na tela Métricas.\n2. **Enviar WhatsApp** e **Listar grupos** → credencial *Header Auth* \"Evolution apikey\": Name `apikey`, Value = o token da instância HubVision (o que aparece no Dashboard da Evolution).\n3. Ative o workflow e cole a **Production URL** do webhook nos dois relatórios, na tela Métricas.\n\nSe algum envio falhar, o webhook responde erro e o SprintFlow marca \"Falhou\" no histórico.",
         "height": 520,
         "width": 560,
         "color": 4
@@ -37,7 +37,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Um item por destino: números dos gestores (diário) ou o grupo (semanal).\nconst body = $input.first().json.body;\nconst targets = body.whatsapp_targets || [];\nif (!targets.length) throw new Error('Nenhum destino em whatsapp_targets.');\nreturn targets.map((number) => ({ json: { number, text: body.text, report_type: body.report_type } }));"
+        "jsCode": "// Um item por destino: números dos gestores (diário) ou o grupo (semanal).\n// Semanal vem com o PDF em body.document → vai como documento (sendMedia), com legenda.\n// Sem PDF (diário) → texto (sendText).\nconst body = $input.first().json.body;\nconst targets = body.whatsapp_targets || [];\nif (!targets.length) throw new Error('Nenhum destino em whatsapp_targets.');\nconst doc = body.document;\nreturn targets.map((number) => ({\n  json: doc && doc.base64\n    ? {\n        endpoint: 'sendMedia',\n        report_type: body.report_type,\n        payload: {\n          number,\n          mediatype: 'document',\n          mimetype: doc.mimetype || 'application/pdf',\n          fileName: doc.file_name,\n          caption: doc.caption || body.subject,\n          media: doc.base64,\n        },\n      }\n    : { endpoint: 'sendText', report_type: body.report_type, payload: { number, text: body.text } },\n}));"
       },
       "id": "3403038a-a2dd-4d32-9664-3e388948138e",
       "name": "Um item por destino",
@@ -51,14 +51,14 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://evolution-api-evolution-api.6dy4wv.easypanel.host/message/sendText/HubVision",
+        "url": "=https://evolution-api-evolution-api.6dy4wv.easypanel.host/message/{{ $json.endpoint }}/HubVision",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ number: $json.number, text: $json.text }) }}",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
         "options": {
-          "timeout": 20000
+          "timeout": 40000
         }
       },
       "id": "c1e5d2b2-8275-46d0-add1-56c46dae68d8",

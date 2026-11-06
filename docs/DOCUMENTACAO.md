@@ -318,7 +318,7 @@ Só o Admin vê, abaixo, a seção **Relatórios automáticos**, com dois relat�
 | Relatório | Canal | Conteúdo | Padrão |
 | :-- | :-- | :-- | :-- |
 | **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e horas) e, por pessoa, quantas concluiu com as horas e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
-| **Relatório semanal** | WhatsApp, no grupo geral | Só o progresso de cada projeto marcado para o semanal: uma barra de 10 blocos, o % e, quando o projeto andou, a variação da semana. O % é o da sprint ativa (tarefas dela concluídas) ou, sem sprint, o do projeto inteiro. Sem lista de tarefas e sem nomes. | 17h, sexta |
+| **Relatório semanal** | WhatsApp, no grupo geral | Um **PDF de acompanhamento do Time Inovação** (A4, nas cores e com a marca da Hubvision), mandado como documento com uma legenda curta. Traz o progresso médio, quantos projetos são acompanhados e quantos avançaram; depois, em *Em andamento*, cada projeto com barra, % e a variação da semana, do mais avançado ao menos; e os que estão em 100% em *Concluídos*. O % é o da sprint ativa (tarefas dela concluídas) ou, sem sprint, o do projeto inteiro. Sem lista de tarefas e sem nomes. Uma versão em texto (barra de 10 blocos) fica no histórico e serve de reserva. | 17h, sexta |
 
 Os dois começam desligados. Em cada cartão:
 
@@ -332,6 +332,7 @@ O resumo diário cobre desde o começo do último dia de envio até a hora do en
 Ainda na seção:
 
 - **Projetos no relatório semanal** — marque os projetos externos que entram no semanal. Os demais são internos e ficam de fora.
+- **Pré-visualizar** no semanal mostra o PDF como vai sair, com o botão *Baixar PDF* e a legenda do WhatsApp. O histórico guarda só o texto, não o PDF.
 - **Como ligar no n8n** — passo a passo e exemplo do que chega no webhook.
 - **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhum projeto marcado (ou só com projetos sem tarefas) é pulado, sem mandar nada ao grupo.
 
@@ -596,8 +597,10 @@ Nas funções com `verify_jwt = false`, a autenticação é feita dentro da pró
 **Relatórios no n8n** *(local)*. O fluxo exportado está em `n8n/sprintflow-relatorios.workflow.json`, com exemplos de payload em `n8n/exemplos/`. Ele tem:
 
 1. um **Webhook** em `sprintflow-relatorios`, que confere o `x-sprintflow-secret`;
-2. um nó **Code** que gera um item por destino de `whatsapp_targets` (os números dos gestores no diário, o grupo no semanal);
-3. **Enviar WhatsApp** (HTTP Request, no formato da Evolution API), que roda uma vez por destino.
+2. um nó **Code** que gera um item por destino de `whatsapp_targets` (os números dos gestores no diário, o grupo no semanal). Quando o payload traz `document` (o semanal), o item vai para `sendMedia` com o PDF; senão, para `sendText` com o `text`;
+3. **Enviar WhatsApp** (HTTP Request, no formato da Evolution API, em `/message/{{ $json.endpoint }}/HubVision`), que roda uma vez por destino.
+
+O PDF do semanal é gerado na própria edge function (`supabase/functions/team-reports/weekly-pdf.ts`, com `pdf-lib`). As fontes (Barlow e Barlow Condensed, licença SIL OFL) e a marca HV ficam embutidas em `pdf-assets.ts`, então gerar o PDF não depende de rede. No payload ele vai em `document: { file_name, mimetype, base64, caption }`.
 
 O webhook deve responder só depois do último nó (*When Last Node Finishes*). Assim, se o envio falhar, o SprintFlow registra *Falhou*. Um envio automático do mesmo período nunca sai duas vezes: a função confere o histórico, e há um índice único no banco como rede de segurança.
 
@@ -629,9 +632,11 @@ npm run test
 npm run test:watch
 ```
 
-Há 4 arquivos em `src/test/`. `sprint-trophies.test.ts` cobre o cálculo dos troféus e da temporada. `team-reports-format.test.ts` cobre o texto do resumo diário, o período e a leitura dos números de WhatsApp (as partes puras da edge function ficam em `supabase/functions/team-reports/format.ts`). `report-settings-card.test.tsx` cobre o cartão do resumo diário na tela Métricas. `example.test.ts` é o teste de exemplo do modelo.
+Os testes ficam em `src/test/`. `sprint-trophies.test.ts` cobre o cálculo dos troféus e da temporada. `team-reports-format.test.ts` cobre o texto do resumo diário, o período e a leitura dos números de WhatsApp (as partes puras da edge function ficam em `supabase/functions/team-reports/format.ts`). `weekly-progress.test.ts` cobre o % de cada projeto, o texto, a legenda e o nome do arquivo do semanal. `weekly-pdf.test.ts` gera o PDF de verdade (uma página, várias páginas, sem projetos); com `SAMPLE_PDF=arquivo.pdf` ele também salva o PDF para conferir o visual. `report-settings-card.test.tsx` e `report-preview-dialog.test.tsx` cobrem os cartões e a pré-visualização na tela Métricas. `profiles.test.ts` cobre apelido e iniciais. `example.test.ts` é o teste de exemplo do modelo.
 
-Estado em 04/11/2026, com as mudanças locais: **20 testes passam e nenhum falha.**
+O `vitest.config.ts` aponta os imports `npm:pdf-lib@…` da edge function (Deno) para o `node_modules`, e `src/test/npm-specifiers.d.ts` dá os tipos.
+
+Estado em 06/11/2026, com as mudanças locais: **45 testes passam e nenhum falha.**
 
 O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), mas não há testes de ponta a ponta escritos. Não há testes SQL para as políticas de RLS.
 

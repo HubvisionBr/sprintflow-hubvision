@@ -14,9 +14,13 @@ export type ReportPreview = {
   subject: string;
   text: string;
   html: string | null;
+  /** Semanal: o PDF que vai para o grupo, com a legenda. */
+  document: ReportDocument | null;
   metrics: Record<string, unknown>;
   warning?: string | null;
 };
+
+export type ReportDocument = { file_name: string; mimetype: string; base64: string; caption: string };
 
 export const reportMeta: Record<ReportType, { title: string; channel: string; description: string }> = {
   daily: {
@@ -29,7 +33,7 @@ export const reportMeta: Record<ReportType, { title: string; channel: string; de
     title: "Relatório semanal",
     channel: "WhatsApp · grupo",
     description:
-      "Progresso (%) de cada projeto marcado abaixo, com barra e a variação da semana, para o grupo geral.",
+      "PDF de acompanhamento do Time Inovação: progresso (%) de cada projeto marcado abaixo e a variação da semana, para o grupo geral.",
   },
 };
 

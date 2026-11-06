@@ -287,7 +287,7 @@ export function formatWeeklyText(input: {
   projects: { name: string; pct: number; delta: number }[];
 }) {
   const lines: string[] = [];
-  lines.push(`*Inovação · Semana ${fmtDate(input.periodStart)} a ${fmtDate(input.periodEnd)}*`);
+  lines.push(`*Time Inovação · Semana ${fmtDate(input.periodStart)} a ${fmtDate(input.periodEnd)}*`);
   const rows = [...input.projects].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   if (!rows.length) {
     lines.push("", "Nenhum projeto marcado para o relatório semanal.");
@@ -297,6 +297,46 @@ export function formatWeeklyText(input: {
     lines.push("", `*${p.name}*`, `${progressBar(p.pct)} ${p.pct}%${change}`);
   }
   return lines.join("\n");
+}
+
+/** "weekly:2026-W45" → 45 */
+export function weekNumberFromKey(key: string): number | null {
+  const m = /W(\d{1,2})$/.exec(key);
+  return m ? Number(m[1]) : null;
+}
+
+/** Legenda curta que vai junto com o PDF no grupo. */
+export function formatWeeklyCaption(input: {
+  periodStart: Date;
+  periodEnd: Date;
+  weekNumber: number | null;
+  projects: { pct: number; delta: number }[];
+}) {
+  const week = input.weekNumber ? `Semana ${input.weekNumber} · ` : "";
+  const lines = [
+    "*Time Inovação · Acompanhamento semanal*",
+    `${week}${fmtDate(input.periodStart)} a ${fmtDate(input.periodEnd)}`,
+    "",
+  ];
+  const n = input.projects.length;
+  if (!n) {
+    lines.push("Nenhum projeto marcado para o relatório semanal.");
+  } else {
+    const avg = Math.round(input.projects.reduce((s, p) => s + p.pct, 0) / n);
+    const advanced = input.projects.filter((p) => p.delta > 0).length;
+    lines.push(
+      `Progresso médio de ${avg}% em ${n} ${n === 1 ? "projeto" : "projetos"}` +
+        (advanced ? `; ${advanced} ${advanced === 1 ? "avançou" : "avançaram"} na semana.` : "."),
+      "O detalhe de cada projeto está no PDF."
+    );
+  }
+  return lines.join("\n");
+}
+
+/** Nome do arquivo no WhatsApp, só com caracteres simples. */
+export function weeklyPdfFileName(periodStart: Date, periodEnd: Date) {
+  const d = (x: Date) => fmtDate(x).replace("/", "-");
+  return `Time-Inovacao-Acompanhamento-${d(periodStart)}-a-${d(periodEnd)}.pdf`;
 }
 
 // ------------------------------------------------------------
