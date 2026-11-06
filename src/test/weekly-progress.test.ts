@@ -159,7 +159,8 @@ describe("legenda e arquivo do PDF", () => {
     );
   });
 
-  it("nome do arquivo sem acentos nem barras", () => {
-    expect(weeklyPdfFileName(week.start, week.end)).toBe("Time-Inovacao-Acompanhamento-31-10-a-06-11.pdf");
+  it("nome do arquivo com a semana do envio, sem barras", () => {
+    expect(weeklyPdfFileName(week.start, week.end, 45)).toBe("Time Inovação - Semana 45 - 31-10 a 06-11.pdf");
+    expect(weeklyPdfFileName(week.start, week.end, null)).toBe("Time Inovação - Semana 31-10 a 06-11.pdf");
   });
 });

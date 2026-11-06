@@ -304,7 +304,7 @@ async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
     weekNumber,
     projects: progress,
   });
-  const fileName = weeklyPdfFileName(period.start, period.end);
+  const fileName = weeklyPdfFileName(period.start, period.end, weekNumber);
 
   return {
     report_type: "weekly",

@@ -333,10 +333,14 @@ export function formatWeeklyCaption(input: {
   return lines.join("\n");
 }
 
-/** Nome do arquivo no WhatsApp, só com caracteres simples. */
-export function weeklyPdfFileName(periodStart: Date, periodEnd: Date) {
+/**
+ * Nome do arquivo no WhatsApp: a semana do envio, para o grupo achar fácil depois.
+ * "Time Inovação - Semana 45 - 31-10 a 06-11.pdf" (sem "/", que não pode em nome de arquivo).
+ */
+export function weeklyPdfFileName(periodStart: Date, periodEnd: Date, weekNumber: number | null) {
   const d = (x: Date) => fmtDate(x).replace("/", "-");
-  return `Time-Inovacao-Acompanhamento-${d(periodStart)}-a-${d(periodEnd)}.pdf`;
+  const week = weekNumber ? `Semana ${weekNumber} - ` : "Semana ";
+  return `Time Inovação - ${week}${d(periodStart)} a ${d(periodEnd)}.pdf`;
 }
 
 // ------------------------------------------------------------

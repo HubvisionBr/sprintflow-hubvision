@@ -22,7 +22,7 @@ describe("ReportPreviewDialog com PDF", () => {
           text: "*Time Inovação · Semana 31/10 a 06/11*",
           html: null,
           document: {
-            file_name: "Time-Inovacao-Acompanhamento-31-10-a-06-11.pdf",
+            file_name: "Time Inovação - Semana 45 - 31-10 a 06-11.pdf",
             mimetype: "application/pdf",
             base64: btoa("%PDF-1.7 teste"),
             caption: "*Time Inovação · Acompanhamento semanal*",
@@ -32,7 +32,7 @@ describe("ReportPreviewDialog com PDF", () => {
     );
     expect(screen.getByTitle("Pré-visualização do PDF").getAttribute("src")).toContain("blob:pdf-de-teste");
     const link = screen.getByRole("link", { name: /baixar pdf/i });
-    expect(link.getAttribute("download")).toBe("Time-Inovacao-Acompanhamento-31-10-a-06-11.pdf");
+    expect(link.getAttribute("download")).toBe("Time Inovação - Semana 45 - 31-10 a 06-11.pdf");
     expect(screen.getByText("*Time Inovação · Acompanhamento semanal*")).toBeTruthy();
   });
 
