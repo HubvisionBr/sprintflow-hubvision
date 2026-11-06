@@ -192,9 +192,11 @@ export default function Metrics() {
       setPreview({
         title: `Pré-visualização · ${reportMeta[type].title}`,
         subject: r.subject,
-        meta: r.period.label,
+        // O assunto do semanal já traz o período; não repete.
+        meta: r.subject.includes(r.period.label) ? undefined : r.period.label,
         text: r.text,
         html: r.html,
+        document: r.document ?? null,
         warning: r.warning,
       });
     } catch (e) {

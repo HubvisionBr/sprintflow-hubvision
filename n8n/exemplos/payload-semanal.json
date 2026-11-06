@@ -11,8 +11,14 @@
   "whatsapp_targets": [
     "ID_DO_GRUPO@g.us"
   ],
-  "subject": "Inovação · Semana 31/10 a 06/11",
-  "text": "*Inovação · Semana 31/10 a 06/11*\n\n*Hora Point*\n▓▓▓▓▓▓░░░░ 62% (+8% na semana)\n\n*Portal de Chamados*\n▓▓▓░░░░░░░ 35%\n\n*Régua V2*\n▓▓▓▓▓▓▓▓▓░ 90% (+15% na semana)",
+  "subject": "Time Inovação · Acompanhamento semanal · 31/10 a 06/11",
+  "text": "*Time Inovação · Semana 31/10 a 06/11*\n\n*Hora Point*\n▓▓▓▓▓▓░░░░ 62% (+8% na semana)\n\n*Portal de Chamados*\n▓▓▓░░░░░░░ 35%\n\n*Régua V2*\n▓▓▓▓▓▓▓▓▓░ 90% (+15% na semana)",
+  "document": {
+    "file_name": "Time Inovação - Semana 45 - 31-10 a 06-11.pdf",
+    "mimetype": "application/pdf",
+    "base64": "JVBERi0xLjcK... (o PDF inteiro em base64)",
+    "caption": "*Time Inovação · Acompanhamento semanal*\nSemana 45 · 31/10 a 06/11\n\nProgresso médio de 62% em 3 projetos; 2 avançaram na semana.\nO detalhe de cada projeto está no PDF."
+  },
   "metrics": {
     "projects": [
       {

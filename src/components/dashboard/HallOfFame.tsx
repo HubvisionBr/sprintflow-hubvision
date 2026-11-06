@@ -65,15 +65,17 @@ export function HallOfFame() {
     staleTime: 5 * 60_000,
   });
 
-  const profileOf = (id: string): Profile | undefined => profiles.get(id);
+  // Quem não é admin não enxerga todos os perfis; o Hall traz nome e foto de quem aparece nele.
+  const hallPeople = useMemo(() => new Map((data?.people ?? []).map((p) => [p.id, p as Profile])), [data]);
+  const profileOf = (id: string): Profile | undefined => profiles.get(id) ?? hallPeople.get(id);
   const fullName = (id: string) => shortName(profileLabel(profileOf(id), ""));
   const nameOf = (id: string) => (id === user?.id ? "Você" : fullName(id));
 
   const standings = useMemo(
     () => rankStandings(data?.current.trophies ?? [], fullName),
-    // fullName depende só do índice de perfis
+    // fullName depende só dos perfis
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, profiles]
+    [data, profiles, hallPeople]
   );
 
   if (isLoading) return <Skeleton className="mb-6 h-[88px] rounded-xl" />;

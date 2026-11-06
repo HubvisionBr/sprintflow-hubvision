@@ -12,6 +12,7 @@ const PAYLOAD_EXAMPLE = `{
   "whatsapp_targets": ["5511999990000", "5511988880000"],   // semanal: ["<id do grupo>@g.us"]
   "subject": "Resumo diário da equipe · 04/11",
   "text": "*RESUMO DIÁRIO · 04/11 (quarta-feira)*\\n\\n📊 *Visão geral*\\n...",
+  "document": null,                  // semanal: { "file_name": "...pdf", "mimetype": "application/pdf", "base64": "...", "caption": "..." }
   "metrics": { "done": 8, "hours": 12.5, "open": 5, "overdue": 2, "people": [...] }
 }`;
 
@@ -32,7 +33,8 @@ const steps = [
     body: (
       <>
         Nó <em>Code</em> que transforma <code>{"{{ $json.body.whatsapp_targets }}"}</code> em um item por número
-        (ou pelo grupo, no semanal), levando junto o <code>text</code>.
+        (ou pelo grupo, no semanal). O diário leva o <code>text</code>; o semanal leva o PDF de{" "}
+        <code>document</code> (em base64) e a legenda.
       </>
     ),
   },
@@ -41,8 +43,9 @@ const steps = [
     body: (
       <>
         Nó <em>HTTP Request</em> para a API de WhatsApp de vocês, que roda uma vez por item. Na Evolution API:{" "}
-        <code>POST /message/sendText/&lt;instância&gt;</code> com{" "}
-        <code>{'{ "number": "{{ $json.number }}", "text": "{{ $json.text }}" }'}</code>.
+        <code>POST /message/sendText/&lt;instância&gt;</code> para o texto e{" "}
+        <code>POST /message/sendMedia/&lt;instância&gt;</code> com <code>mediatype: "document"</code> para o PDF. O
+        fluxo pronto em <code>n8n/sprintflow-relatorios.workflow.json</code> já escolhe o certo.
       </>
     ),
   },

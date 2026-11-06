@@ -3,22 +3,26 @@ import {
   dailyPeriod,
   fmtDate,
   formatDailyText,
+  formatWeeklyCaption,
   formatWeeklyText,
   local,
   personName,
   pickActiveSprint,
   projectProgress,
+  weekNumberFromKey,
+  weeklyPdfFileName,
   weeklyPeriod,
   type ProgressItem,
   type ProgressSprint,
 } from "./format.ts";
+import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
 
 /**
  * Relatórios automáticos da equipe.
  *
  *   * daily  → resumo do dia da equipe toda, no WhatsApp privado de cada gestor.
- *   * weekly → progresso (%) de cada projeto marcado como "no relatório semanal"
- *              (os externos: Hora Point, Portal de Chamados…), com barra, para o grupo.
+ *   * weekly → PDF de acompanhamento do Time Inovação com o progresso (%) de cada projeto
+ *              marcado como "no relatório semanal", para o grupo geral (com legenda curta).
  *
  * O SprintFlow monta o conteúdo e entrega pronto para um webhook do n8n, que só faz o envio.
  * A configuração (horário, dias, destinatários, webhook) fica em public.report_settings e
@@ -75,8 +79,10 @@ type Report = {
   subject: string;
   text: string;
   html: string | null;
+  /** Semanal: o PDF que vai como documento no WhatsApp, com uma legenda curta. */
+  document: { file_name: string; mimetype: "application/pdf"; base64: string; caption: string } | null;
   metrics: Record<string, unknown>;
-  /** Semanal sem nenhuma entrega: não vale a pena mandar para o grupo. */
+  /** Semanal sem nenhum projeto: não vale a pena mandar para o grupo. */
   empty: boolean;
 };
 
@@ -230,6 +236,7 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
       overdue: overdue.length,
       people,
     },
+    document: null,
     empty: false,
   };
 }
@@ -289,16 +296,33 @@ async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
     .filter((p) => p.total > 0);
 
   const periodLabel = `${fmtDate(period.start)} a ${fmtDate(period.end)}`;
+  const weekNumber = weekNumberFromKey(period.key);
+  const pdf = await renderWeeklyPdf({
+    periodStart: period.start,
+    periodEnd: period.end,
+    generatedAt: now,
+    weekNumber,
+    projects: progress,
+  });
+  const fileName = weeklyPdfFileName(period.start, period.end, weekNumber);
 
   return {
     report_type: "weekly",
     channel: "whatsapp",
     period: { key: period.key, start: period.start.toISOString(), end: period.end.toISOString(), label: periodLabel },
-    subject: `Inovação · Semana ${periodLabel}`,
+    subject: `Time Inovação · Acompanhamento semanal · ${periodLabel}`,
+    // Versão em texto: fica no histórico e serve de reserva se o n8n ainda não manda o PDF.
     text: formatWeeklyText({ periodStart: period.start, periodEnd: period.end, projects: progress }),
     html: null,
+    document: {
+      file_name: fileName,
+      mimetype: "application/pdf",
+      base64: toBase64(pdf),
+      caption: formatWeeklyCaption({ periodStart: period.start, periodEnd: period.end, weekNumber, projects: progress }),
+    },
     metrics: {
       projects: progress.map(({ name, pct, delta, done, total, sprint }) => ({ name, pct, delta, done, total, sprint })),
+      pdf: { file_name: fileName, bytes: pdf.length },
     },
     // Sem nenhum projeto para mostrar, o envio automático é pulado.
     empty: progress.length === 0,
@@ -371,9 +395,12 @@ async function deliver(
         whatsapp_targets: recipients,
         subject: report.subject,
         text: report.text,
+        // Semanal: o n8n manda o PDF como documento (sendMedia), com a legenda.
+        document: report.document,
         metrics: report.metrics,
       }),
-      signal: AbortSignal.timeout(20_000),
+      // O n8n só responde depois de entregar; com o PDF a Evolution demora um pouco mais.
+      signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) {
       error = `O n8n respondeu ${res.status}: ${(await res.text()).slice(0, 300)}`;
