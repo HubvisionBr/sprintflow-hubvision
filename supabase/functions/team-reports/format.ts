@@ -207,6 +207,99 @@ export function formatDailyText(input: {
 }
 
 // ------------------------------------------------------------
+// Relatório semanal: progresso de cada projeto, com barra
+// ------------------------------------------------------------
+
+export type ProgressItem = {
+  status: string;
+  sprint_id: string | null;
+  created_at: string;
+  /** Quando chegou em "Concluído" pela última vez (null se não está concluída). */
+  done_at: string | null;
+};
+
+export type ProgressSprint = { id: string; start_date: string; end_date: string; status: string };
+
+/**
+ * Sprint que vale para o progresso: uma não concluída. Se houver mais de uma, a que está
+ * no ar hoje; se nenhuma estiver, a que começou por último.
+ */
+export function pickActiveSprint<T extends ProgressSprint>(sprints: T[], now: Date): T | null {
+  const open = sprints.filter((s) => s.status !== "completed");
+  if (!open.length) return null;
+  const today = isoDay(now);
+  const running = open.filter((s) => s.start_date <= today && today <= s.end_date);
+  const pool = running.length ? running : open;
+  return [...pool].sort((a, b) => b.start_date.localeCompare(a.start_date))[0];
+}
+
+/**
+ * Progresso de um projeto agora e no começo da semana. Com sprint ativa, conta só as
+ * tarefas dela; sem sprint, todas as tarefas do projeto. Sprint que começou dentro da
+ * semana parte de 0%.
+ */
+export function projectProgress(
+  items: ProgressItem[],
+  sprint: Pick<ProgressSprint, "id" | "start_date"> | null,
+  weekStart: Date
+) {
+  const scope = sprint ? items.filter((i) => i.sprint_id === sprint.id) : items;
+  const total = scope.length;
+  const done = scope.filter((i) => i.status === "done").length;
+  const pct = percent(done, total);
+
+  let previousPct = 0;
+  const sprintIsNew = sprint && new Date(`${sprint.start_date}T00:00:00-03:00`).getTime() >= weekStart.getTime();
+  if (!sprintIsNew) {
+    const before = scope.filter((i) => new Date(i.created_at).getTime() < weekStart.getTime());
+    const doneBefore = before.filter(
+      (i) => i.status === "done" && i.done_at && new Date(i.done_at).getTime() < weekStart.getTime()
+    ).length;
+    previousPct = percent(doneBefore, before.length);
+  }
+
+  return { total, done, pct, previousPct, delta: pct - previousPct };
+}
+
+/**
+ * % arredondado, mas 100% só com tudo concluído e 0% só sem nada concluído
+ * (99,6% vira 99%, não 100%).
+ */
+function percent(done: number, total: number) {
+  if (!total || !done) return 0;
+  if (done >= total) return 100;
+  return Math.min(99, Math.max(1, Math.round((done / total) * 100)));
+}
+
+/** 62 → "▓▓▓▓▓▓░░░░": 10 blocos, cada um vale 10%; um bloco só enche quando completa. */
+export function progressBar(pct: number) {
+  const filled = Math.max(0, Math.min(10, Math.floor(pct / 10)));
+  return "▓".repeat(filled) + "░".repeat(10 - filled);
+}
+
+/**
+ * Texto do semanal para o grupo geral: só o progresso de cada projeto, sem tarefas nem
+ * nomes. A variação aparece só quando o projeto andou na semana.
+ */
+export function formatWeeklyText(input: {
+  periodStart: Date;
+  periodEnd: Date;
+  projects: { name: string; pct: number; delta: number }[];
+}) {
+  const lines: string[] = [];
+  lines.push(`*Inovação · Semana ${fmtDate(input.periodStart)} a ${fmtDate(input.periodEnd)}*`);
+  const rows = [...input.projects].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  if (!rows.length) {
+    lines.push("", "Nenhum projeto marcado para o relatório semanal.");
+  }
+  for (const p of rows) {
+    const change = p.delta > 0 ? ` (+${p.delta}% na semana)` : "";
+    lines.push("", `*${p.name}*`, `${progressBar(p.pct)} ${p.pct}%${change}`);
+  }
+  return lines.join("\n");
+}
+
+// ------------------------------------------------------------
 // Destinos do WhatsApp
 // ------------------------------------------------------------
 

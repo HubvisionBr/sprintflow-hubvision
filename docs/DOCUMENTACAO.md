@@ -318,7 +318,7 @@ Só o Admin vê, abaixo, a seção **Relatórios automáticos**, com dois relat�
 | Relatório | Canal | Conteúdo | Padrão |
 | :-- | :-- | :-- | :-- |
 | **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e horas) e, por pessoa, quantas concluiu com as horas e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
-| **Relatório semanal** | WhatsApp, no grupo geral | O que foi entregue nos últimos 7 dias nos projetos marcados para o relatório semanal, mais o que está em andamento neles. | 17h, sexta |
+| **Relatório semanal** | WhatsApp, no grupo geral | Só o progresso de cada projeto marcado para o semanal: uma barra de 10 blocos, o % e, quando o projeto andou, a variação da semana. O % é o da sprint ativa (tarefas dela concluídas) ou, sem sprint, o do projeto inteiro. Sem lista de tarefas e sem nomes. | 17h, sexta |
 
 Os dois começam desligados. Em cada cartão:
 
@@ -333,7 +333,7 @@ Ainda na seção:
 
 - **Projetos no relatório semanal** — marque os projetos externos que entram no semanal. Os demais são internos e ficam de fora.
 - **Como ligar no n8n** — passo a passo e exemplo do que chega no webhook.
-- **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhuma entrega é pulado, sem mandar nada ao grupo.
+- **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhum projeto marcado (ou só com projetos sem tarefas) é pulado, sem mandar nada ao grupo.
 
 #### 3. Chave da Automação IA
 

@@ -46,7 +46,7 @@ export function WeeklyProjectsCard({ projects }: { projects: ReportProject[] }) 
       <div className="mb-4">
         <h3 className="font-semibold">Projetos no relatório semanal</h3>
         <p className="text-xs text-muted-foreground">
-          Só as entregas dos projetos ligados aqui vão para o grupo geral. O resto é tratado como interno.
+          Só o progresso dos projetos ligados aqui vai para o grupo geral. O resto é tratado como interno.
           {" "}
           {included === 0 ? "Nenhum projeto ligado ainda." : `${included} ligado${included > 1 ? "s" : ""}.`}
         </p>

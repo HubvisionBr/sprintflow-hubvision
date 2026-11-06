@@ -3,18 +3,22 @@ import {
   dailyPeriod,
   fmtDate,
   formatDailyText,
+  formatWeeklyText,
   local,
   personName,
-  plural,
+  pickActiveSprint,
+  projectProgress,
   weeklyPeriod,
+  type ProgressItem,
+  type ProgressSprint,
 } from "./format.ts";
 
 /**
  * Relatórios automáticos da equipe.
  *
  *   * daily  → resumo do dia da equipe toda, no WhatsApp privado de cada gestor.
- *   * weekly → o que foi entregue nos projetos marcados como "no relatório semanal"
- *              (os externos: Hora Point, Portal de Chamados…), em texto para o WhatsApp.
+ *   * weekly → progresso (%) de cada projeto marcado como "no relatório semanal"
+ *              (os externos: Hora Point, Portal de Chamados…), com barra, para o grupo.
  *
  * O SprintFlow monta o conteúdo e entrega pronto para um webhook do n8n, que só faz o envio.
  * A configuração (horário, dias, destinatários, webhook) fica em public.report_settings e
@@ -94,6 +98,23 @@ const ITEM_COLUMNS = "id, title, project_id, assignee_id, user_id, status, actua
  * depois de `start` tem updated_at depois disso; o momento exato vem do histórico de
  * atividades, ou de updated_at quando a tarefa não tem histórico.
  */
+/** Última vez que cada tarefa chegou em "Concluído" (se foi e voltou, vale a última). */
+async function fetchLastDone(admin: SupabaseClient, ids: string[]) {
+  const lastDone = new Map<string, { at: string; by: string | null }>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: acts, error } = await admin
+      .from("roadmap_item_activity")
+      .select("roadmap_item_id, user_id, created_at")
+      .eq("to_value", "done")
+      .in("action", ["created", "status_change"])
+      .in("roadmap_item_id", ids.slice(i, i + 200))
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    for (const a of acts ?? []) lastDone.set(a.roadmap_item_id, { at: a.created_at, by: a.user_id });
+  }
+  return lastDone;
+}
+
 async function fetchDone(admin: SupabaseClient, start: Date, end: Date): Promise<DoneItem[]> {
   const { data: candidates, error } = await admin
     .from("roadmap_items")
@@ -103,20 +124,7 @@ async function fetchDone(admin: SupabaseClient, start: Date, end: Date): Promise
     .limit(5000);
   if (error) throw error;
 
-  // Se a tarefa foi e voltou, vale a última vez que chegou em "Concluído".
-  const lastDone = new Map<string, { at: string; by: string | null }>();
-  const ids = (candidates ?? []).map((c) => c.id as string);
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data: acts, error: actsErr } = await admin
-      .from("roadmap_item_activity")
-      .select("roadmap_item_id, user_id, created_at")
-      .eq("to_value", "done")
-      .in("action", ["created", "status_change"])
-      .in("roadmap_item_id", ids.slice(i, i + 200))
-      .order("created_at", { ascending: true });
-    if (actsErr) throw actsErr;
-    for (const a of acts ?? []) lastDone.set(a.roadmap_item_id, { at: a.created_at, by: a.user_id });
-  }
+  const lastDone = await fetchLastDone(admin, (candidates ?? []).map((c) => c.id as string));
 
   const items: DoneItem[] = [];
   for (const c of (candidates ?? []) as (Item & { updated_at: string })[]) {
@@ -227,73 +235,73 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
 }
 
 // ------------------------------------------------------------
-// Relatório semanal (texto para o grupo de WhatsApp)
+// Relatório semanal (progresso por projeto, para o grupo de WhatsApp)
 // ------------------------------------------------------------
 
 async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
   const period = weeklyPeriod(now);
-  const [doneAll, openAll, { projects }] = await Promise.all([
-    fetchDone(admin, period.start, period.end),
-    fetchOpen(admin),
-    fetchLookups(admin),
-  ]);
-
+  const { projects } = await fetchLookups(admin);
   // Só o que não é interno: projetos marcados para o relatório semanal.
-  const isPublic = (it: Item) => !!it.project_id && !!projects.get(it.project_id)?.in_weekly_report;
-  const done = doneAll.filter(isPublic);
-  const open = openAll.filter(isPublic);
+  const marked = [...projects.values()].filter((p) => p.in_weekly_report);
+  const ids = marked.map((p) => p.id);
 
-  const byProject = new Map<string, { name: string; done: Item[]; open: Item[] }>();
-  const group = (id: string) => {
-    if (!byProject.has(id)) byProject.set(id, { name: projects.get(id)!.name, done: [], open: [] });
-    return byProject.get(id)!;
-  };
-  for (const it of done) group(it.project_id!).done.push(it);
-  for (const it of open) group(it.project_id!).open.push(it);
-  const groups = [...byProject.values()]
-    .filter((g) => g.done.length)
-    .sort((a, b) => b.done.length - a.done.length || a.name.localeCompare(b.name));
+  const [{ data: items, error: itemsErr }, { data: sprints, error: sprintsErr }] = ids.length
+    ? await Promise.all([
+        admin
+          .from("roadmap_items")
+          .select("id, project_id, sprint_id, status, created_at, updated_at")
+          .in("project_id", ids)
+          .limit(20000),
+        admin
+          .from("sprints")
+          .select("id, project_id, start_date, end_date, status")
+          .in("project_id", ids)
+          .neq("status", "completed"),
+      ])
+    : [{ data: [], error: null }, { data: [], error: null }];
+  if (itemsErr) throw itemsErr;
+  if (sprintsErr) throw sprintsErr;
+
+  type Row = { id: string; project_id: string; sprint_id: string | null; status: string; created_at: string; updated_at: string };
+  const rows = (items ?? []) as Row[];
+  const lastDone = await fetchLastDone(
+    admin,
+    rows.filter((r) => r.status === "done").map((r) => r.id)
+  );
+
+  const progress = marked
+    .map((p) => {
+      const own: ProgressItem[] = rows
+        .filter((r) => r.project_id === p.id)
+        .map((r) => ({
+          status: r.status,
+          sprint_id: r.sprint_id,
+          created_at: r.created_at,
+          done_at: r.status === "done" ? lastDone.get(r.id)?.at ?? r.updated_at : null,
+        }));
+      const sprint = pickActiveSprint(
+        ((sprints ?? []) as (ProgressSprint & { project_id: string })[]).filter((s) => s.project_id === p.id),
+        now
+      );
+      return { name: p.name, sprint: !!sprint, ...projectProgress(own, sprint, period.start) };
+    })
+    // Projeto sem nenhuma tarefa (no escopo) não tem progresso para mostrar.
+    .filter((p) => p.total > 0);
 
   const periodLabel = `${fmtDate(period.start)} a ${fmtDate(period.end)}`;
-  const subject = `Inovação · Resumo da semana (${periodLabel})`;
-
-  // Formatação do WhatsApp: *negrito*, _itálico_.
-  const lines: string[] = [];
-  lines.push("*Equipe de Inovação · Resumo da semana*");
-  lines.push(`_${periodLabel}_`);
-  if (!groups.length) {
-    lines.push("", "Nenhuma entrega registrada nos projetos nesta semana.");
-  }
-  for (const g of groups) {
-    lines.push("", `*${g.name}* — ${plural(g.done.length, "entrega", "entregas")}`);
-    for (const it of g.done) lines.push(`• ${it.title}`);
-  }
-  const inProgress = [...byProject.values()].filter((g) => g.open.length);
-  if (groups.length && inProgress.length) {
-    lines.push("", "*Em andamento*");
-    for (const g of inProgress) {
-      const shown = g.open.slice(0, 5);
-      for (const it of shown) lines.push(`• ${g.name}: ${it.title}`);
-      if (g.open.length > shown.length) lines.push(`• ${g.name}: +${g.open.length - shown.length} outras`);
-    }
-  }
-  if (groups.length) {
-    lines.push("", `Total: ${plural(done.length, "entrega", "entregas")} na semana.`);
-  }
 
   return {
     report_type: "weekly",
     channel: "whatsapp",
     period: { key: period.key, start: period.start.toISOString(), end: period.end.toISOString(), label: periodLabel },
-    subject,
-    text: lines.join("\n"),
+    subject: `Inovação · Semana ${periodLabel}`,
+    text: formatWeeklyText({ periodStart: period.start, periodEnd: period.end, projects: progress }),
     html: null,
     metrics: {
-      done: done.length,
-      open: open.length,
-      projects: groups.map((g) => ({ name: g.name, done: g.done.length, open: g.open.length })),
+      projects: progress.map(({ name, pct, delta, done, total, sprint }) => ({ name, pct, delta, done, total, sprint })),
     },
-    empty: done.length === 0,
+    // Sem nenhum projeto para mostrar, o envio automático é pulado.
+    empty: progress.length === 0,
   };
 }
 
