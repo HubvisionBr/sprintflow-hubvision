@@ -15,6 +15,7 @@ const daily: ReportSettings = {
   whatsapp_target: null,
   webhook_url: null,
   webhook_secret: null,
+  message_text: null,
   updated_at: "2026-11-04T00:00:00Z",
   updated_by: null,
 };
@@ -22,7 +23,7 @@ const daily: ReportSettings = {
 const renderCard = (settings: ReportSettings) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <ReportSettingsCard settings={settings} lastRun={undefined} onPreview={() => {}} />
+      <ReportSettingsCard settings={settings} onPreview={() => {}} />
     </QueryClientProvider>
   );
 
@@ -47,5 +48,39 @@ describe("ReportSettingsCard (diário)", () => {
       target: { value: "(11) 99999-0000\n(21) 98888-7777" },
     });
     expect(save).toBeEnabled();
+  });
+});
+
+describe("ReportSettingsCard (mensagem personalizada)", () => {
+  const custom: ReportSettings = {
+    ...daily,
+    report_type: "custom",
+    send_hour: 17,
+    weekdays: [5],
+    recipients: [],
+    whatsapp_target: null,
+    message_text: "Bom fim de semana!",
+  };
+
+  const renderCustom = (suggestedGroup?: string) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReportSettingsCard settings={custom} onPreview={() => {}} suggestedGroup={suggestedGroup} />
+      </QueryClientProvider>
+    );
+
+  it("mostra a mensagem salva e libera o Salvar quando o texto muda", () => {
+    renderCustom();
+    const save = screen.getByRole("button", { name: /salvar/i });
+    expect(screen.getByLabelText("Mensagem")).toHaveValue("Bom fim de semana!");
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Mensagem"), { target: { value: "Reunião às 9h na segunda." } });
+    expect(save).toBeEnabled();
+  });
+
+  it("preenche o grupo do semanal com um clique", () => {
+    renderCustom("120363000000000000@g.us");
+    fireEvent.click(screen.getByRole("button", { name: "Usar o grupo do semanal" }));
+    expect(screen.getByLabelText("Grupo do WhatsApp")).toHaveValue("120363000000000000@g.us");
   });
 });

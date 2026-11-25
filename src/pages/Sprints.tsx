@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/PageHeader";
+import { CompleteSprintDialog, type SprintToClose } from "@/components/CompleteSprintDialog";
 import { SprintTrophies } from "@/components/SprintTrophies";
 import { useProject } from "@/hooks/useProject";
 import { useGoBack } from "@/hooks/useGoBack";
@@ -79,6 +80,7 @@ export default function Sprints() {
   const navigate = useNavigate();
   const goBack = useGoBack("/sprints");
   const [trophySprint, setTrophySprint] = useState<{ id: string; title: string } | null>(null);
+  const [closingSprint, setClosingSprint] = useState<SprintToClose | null>(null);
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get("project");
 
@@ -262,30 +264,8 @@ export default function Sprints() {
                     <DropdownMenuItem onSelect={() => setEditing(sprint)}>
                       <Pencil className="mr-2 h-4 w-4" /> Editar
                     </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        updateMutation.mutate(
-                          {
-                            id: sprint.id,
-                            status: "completed",
-                            finished_at: new Date().toISOString(),
-                          },
-                          // ao fechar a sprint, só um aviso discreto com atalho para os troféus;
-                          // quem quiser ver abre, ninguém é interrompido
-                          {
-                            onSuccess: () =>
-                              toast.success("Sprint concluída", {
-                                description: sprint.title,
-                                action: {
-                                  label: "Ver troféus",
-                                  onClick: () => setTrophySprint({ id: sprint.id, title: sprint.title }),
-                                },
-                              }),
-                          }
-                        )
-                      }
-                    >
-                      <CheckCircle className="mr-2 h-4 w-4 text-success" /> Concluir sprint
+                    <DropdownMenuItem onSelect={() => setClosingSprint(sprint)}>
+                      <CheckCircle className="mr-2 h-4 w-4 text-success" /> Encerrar sprint
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
@@ -532,6 +512,21 @@ export default function Sprints() {
         )}
 
         <SprintTrophies sprint={trophySprint} onOpenChange={(o) => !o && setTrophySprint(null)} />
+        <CompleteSprintDialog
+          sprint={closingSprint}
+          onOpenChange={(o) => !o && setClosingSprint(null)}
+          // ao fechar a sprint, só um aviso discreto com atalho para os troféus;
+          // quem quiser ver abre, ninguém é interrompido
+          onCompleted={(closed) =>
+            toast.success("Sprint encerrada", {
+              description: closed.title,
+              action: {
+                label: "Ver troféus",
+                onClick: () => setTrophySprint({ id: closed.id, title: closed.title }),
+              },
+            })
+          }
+        />
 
         {/* Edit dialog */}
         <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>

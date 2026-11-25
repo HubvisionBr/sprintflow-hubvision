@@ -1,9 +1,9 @@
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { normalizeWhatsapp } from "../../supabase/functions/team-reports/format";
+import { local, normalizeWhatsapp } from "../../supabase/functions/team-reports/format";
 
-export type ReportType = "daily" | "weekly";
+export type ReportType = "daily" | "weekly" | "custom";
 export type ReportSettings = Tables<"report_settings">;
 export type ReportRun = Tables<"report_runs">;
 
@@ -35,7 +35,16 @@ export const reportMeta: Record<ReportType, { title: string; channel: string; de
     description:
       "PDF de acompanhamento do Time Inovação: progresso (%) de cada projeto marcado abaixo e a variação da semana, para o grupo geral.",
   },
+  custom: {
+    title: "Mensagem personalizada",
+    channel: "WhatsApp · grupo",
+    description:
+      "Um texto que você escreve aqui e sai sozinho para o grupo escolhido, nos dias e horário marcados (ex.: toda sexta).",
+  },
 };
+
+/** Ordem dos cartões na tela Métricas. */
+export const reportOrder: ReportType[] = ["daily", "weekly", "custom"];
 
 export const weekdayShort = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
@@ -72,4 +81,98 @@ export function parseWhatsappNumbers(input: string) {
 export function formatWhatsapp(n: string) {
   const m = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(n);
   return m ? `+55 (${m[1]}) ${m[2]}-${m[3]}` : n;
+}
+
+// ------------------------------------------------------------
+// Histórico de envios
+// ------------------------------------------------------------
+
+/** O que a lista precisa. O conteúdo (texto/HTML) é pesado e só vem ao abrir um envio. */
+const RUN_LIST_COLUMNS = "id, created_at, report_type, trigger, status, error, recipients, subject";
+
+export type ReportRunSummary = Pick<
+  ReportRun,
+  "id" | "created_at" | "report_type" | "trigger" | "status" | "error" | "recipients" | "subject"
+>;
+
+export const RUNS_PAGE_SIZE = 10;
+
+/** Uma página do histórico, do mais novo para o mais antigo, com o total para a paginação. */
+export async function fetchReportRunsPage(page: number, type: ReportType | "all", pageSize = RUNS_PAGE_SIZE) {
+  const from = page * pageSize;
+  let query = supabase
+    .from("report_runs")
+    .select(RUN_LIST_COLUMNS, { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range(from, from + pageSize - 1);
+  if (type !== "all") query = query.eq("report_type", type);
+  const { data, error, count } = await query;
+  if (error) throw error;
+  return { rows: (data ?? []) as ReportRunSummary[], total: count ?? 0 };
+}
+
+/** O último envio de cada relatório (o rodapé de cada cartão). Uma linha por tipo. */
+export async function fetchLastRuns() {
+  const results = await Promise.all(
+    reportOrder.map((type) =>
+      supabase
+        .from("report_runs")
+        .select(RUN_LIST_COLUMNS)
+        .eq("report_type", type)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    )
+  );
+  const map = new Map<string, ReportRunSummary>();
+  for (const { data, error } of results) {
+    if (error) throw error;
+    if (data) map.set(data.report_type, data as ReportRunSummary);
+  }
+  return map;
+}
+
+/** O conteúdo exato que foi para o n8n, só quando alguém abre o envio. */
+export async function fetchReportRunContent(id: string) {
+  const { data, error } = await supabase
+    .from("report_runs")
+    .select("content_text, content_html")
+    .eq("id", id)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+// ------------------------------------------------------------
+// Agenda e pendências (resumo do topo da aba Disparos)
+// ------------------------------------------------------------
+
+/**
+ * Próximo envio automático, no fuso de Brasília: "hoje às 17h", "amanhã às 08h" ou
+ * "sex, 28/11 às 17h". O cron roda no começo de cada hora, então a hora atual já passou.
+ */
+export function nextSendLabel(weekdays: number[], hour: number, now = new Date()): string | null {
+  if (!weekdays.length) return null;
+  const p = local(now);
+  const hh = `${String(hour).padStart(2, "0")}h`;
+  for (let k = 0; k <= 7; k++) {
+    if (!weekdays.includes((p.weekday + k) % 7)) continue;
+    if (k === 0 && p.hour >= hour) continue;
+    if (k === 0) return `hoje às ${hh}`;
+    if (k === 1) return `amanhã às ${hh}`;
+    const d = local(new Date(now.getTime() + k * 86400_000));
+    const dm = `${String(d.d).padStart(2, "0")}/${String(d.m + 1).padStart(2, "0")}`;
+    return `${weekdayShort[d.weekday].toLowerCase()}, ${dm} às ${hh}`;
+  }
+  return null;
+}
+
+/** O que falta para o disparo sair (o mesmo que a edge function confere). */
+export function configProblem(s: ReportSettings): string | null {
+  if (!s.webhook_url) return "Falta o webhook do n8n";
+  if (s.report_type === "daily" ? !s.recipients.length : !s.whatsapp_target) {
+    return s.report_type === "daily" ? "Falta o WhatsApp dos gestores" : "Falta o grupo do WhatsApp";
+  }
+  if (s.report_type === "custom" && !s.message_text?.trim()) return "Falta escrever a mensagem";
+  return null;
 }

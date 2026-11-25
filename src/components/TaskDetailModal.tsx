@@ -53,7 +53,11 @@ import {
   ArrowDown,
   CircleDot,
   CheckCircle2,
+  GitBranch,
+  RotateCcw,
+  Timer,
 } from "lucide-react";
+import { branchName, taskKey } from "@/lib/task-key";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -98,11 +102,32 @@ interface TaskMeta {
   updated_at: string | null;
   due_date: string | null;
   project_name: string | null;
+  /** Chave legível (PC-12); null antes da migration da Onda 1. */
+  task_key: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  carry_over_count: number;
   dependency: RelatedTask | null;
   dependents: RelatedTask[];
 }
 
 /* ---------- helpers ---------- */
+
+function copyText(text: string, message: string) {
+  navigator.clipboard
+    .writeText(text)
+    .then(() => toast.success(message, { description: text, duration: 2000 }))
+    .catch(() => toast.error("Não foi possível copiar."));
+}
+
+/** Do início ao fim (ou até agora): "3 dias", "5 h", "menos de 1 h". */
+function cycleLabel(startedAt: string, completedAt: string | null) {
+  const ms = new Date(completedAt ?? Date.now()).getTime() - new Date(startedAt).getTime();
+  const hours = ms / 3_600_000;
+  if (hours < 1) return completedAt ? "menos de 1 h" : "começou agora";
+  const text = hours < 24 ? `${Math.round(hours)} h` : `${Math.round(hours / 24)} dia${Math.round(hours / 24) > 1 ? "s" : ""}`;
+  return completedAt ? text : `há ${text}`;
+}
 
 function relativeTime(iso?: string | null) {
   if (!iso) return null;
@@ -259,7 +284,8 @@ export function TaskDetailModal({
     enabled: !!task?.id && open,
     queryFn: async () => {
       const { data: row, error } = await (supabase.from("roadmap_items") as any)
-        .select("created_at, updated_at, due_date, project_id, depends_on_task_id")
+        // "*": funciona antes e depois da migration da Onda 1 (chave e datas do fluxo).
+        .select("*")
         .eq("id", task!.id)
         .maybeSingle();
       if (error) throw error;
@@ -267,7 +293,7 @@ export function TaskDetailModal({
 
       const [projectRes, depRes, dependentsRes] = await Promise.all([
         row.project_id
-          ? (supabase.from("projects") as any).select("name").eq("id", row.project_id).maybeSingle()
+          ? (supabase.from("projects") as any).select("*").eq("id", row.project_id).maybeSingle()
           : Promise.resolve({ data: null }),
         row.depends_on_task_id
           ? (supabase.from("roadmap_items") as any)
@@ -286,6 +312,10 @@ export function TaskDetailModal({
         updated_at: row.updated_at ?? null,
         due_date: row.due_date ?? null,
         project_name: projectRes?.data?.name ?? null,
+        task_key: taskKey(projectRes?.data?.task_prefix, row.task_number),
+        started_at: row.started_at ?? null,
+        completed_at: row.completed_at ?? null,
+        carry_over_count: row.carry_over_count ?? 0,
         dependency: (depRes?.data as RelatedTask) ?? null,
         dependents: (dependentsRes?.data ?? []) as RelatedTask[],
       };
@@ -413,6 +443,27 @@ export function TaskDetailModal({
 
             {/* Badges abaixo do título */}
             <div className="flex flex-wrap items-center gap-2 pr-8">
+              {meta?.task_key && (
+                <div className="inline-flex h-7 items-center overflow-hidden rounded-full border border-border text-xs">
+                  <button
+                    type="button"
+                    onClick={() => copyText(meta.task_key!, "Chave copiada")}
+                    className="h-full px-2.5 font-mono font-medium transition-colors hover:bg-muted"
+                    title="Copiar a chave"
+                  >
+                    {meta.task_key}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyText(branchName(meta.task_key!, task.title), "Nome da branch copiado")}
+                    className="flex h-full items-center border-l border-border px-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    title={`Copiar nome da branch: ${branchName(meta.task_key, task.title)}`}
+                    aria-label="Copiar nome da branch"
+                  >
+                    <GitBranch className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <Select
                 value={task.priority}
                 onValueChange={(v) => patchMutation.mutate({ priority: v })}
@@ -653,6 +704,22 @@ export function TaskDetailModal({
                   <DetailRow icon={CalendarDays} label="Prazo">
                     <span className="text-[15px]">
                       {new Date(meta.due_date).toLocaleDateString("pt-BR")}
+                    </span>
+                  </DetailRow>
+                )}
+
+                {meta?.started_at && (
+                  <DetailRow icon={Timer} label={meta.completed_at ? "Tempo de ciclo" : "Em andamento"}>
+                    <span className="text-[15px]" title={`Começou em ${new Date(meta.started_at).toLocaleString("pt-BR")}`}>
+                      {cycleLabel(meta.started_at, meta.completed_at)}
+                    </span>
+                  </DetailRow>
+                )}
+
+                {!!meta?.carry_over_count && (
+                  <DetailRow icon={RotateCcw} label="Sobrou">
+                    <span className="text-[15px]">
+                      de {meta.carry_over_count} sprint{meta.carry_over_count > 1 ? "s" : ""}
                     </span>
                   </DetailRow>
                 )}

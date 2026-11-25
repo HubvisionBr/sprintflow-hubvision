@@ -156,6 +156,7 @@ export type Database = {
       }
       projects: {
         Row: {
+          task_prefix: string | null
           created_at: string
           description: string | null
           id: string
@@ -168,6 +169,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          task_prefix?: string | null
           created_at?: string
           description?: string | null
           id?: string
@@ -180,6 +182,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          task_prefix?: string | null
           created_at?: string
           description?: string | null
           id?: string
@@ -253,6 +256,7 @@ export type Database = {
       report_settings: {
         Row: {
           enabled: boolean
+          message_text: string | null
           recipients: string[]
           report_type: string
           send_hour: number
@@ -265,6 +269,7 @@ export type Database = {
         }
         Insert: {
           enabled?: boolean
+          message_text?: string | null
           recipients?: string[]
           report_type: string
           send_hour: number
@@ -277,6 +282,7 @@ export type Database = {
         }
         Update: {
           enabled?: boolean
+          message_text?: string | null
           recipients?: string[]
           report_type?: string
           send_hour?: number
@@ -329,6 +335,12 @@ export type Database = {
       }
       roadmap_items: {
         Row: {
+          task_number: number | null
+          started_at: string | null
+          completed_at: string | null
+          status_changed_at: string
+          carry_over_count: number
+          added_after_sprint_start: boolean
           actual_hours: number | null
           assignee_id: string | null
           attachment_path: string | null
@@ -350,6 +362,12 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          task_number?: number | null
+          started_at?: string | null
+          completed_at?: string | null
+          status_changed_at?: string
+          carry_over_count?: number
+          added_after_sprint_start?: boolean
           actual_hours?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
@@ -371,6 +389,12 @@ export type Database = {
           user_id: string
         }
         Update: {
+          task_number?: number | null
+          started_at?: string | null
+          completed_at?: string | null
+          status_changed_at?: string
+          carry_over_count?: number
+          added_after_sprint_start?: boolean
           actual_hours?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
@@ -460,6 +484,8 @@ export type Database = {
       }
       sprints: {
         Row: {
+          start_snapshot: Json | null
+          close_snapshot: Json | null
           created_at: string
           end_date: string
           finished_at: string | null
@@ -473,6 +499,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          start_snapshot?: Json | null
+          close_snapshot?: Json | null
           created_at?: string
           end_date: string
           finished_at?: string | null
@@ -486,6 +514,8 @@ export type Database = {
           user_id: string
         }
         Update: {
+          start_snapshot?: Json | null
+          close_snapshot?: Json | null
           created_at?: string
           end_date?: string
           finished_at?: string | null
@@ -631,6 +661,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      complete_sprint: {
+        Args: { _sprint_id: string; _destination?: string; _target_sprint_id?: string }
+        Returns: Json
+      }
       can_access_roadmap_item: {
         Args: { _item_id: string; _user_id: string }
         Returns: boolean

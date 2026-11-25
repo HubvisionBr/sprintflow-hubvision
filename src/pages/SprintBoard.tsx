@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -60,6 +60,7 @@ import {
 } from "@/lib/task-constants";
 import { useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
+import { staleDays, taskKey } from "@/lib/task-key";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { LiveTrophyRace } from "@/components/LiveTrophyRace";
 
@@ -75,7 +76,7 @@ export default function SprintBoard() {
   const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project");
   const goBack = useGoBack(projectId ? `/sprints?project=${projectId}` : "/sprints");
   const sprintId = searchParams.get("sprint");
@@ -159,6 +160,23 @@ export default function SprintBoard() {
     },
     enabled: !!sprintId,
   });
+
+  // Link direto para uma tarefa (?task=<id>, usado por "Minhas tarefas"): abre o detalhe
+  // uma vez e tira o parâmetro, para fechar o modal não reabrir.
+  const taskParam = searchParams.get("task");
+  useEffect(() => {
+    if (!taskParam || isLoading) return;
+    const found = items.find((i) => i.id === taskParam);
+    if (found) setSelectedTask(found);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("task");
+        return next;
+      },
+      { replace: true }
+    );
+  }, [taskParam, isLoading, items, setSearchParams]);
 
   // Todas as tarefas do projeto (para dependências entre tarefas)
   const { data: projectTasks = [] } = useQuery({
@@ -373,6 +391,8 @@ export default function SprintBoard() {
         className: priorityColors[item.priority],
       },
       blockedBy: blocker?.title,
+      keyLabel: taskKey(project?.task_prefix, item.task_number),
+      staleDays: staleDays(item.status, item.status_changed_at),
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,

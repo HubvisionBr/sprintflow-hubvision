@@ -20,6 +20,8 @@ export type MetricsItem = {
   estimated_hours: number | null;
   due_date: string | null;
   created_at: string;
+  /** Primeira saída de "A fazer" (migration da Onda 1); ausente em bancos antigos. */
+  started_at?: string | null;
 };
 
 export type DoneMetricsItem = MetricsItem & { done_at: string; done_by: string | null };
@@ -42,7 +44,8 @@ async function fetchDoneSince(from: string, to: string): Promise<DoneMetricsItem
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await supabase
       .from("roadmap_items")
-      .select(`${ITEM_COLUMNS}, updated_at`)
+      // "*": traz started_at (tempo de ciclo) quando a migration da Onda 1 já rodou.
+      .select("*")
       .eq("status", "done")
       .gte("updated_at", from)
       .order("updated_at", { ascending: true })
@@ -183,4 +186,28 @@ export function averageLeadTimeDays(done: DoneMetricsItem[]) {
     0
   );
   return Math.round((total / done.length / 86400_000) * 10) / 10;
+}
+
+/**
+ * Mediana de horas entre começar (sair de "A fazer") e concluir. Mediana em vez de média:
+ * uma tarefa esquecida por um mês não distorce o número do time. Tarefas registradas já
+ * concluídas (pela IA ou depois do fato: início e conclusão no mesmo minuto) ficam de fora,
+ * senão puxam o tempo de ciclo para zero.
+ */
+export function medianCycleTimeHours(done: DoneMetricsItem[]) {
+  const hours = done
+    .filter((it) => it.started_at)
+    .map((it) => (new Date(it.done_at).getTime() - new Date(it.started_at!).getTime()) / 3600_000)
+    .filter((h) => h >= 1 / 60)
+    .sort((a, b) => a - b);
+  if (!hours.length) return null;
+  const mid = Math.floor(hours.length / 2);
+  return hours.length % 2 ? hours[mid] : (hours[mid - 1] + hours[mid]) / 2;
+}
+
+/** 5 h, 1,5 dia, 12 dias. */
+export function formatCycleTime(hours: number) {
+  if (hours < 24) return `${Math.max(1, Math.round(hours))} h`;
+  const days = Math.round((hours / 24) * 10) / 10;
+  return `${days.toLocaleString("pt-BR")} dia${days >= 2 ? "s" : ""}`;
 }

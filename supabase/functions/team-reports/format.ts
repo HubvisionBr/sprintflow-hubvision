@@ -41,7 +41,7 @@ export function fmtDateTime(d: Date) {
   return `${fmtDate(d)} ${pad(p.hour)}:${pad(p.minute)}`;
 }
 
-function isoDay(d: Date) {
+export function isoDay(d: Date) {
   const p = local(d);
   return `${p.y}-${pad(p.m + 1)}-${pad(p.d)}`;
 }
@@ -107,7 +107,19 @@ export type DailyTask = {
   hours?: number | null;
   status?: string;
   due_date?: string | null;
+  /** Dias sem trocar de status (só Fazendo/Testando, a partir de STALE_AFTER_DAYS). */
+  stale_days?: number | null;
 };
+
+/** A partir de quantos dias sem trocar de status uma tarefa em andamento é "parada". */
+export const STALE_AFTER_DAYS = 3;
+
+/** Dias desde a última troca de status, só para tarefas em Fazendo/Testando; senão null. */
+export function staleDays(status: string, statusChangedAt: string | null | undefined, now = new Date()) {
+  if (!statusChangedAt || (status !== "in_progress" && status !== "testing")) return null;
+  const days = Math.floor((now.getTime() - new Date(statusChangedAt).getTime()) / 86_400_000);
+  return days >= STALE_AFTER_DAYS ? days : null;
+}
 
 export type DailyPerson = { name: string; done: number; hours: number; open: number; overdue: number };
 
@@ -178,6 +190,10 @@ export function formatDailyText(input: {
     `${plural(done.length, "concluída", "concluídas")} · ${open.length} em andamento · ${plural(overdue.length, "atrasada", "atrasadas")}`
   );
   lines.push(`${shortHours(totalHours)} registradas`);
+  const stale = open.filter((t) => t.stale_days);
+  if (stale.length) {
+    lines.push(`⏸️ ${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
+  }
 
   const list = (items: DailyTask[], max: number, icon: string, tail: (t: DailyTask) => string = () => "") => {
     for (const t of items.slice(0, max)) {
@@ -192,7 +208,18 @@ export function formatDailyText(input: {
     const head = [plural(p.done, "concluída", "concluídas")];
     if (p.done && p.hours) head.push(shortHours(p.hours));
     lines.push("", `*${p.name}* · ${head.join(" · ")}`);
-    list(p.lists.open, DAILY_LIMITS.open, "🔄");
+    // Paradas primeiro, para não sumirem no "+N tarefas".
+    const openSorted = [...p.lists.open].sort((a, b) => (b.stale_days ?? 0) - (a.stale_days ?? 0));
+    for (const t of openSorted.slice(0, DAILY_LIMITS.open)) {
+      lines.push(
+        t.stale_days
+          ? `⏸️ ${t.project} — ${t.title} (parada há ${t.stale_days} dias)`
+          : `🔄 ${t.project} — ${t.title}`
+      );
+    }
+    if (openSorted.length > DAILY_LIMITS.open) {
+      lines.push(`🔄 +${plural(openSorted.length - DAILY_LIMITS.open, "tarefa", "tarefas")}`);
+    }
     list(p.lists.overdue, DAILY_LIMITS.overdue, "⚠️", (t) =>
       t.due_date ? `venceu ${fmtDate(new Date(t.due_date))}` : ""
     );

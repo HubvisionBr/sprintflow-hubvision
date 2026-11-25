@@ -25,6 +25,7 @@ const pageLoaders = {
   DevTasksSync: () => import("./pages/DevTasksSync"),
   ActivityLog: () => import("./pages/ActivityLog"),
   Metrics: () => import("./pages/Metrics"),
+  MyTasks: () => import("./pages/MyTasks"),
   NotFound: () => import("./pages/NotFound"),
 };
 
@@ -40,6 +41,7 @@ const AdminPanel = lazy(pageLoaders.AdminPanel);
 const DevTasksSync = lazy(pageLoaders.DevTasksSync);
 const ActivityLog = lazy(pageLoaders.ActivityLog);
 const Metrics = lazy(pageLoaders.Metrics);
+const MyTasks = lazy(pageLoaders.MyTasks);
 const NotFound = lazy(pageLoaders.NotFound);
 
 // Depois que a primeira tela aparece, baixa as demais em segundo plano.
@@ -112,6 +114,7 @@ const App = () => {
                 <Route path="/admin" element={<ProtectedRoute><AdminPanel /></ProtectedRoute>} />
                 <Route path="/automacao-ia" element={<ProtectedRoute><DevTasksSync /></ProtectedRoute>} />
                 <Route path="/log" element={<ProtectedRoute><ActivityLog /></ProtectedRoute>} />
+                <Route path="/minhas-tarefas" element={<ProtectedRoute><MyTasks /></ProtectedRoute>} />
                 <Route path="/metricas" element={<ProtectedRoute><Metrics /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>

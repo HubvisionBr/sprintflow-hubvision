@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { formatDistanceToNow } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { Eye, MessageCircle, Save, Send, Users } from "lucide-react";
+import { ChevronDown, Eye, Link2, Save, Send } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,26 +36,30 @@ import {
   parseWhatsappNumbers,
   reportMeta,
   weekdayShort,
-  type ReportRun,
   type ReportSettings,
   type ReportType,
 } from "@/lib/team-reports";
-import { RunStatusBadge } from "./ReportRunsTable";
+import { dispatchAnchor, reportIcon } from "./dispatch";
 
 const hours = Array.from({ length: 24 }, (_, h) => h);
 
 export function ReportSettingsCard({
   settings,
-  lastRun,
   onPreview,
+  suggestedGroup,
+  children,
 }: {
   settings: ReportSettings;
-  lastRun: ReportRun | undefined;
   onPreview: (type: ReportType) => void;
+  /** Mensagem personalizada: o grupo do relatório semanal, para usar com um clique. */
+  suggestedGroup?: string | null;
+  /** Conteúdo extra do relatório, depois do destino (ex.: os projetos do semanal). */
+  children?: ReactNode;
 }) {
   const type = settings.report_type as ReportType;
   const meta = reportMeta[type];
   const isDaily = type === "daily";
+  const isCustom = type === "custom";
   const queryClient = useQueryClient();
 
   const [enabled, setEnabled] = useState(settings.enabled);
@@ -66,7 +69,10 @@ export function ReportSettingsCard({
   const [whatsappTarget, setWhatsappTarget] = useState(settings.whatsapp_target ?? "");
   const [webhookUrl, setWebhookUrl] = useState(settings.webhook_url ?? "");
   const [webhookSecret, setWebhookSecret] = useState(settings.webhook_secret ?? "");
+  const [message, setMessage] = useState(settings.message_text ?? "");
   const [confirmSend, setConfirmSend] = useState(false);
+  // A conexão é igual nos três disparos e raramente muda: fica recolhida quando já está feita.
+  const [connectionOpen, setConnectionOpen] = useState(!settings.webhook_url);
 
   // Recarregou do banco (ex.: depois de salvar): o formulário acompanha.
   useEffect(() => {
@@ -77,6 +83,7 @@ export function ReportSettingsCard({
     setWhatsappTarget(settings.whatsapp_target ?? "");
     setWebhookUrl(settings.webhook_url ?? "");
     setWebhookSecret(settings.webhook_secret ?? "");
+    setMessage(settings.message_text ?? "");
   }, [settings]);
 
   const numbers = parseWhatsappNumbers(recipients);
@@ -88,7 +95,8 @@ export function ReportSettingsCard({
     (isDaily && numbers.valid.join(",") !== settings.recipients.join(",")) ||
     (!isDaily && whatsappTarget.trim() !== (settings.whatsapp_target ?? "")) ||
     webhookUrl.trim() !== (settings.webhook_url ?? "") ||
-    webhookSecret.trim() !== (settings.webhook_secret ?? "");
+    webhookSecret.trim() !== (settings.webhook_secret ?? "") ||
+    (isCustom && message.trim() !== (settings.message_text ?? "").trim());
 
   const save = useMutation({
     mutationFn: async () => {
@@ -103,6 +111,9 @@ export function ReportSettingsCard({
       if (enabled && !isDaily && !whatsappTarget.trim()) {
         throw new Error("Informe o grupo do WhatsApp para ligar o envio automático.");
       }
+      if (enabled && isCustom && !message.trim()) {
+        throw new Error("Escreva a mensagem para ligar o envio automático.");
+      }
       const { data: auth } = await supabase.auth.getUser();
       const { error } = await supabase
         .from("report_settings")
@@ -114,6 +125,7 @@ export function ReportSettingsCard({
           whatsapp_target: isDaily ? settings.whatsapp_target : whatsappTarget.trim() || null,
           webhook_url: url || null,
           webhook_secret: webhookSecret.trim() || null,
+          ...(isCustom ? { message_text: message.trim() || null } : {}),
           updated_by: auth.user?.id ?? null,
         })
         .eq("report_type", type);
@@ -129,27 +141,33 @@ export function ReportSettingsCard({
   const sendNow = useMutation({
     mutationFn: () => invokeTeamReports<{ status: string }>({ mode: "send", type }),
     onSuccess: () => {
-      toast.success(isDaily ? "Resumo enviado para o n8n" : "Relatório enviado para o n8n");
+      toast.success(
+        isDaily ? "Resumo enviado para o n8n" : isCustom ? "Mensagem enviada para o n8n" : "Relatório enviado para o n8n"
+      );
     },
     onError: (e) => notifyError(e, "Não foi possível enviar o relatório."),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["report-runs"] }),
   });
 
-  const ChannelIcon = isDaily ? MessageCircle : Users;
-  const scheduleSummary = `${sortedWeekdays.map((d) => weekdayShort[d]).join(", ") || "nenhum dia"} às ${String(sendHour).padStart(2, "0")}:00`;
+  const ChannelIcon = reportIcon[type];
+  const webhookHost = (() => {
+    try {
+      return settings.webhook_url ? new URL(settings.webhook_url).host : null;
+    } catch {
+      return settings.webhook_url;
+    }
+  })();
 
   return (
-    <Card className="flex min-w-0 flex-col gap-5 p-4 md:p-6">
+    <Card id={dispatchAnchor(type)} className="flex min-w-0 scroll-mt-24 flex-col gap-5 p-4 md:p-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="flex items-center gap-2 font-semibold">
-            <ChannelIcon className="h-4 w-4 text-primary" />
+          <h3 className="flex items-center gap-2 text-base font-semibold">
+            <ChannelIcon className="h-4 w-4 shrink-0 text-primary" />
             {meta.title}
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {meta.channel}
-            </span>
           </h3>
-          <p className="mt-1 text-xs text-muted-foreground">{meta.description}</p>
+          <p className="mt-0.5 text-xs font-medium text-primary/80">{meta.channel}</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{meta.description}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Label htmlFor={`${type}-enabled`} className="text-xs text-muted-foreground">
@@ -159,11 +177,11 @@ export function ReportSettingsCard({
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
+      <div className="flex flex-wrap gap-x-4 gap-y-3 rounded-lg bg-muted/30 p-3">
         <div className="space-y-1.5">
           <Label className="text-xs">Horário</Label>
           <Select value={String(sendHour)} onValueChange={(v) => setSendHour(Number(v))}>
-            <SelectTrigger className="h-9 w-[110px]">
+            <SelectTrigger className="h-9 w-[96px] bg-background">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -188,7 +206,7 @@ export function ReportSettingsCard({
                 key={d}
                 value={String(d)}
                 size="sm"
-                className="h-9 w-11 border border-border text-xs data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
+                className="h-9 w-10 border border-border bg-background text-xs data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary"
               >
                 {label}
               </ToggleGroupItem>
@@ -218,11 +236,22 @@ export function ReportSettingsCard({
         </div>
       ) : (
         <div className="space-y-1.5">
-          <Label htmlFor="weekly-target" className="text-xs">
-            Grupo do WhatsApp
-          </Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor={`${type}-target`} className="text-xs">
+              Grupo do WhatsApp
+            </Label>
+            {isCustom && suggestedGroup && whatsappTarget.trim() !== suggestedGroup && (
+              <button
+                type="button"
+                className="text-xs font-medium text-primary hover:underline"
+                onClick={() => setWhatsappTarget(suggestedGroup)}
+              >
+                Usar o grupo do semanal
+              </button>
+            )}
+          </div>
           <Input
-            id="weekly-target"
+            id={`${type}-target`}
             value={whatsappTarget}
             onChange={(e) => setWhatsappTarget(e.target.value)}
             placeholder="120363000000000000@g.us"
@@ -234,8 +263,45 @@ export function ReportSettingsCard({
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      {children}
+
+      {isCustom && (
         <div className="space-y-1.5">
+          <Label htmlFor="custom-message" className="text-xs">
+            Mensagem
+          </Label>
+          <Textarea
+            id="custom-message"
+            rows={6}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder={"Bom fim de semana, time! 🚀\nNão esqueçam de atualizar as tarefas no SprintFlow."}
+            className="text-sm"
+          />
+          <p className="text-xs text-muted-foreground">
+            Vai do jeito que está escrito. No WhatsApp, *negrito* e _itálico_ funcionam. {message.trim().length} caracteres.
+          </p>
+        </div>
+      )}
+
+      <Collapsible open={connectionOpen} onOpenChange={setConnectionOpen}>
+        <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 rounded-md text-left text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <span className="shrink-0 font-medium">Conexão com o n8n</span>
+            <span
+              className={cn("truncate", webhookHost ? "text-muted-foreground" : "text-destructive")}
+              title={settings.webhook_url ?? undefined}
+            >
+              · {webhookHost ? `${webhookHost}${settings.webhook_secret ? " · com segredo" : ""}` : "não configurada"}
+            </span>
+          </span>
+          <ChevronDown
+            className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", connectionOpen && "rotate-180")}
+          />
+        </CollapsibleTrigger>
+        <CollapsibleContent className="grid gap-4 pt-3 sm:grid-cols-2">
+        <div className="min-w-0 space-y-1.5">
           <Label htmlFor={`${type}-webhook`} className="text-xs">
             Webhook do n8n
           </Label>
@@ -247,7 +313,7 @@ export function ReportSettingsCard({
             className="font-mono text-xs"
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
           <Label htmlFor={`${type}-secret`} className="text-xs">
             Segredo do webhook <span className="text-muted-foreground">(opcional)</span>
           </Label>
@@ -261,32 +327,30 @@ export function ReportSettingsCard({
             className="font-mono text-xs"
           />
         </div>
-      </div>
+        </CollapsibleContent>
+      </Collapsible>
 
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
-        <div className="min-w-0 text-xs text-muted-foreground">
-          {settings.enabled ? <>Sai {scheduleSummary}.</> : <>Envio automático desligado.</>}
-          {lastRun && (
-            <span className="ml-1 inline-flex items-center gap-1.5">
-              Último: <RunStatusBadge status={lastRun.status} />
-              {formatDistanceToNow(new Date(lastRun.created_at), { addSuffix: true, locale: ptBR })}
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => onPreview(type)}>
-            <Eye className="mr-1.5 h-3.5 w-3.5" /> Pré-visualizar
+      <div className="mt-auto space-y-3 border-t border-border/70 pt-4">
+        {dirty && (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Alterações não salvas
+          </p>
+        )}
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="sm" className="h-8 px-2.5" onClick={() => onPreview(type)} title="Ver como vai sair, sem enviar">
+            <Eye className="mr-1.5 h-3.5 w-3.5" /> Prévia
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
+            className="h-8 px-2.5"
             onClick={() => setConfirmSend(true)}
             disabled={sendNow.isPending || dirty || !settings.webhook_url}
             title={dirty ? "Salve as alterações antes de enviar" : !settings.webhook_url ? "Configure o webhook primeiro" : undefined}
           >
             <Send className="mr-1.5 h-3.5 w-3.5" /> {sendNow.isPending ? "Enviando..." : "Enviar agora"}
           </Button>
-          <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
+          <Button size="sm" className="ml-auto h-8" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
             <Save className="mr-1.5 h-3.5 w-3.5" /> {save.isPending ? "Salvando..." : "Salvar"}
           </Button>
         </div>
@@ -299,7 +363,7 @@ export function ReportSettingsCard({
             <AlertDialogDescription>
               {isDaily
                 ? `O resumo vai no WhatsApp de ${settings.recipients.map(formatWhatsapp).join(", ") || "ninguém (sem números)"}.`
-                : `O relatório vai para o grupo ${settings.whatsapp_target || "(sem grupo configurado)"}.`}{" "}
+                : `${isCustom ? "A mensagem" : "O relatório"} vai para o grupo ${settings.whatsapp_target || "(sem grupo configurado)"}.`}{" "}
               Esse envio manual não substitui o automático do dia.
             </AlertDialogDescription>
           </AlertDialogHeader>
