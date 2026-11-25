@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export type ProjectSummary = { id: string; name: string; user_id?: string };
+export type ProjectSummary = { id: string; name: string; user_id?: string; task_prefix?: string | null };
 
 /**
  * Projeto aberto, com uma única consulta compartilhada por todas as telas
@@ -19,7 +19,7 @@ export function useProject(projectId: string | null | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("projects")
-        .select("id, name, user_id")
+        .select("*")
         .eq("id", projectId!)
         .single();
       if (error) throw error;

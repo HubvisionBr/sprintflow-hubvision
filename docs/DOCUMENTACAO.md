@@ -319,11 +319,12 @@ Só o Admin vê, abaixo, a seção **Relatórios automáticos**, com dois relat�
 | :-- | :-- | :-- | :-- |
 | **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e horas) e, por pessoa, quantas concluiu com as horas e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
 | **Relatório semanal** | WhatsApp, no grupo geral | Um **PDF de acompanhamento do Time Inovação** (A4, nas cores e com a marca da Hubvision), mandado como documento com uma legenda curta. Traz o progresso médio, quantos projetos são acompanhados e quantos avançaram; depois, em *Em andamento*, cada projeto com barra, % e a variação da semana, do mais avançado ao menos; e os que estão em 100% em *Concluídos*. O % é o da sprint ativa (tarefas dela concluídas) ou, sem sprint, o do projeto inteiro. Sem lista de tarefas e sem nomes. Uma versão em texto (barra de 10 blocos) fica no histórico e serve de reserva. | 17h, sexta |
+| **Mensagem personalizada** | WhatsApp, no grupo escolhido | O texto digitado no campo **Mensagem** do cartão, do jeito que foi escrito (o WhatsApp aceita `*negrito*` e `_itálico_`). Sai como texto. O botão *Usar o grupo do semanal* copia o grupo do relatório semanal. | 17h, sexta |
 
-Os dois começam desligados. Em cada cartão:
+Os três começam desligados. Em cada cartão:
 
 1. Ligue o envio, escolha o **horário** e os **dias** (fuso de Brasília).
-2. Informe o **WhatsApp dos gestores** (diário; um número por linha, com DDD, por exemplo `(11) 99999-0000`; o `55` entra sozinho) ou o **grupo do WhatsApp** (semanal; o id que termina em `@g.us`).
+2. Informe o **WhatsApp dos gestores** (diário; um número por linha, com DDD, por exemplo `(11) 99999-0000`; o `55` entra sozinho) ou o **grupo do WhatsApp** (semanal e mensagem personalizada; o id que termina em `@g.us`). Na mensagem personalizada, escreva também o texto.
 3. Informe o **webhook do n8n** e o **segredo**, enviado no header `x-sprintflow-secret`.
 4. **Pré-visualizar** mostra o conteúdo sem enviar. **Enviar agora** manda na hora, depois de confirmar. **Salvar** grava a configuração.
 
@@ -334,7 +335,7 @@ Ainda na seção:
 - **Projetos no relatório semanal** — marque os projetos externos que entram no semanal. Os demais são internos e ficam de fora.
 - **Pré-visualizar** no semanal mostra o PDF como vai sair, com o botão *Baixar PDF* e a legenda do WhatsApp. O histórico guarda só o texto, não o PDF.
 - **Como ligar no n8n** — passo a passo e exemplo do que chega no webhook.
-- **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhum projeto marcado (ou só com projetos sem tarefas) é pulado, sem mandar nada ao grupo.
+- **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhum projeto marcado (ou só com projetos sem tarefas) é pulado, sem mandar nada ao grupo. A mensagem personalizada em branco também é pulada.
 
 #### 3. Chave da Automação IA
 
@@ -655,6 +656,13 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
   A migration também repõe as políticas do histórico de atividades, que estava vazio no app.
 - **Hall da Fama** em Projetos e **Disputa** no quadro da sprint, com os troféus revistos em `src/lib/sprint-trophies.ts` e `src/lib/trophy-data.ts`.
+- **Onda 1 do benchmarking** (`reports/Benchmarking gestão ágil SprintFlow.md`), com a migration `20261126000000_onda1_fundacao.sql`. Em `supabase/rollbacks/` ficam a checagem prévia (`_precheck`), o ensaio que roda tudo e desfaz (`_dryrun`) e o rollback (`_rollback`):
+  - **Chave da tarefa** (`PC-12`): cada projeto ganha um prefixo gerado do nome (`projects.task_prefix`) e cada tarefa um número que nunca se repete (`roadmap_items.task_number`, contado em `project_task_counters`). No detalhe da tarefa, a chave copia a si mesma e o ícone de branch copia `pc-12-titulo-da-tarefa`. O endpoint de IA devolve `key` em cada resultado.
+  - **Datas do fluxo**: `started_at` (saiu de *A fazer*), `completed_at` e `status_changed_at`, gravadas pelo gatilho `track_roadmap_item` (o cliente não consegue escrever). Métricas mostra o **tempo de ciclo** (mediana do início à conclusão) ao lado do tempo médio.
+  - **Regras de conclusão no banco**: só concluem o criador, o responsável, o dono do projeto ou da sprint, ou um Admin (`can_complete_roadmap_item`); concluir também exige a dependência concluída. O endpoint de IA (sem usuário logado) continua liberado, mas ainda precisa das horas.
+  - **Encerrar sprint**: o menu da sprint abre um diálogo com o placar e o destino das tarefas abertas (outra sprint aberta, uma nova sprint criada ali, backlog ou ficar). A função `complete_sprint` grava `sprints.close_snapshot` e soma `carry_over_count` ("sobrou de N sprints"). O job `sprint-start-snapshot` (pg_cron, 00:05 de Brasília) grava `start_snapshot` no dia seguinte ao início, e `added_after_sprint_start` marca o que entrou depois.
+  - **Tarefa parada**: 3+ dias sem trocar de status em *Fazendo*/*Testando*. O cartão desbota com "Parada há Nd" e o resumo diário do WhatsApp mostra ⏸️ primeiro.
+  - **Minhas tarefas** (`/minhas-tarefas`): tudo que está com você em todos os projetos (atrasadas, em andamento, a fazer, concluídas na semana). Clicar abre a tarefa no quadro (`?task=`).
 
 **Desligado ou incompleto no código:**
 

@@ -121,7 +121,8 @@ Deno.serve(async (req) => {
   // Resolve projeto pelo nome (case-insensitive; erro se ambíguo ou não encontrado).
   const { data: projectMatches, error: projectErr } = await admin
     .from("projects")
-    .select("id, name")
+    // "*": traz task_prefix (chave PC-12) quando a migration da Onda 1 já rodou.
+    .select("*")
     .ilike("name", project);
   if (projectErr) return json({ error: "Erro ao buscar o projeto." }, 500);
   if (!projectMatches || projectMatches.length === 0) {
@@ -179,10 +180,14 @@ Deno.serve(async (req) => {
   }
 
   const results: Array<
-    | { title: string; result: "created"; id: string }
-    | { title: string; result: "updated"; id: string }
+    | { title: string; result: "created"; id: string; key: string | null }
+    | { title: string; result: "updated"; id: string; key: string | null }
     | { title: string; result: "error"; error: string }
   > = [];
+
+  // Chave legível (PC-12) devolvida para o agente citar no commit/branch.
+  const prefix = (resolvedProject as { task_prefix?: string | null }).task_prefix ?? null;
+  const keyOf = (n: number | null | undefined) => (prefix && n ? `${prefix}-${n}` : null);
 
   for (const task of tasks) {
     const title = (task.title ?? "").trim();
@@ -194,7 +199,7 @@ Deno.serve(async (req) => {
     // Upsert por título: mesma tarefa (mesmo projeto) se já existir uma com esse título.
     const { data: existing, error: findErr } = await admin
       .from("roadmap_items")
-      .select("id, status")
+      .select("*")
       .eq("project_id", resolvedProject.id)
       .ilike("title", title)
       .order("created_at", { ascending: false })
@@ -243,7 +248,7 @@ Deno.serve(async (req) => {
         results.push({ title, result: "error", error: updateErr.message });
         continue;
       }
-      results.push({ title, result: "updated", id: existing.id });
+      results.push({ title, result: "updated", id: existing.id, key: keyOf(existing.task_number) });
     } else {
       const { data: inserted, error: insertErr } = await admin
         .from("roadmap_items")
@@ -261,14 +266,14 @@ Deno.serve(async (req) => {
           user_id: authorProfile.id,
           assignee_id: assignee_id ?? null,
         })
-        .select("id")
+        .select("*")
         .single();
 
       if (insertErr) {
         results.push({ title, result: "error", error: insertErr.message });
         continue;
       }
-      results.push({ title, result: "created", id: inserted.id });
+      results.push({ title, result: "created", id: inserted.id, key: keyOf(inserted.task_number) });
     }
   }
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Lock } from "lucide-react";
+import { Hourglass, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface KanbanItem {
@@ -10,6 +10,10 @@ export interface KanbanItem {
   tag?: { label: string; className?: string };
   /** Quando presente, exibe um cadeado indicando dependência não concluída. */
   blockedBy?: string;
+  /** Chave legível da tarefa (ex.: PC-12). */
+  keyLabel?: string | null;
+  /** Dias sem trocar de status (tarefa parada em Fazendo/Testando). */
+  staleDays?: number | null;
   meta?: React.ReactNode;
   userId: string;
   actions?: React.ReactNode;
@@ -135,12 +139,19 @@ export function KanbanBoard({
                     className={cn(
                       "group relative rounded-lg border bg-card p-3 transition-colors cursor-grab active:cursor-grabbing",
                       item.onClick && "hover:border-primary",
+                      // Tarefa parada "desbota" (como o Card Aging do Trello) até alguém mexer.
+                      item.staleDays && "border-dashed bg-card/70 [&_p]:text-muted-foreground",
                       draggingId === item.id && "opacity-40"
                     )}
                   >
                     <div className="pr-7">
-                      {(item.tag || item.blockedBy) && (
-                        <div className="mb-1.5 flex min-w-0 items-center gap-1.5">
+                      {(item.tag || item.blockedBy || item.keyLabel || item.staleDays) && (
+                        <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+                          {item.keyLabel && (
+                            <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
+                              {item.keyLabel}
+                            </span>
+                          )}
                           {item.tag && (
                             <span
                               className={cn(
@@ -159,6 +170,15 @@ export function KanbanBoard({
                             >
                               <Lock className="h-3 w-3 shrink-0" />
                               <span className="truncate">Aguarda: {item.blockedBy}</span>
+                            </span>
+                          )}
+                          {item.staleDays && (
+                            <span
+                              title={`Sem trocar de status há ${item.staleDays} dias`}
+                              className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-muted text-muted-foreground border border-border"
+                            >
+                              <Hourglass className="h-3 w-3" />
+                              Parada há {item.staleDays}d
                             </span>
                           )}
                         </div>

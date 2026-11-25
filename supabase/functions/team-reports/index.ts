@@ -5,10 +5,12 @@ import {
   formatDailyText,
   formatWeeklyCaption,
   formatWeeklyText,
+  isoDay,
   local,
   personName,
   pickActiveSprint,
   projectProgress,
+  staleDays,
   weekNumberFromKey,
   weeklyPdfFileName,
   weeklyPeriod,
@@ -23,6 +25,8 @@ import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
  *   * daily  → resumo do dia da equipe toda, no WhatsApp privado de cada gestor.
  *   * weekly → PDF de acompanhamento do Time Inovação com o progresso (%) de cada projeto
  *              marcado como "no relatório semanal", para o grupo geral (com legenda curta).
+ *   * custom → mensagem personalizada: o texto digitado na tela Métricas, para o grupo
+ *              escolhido (padrão: toda sexta).
  *
  * O SprintFlow monta o conteúdo e entrega pronto para um webhook do n8n, que só faz o envio.
  * A configuração (horário, dias, destinatários, webhook) fica em public.report_settings e
@@ -43,7 +47,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
 };
 
-type ReportType = "daily" | "weekly";
+type ReportType = "daily" | "weekly" | "custom";
 type Mode = "cron" | "preview" | "send";
 
 type Settings = {
@@ -53,6 +57,7 @@ type Settings = {
   weekdays: number[];
   recipients: string[];
   whatsapp_target: string | null;
+  message_text?: string | null;
   webhook_url: string | null;
   webhook_secret: string | null;
 };
@@ -144,15 +149,16 @@ async function fetchDone(admin: SupabaseClient, start: Date, end: Date): Promise
   return items.sort((a, b) => new Date(a.done_at).getTime() - new Date(b.done_at).getTime());
 }
 
-async function fetchOpen(admin: SupabaseClient): Promise<Item[]> {
+async function fetchOpen(admin: SupabaseClient): Promise<(Item & { status_changed_at?: string | null })[]> {
   const { data, error } = await admin
     .from("roadmap_items")
-    .select(ITEM_COLUMNS)
+    // "*": traz status_changed_at (tarefa parada) quando a migration da Onda 1 já rodou.
+    .select("*")
     .in("status", ["in_progress", "testing"])
     .order("updated_at", { ascending: false })
     .limit(1000);
   if (error) throw error;
-  return (data ?? []) as Item[];
+  return (data ?? []) as (Item & { status_changed_at?: string | null })[];
 }
 
 async function fetchOverdue(admin: SupabaseClient, now: Date): Promise<Item[]> {
@@ -199,13 +205,14 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
   ]);
 
   const projectName = (id: string | null) => (id ? projects.get(id)?.name ?? "Sem projeto" : "Sem projeto");
-  const toTask = (it: Item & { done_by?: string | null }) => ({
+  const toTask = (it: Item & { done_by?: string | null; status_changed_at?: string | null }) => ({
     title: it.title,
     project: projectName(it.project_id),
     person: personName(emails.get(it.assignee_id ?? it.done_by ?? it.user_id)),
     hours: it.actual_hours,
     status: it.status,
     due_date: it.due_date,
+    stale_days: staleDays(it.status, it.status_changed_at, now),
   });
 
   const { text, totalHours, people } = formatDailyText({
@@ -330,10 +337,32 @@ async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
 }
 
 // ------------------------------------------------------------
+// Mensagem personalizada (texto digitado, para o grupo escolhido)
+// ------------------------------------------------------------
+
+function buildCustom(settings: Settings, now: Date): Report {
+  const text = (settings.message_text ?? "").trim();
+  const day = now.toISOString();
+  return {
+    report_type: "custom",
+    channel: "whatsapp",
+    // Uma por dia: o cron não repete se a função rodar de novo na mesma hora.
+    period: { key: `custom:${isoDay(now)}`, start: day, end: day, label: fmtDate(now) },
+    subject: `Mensagem personalizada · ${fmtDate(now)}`,
+    text,
+    html: null,
+    document: null,
+    metrics: { chars: text.length },
+    // Sem texto: o envio automático é pulado.
+    empty: !text,
+  };
+}
+
+// ------------------------------------------------------------
 // Envio para o n8n + registro
 // ------------------------------------------------------------
 
-/** Para onde vai cada relatório: números dos gestores (diário) ou o grupo (semanal). */
+/** Para onde vai cada relatório: números dos gestores (diário) ou o grupo (semanal/personalizada). */
 function targets(settings: Settings): string[] {
   if (settings.report_type === "daily") return settings.recipients.filter(Boolean);
   return settings.whatsapp_target ? [settings.whatsapp_target] : [];
@@ -345,6 +374,9 @@ function missingConfig(settings: Settings): string | null {
     return settings.report_type === "daily"
       ? "Informe pelo menos um número de WhatsApp."
       : "Informe o grupo do WhatsApp.";
+  }
+  if (settings.report_type === "custom" && !settings.message_text?.trim()) {
+    return "Escreva a mensagem antes de enviar.";
   }
   return null;
 }
@@ -374,7 +406,11 @@ async function deliver(
   };
 
   if (report.empty && trigger === "cron") {
-    await admin.from("report_runs").insert({ ...base, status: "skipped", error: "Nenhuma entrega no período." });
+    await admin.from("report_runs").insert({
+      ...base,
+      status: "skipped",
+      error: report.report_type === "custom" ? "Mensagem em branco." : "Nenhuma entrega no período.",
+    });
     return { status: "skipped" as const };
   }
 
@@ -417,8 +453,10 @@ async function deliver(
   return { status: error ? ("failed" as const) : ("sent" as const), error, run_id: run?.id ?? null };
 }
 
-function build(admin: SupabaseClient, settings: Settings, now: Date) {
-  return settings.report_type === "daily" ? buildDaily(admin, settings, now) : buildWeekly(admin, now);
+function build(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
+  if (settings.report_type === "daily") return buildDaily(admin, settings, now);
+  if (settings.report_type === "custom") return Promise.resolve(buildCustom(settings, now));
+  return buildWeekly(admin, now);
 }
 
 // ------------------------------------------------------------
@@ -456,8 +494,10 @@ Deno.serve(async (req) => {
     for (const settings of settingsByType.values()) {
       const due = settings.enabled && settings.send_hour === p.hour && settings.weekdays.includes(p.weekday);
       if (!due) continue;
-      if (missingConfig(settings)) {
-        results[settings.report_type] = { status: "not_configured", error: missingConfig(settings) };
+      // Mensagem em branco não é "falta configurar": cai no "Pulado" do histórico.
+      const problem = missingConfig(settings);
+      if (problem && !(settings.report_type === "custom" && !settings.message_text?.trim())) {
+        results[settings.report_type] = { status: "not_configured", error: problem };
         continue;
       }
       try {
@@ -487,8 +527,8 @@ Deno.serve(async (req) => {
   if (body.mode !== "preview" && body.mode !== "send") {
     return json({ error: 'Use "mode": "preview" ou "send".' }, 400);
   }
-  if (body.type !== "daily" && body.type !== "weekly") {
-    return json({ error: 'Use "type": "daily" ou "weekly".' }, 400);
+  if (body.type !== "daily" && body.type !== "weekly" && body.type !== "custom") {
+    return json({ error: 'Use "type": "daily", "weekly" ou "custom".' }, 400);
   }
 
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");

@@ -17,6 +17,7 @@ import {
   Shield,
   Bot,
   Activity,
+  ListChecks,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { to: "/dashboard", label: "Projetos", icon: LayoutDashboard, contextual: false, match: ["/dashboard", "/log", "/project"] },
+  { to: "/minhas-tarefas", label: "Minhas tarefas", icon: ListChecks, contextual: false, match: ["/minhas-tarefas"] },
   { to: "/visao-geral", label: "Visão geral", icon: BarChart3, contextual: false, match: ["/visao-geral", "/portfolio"] },
   { to: "/metricas", label: "Métricas", icon: Activity, contextual: false, match: ["/metricas"] },
   { to: "/sprints", label: "Sprints", icon: Zap, contextual: true, match: ["/sprints", "/sprint-board"] },
