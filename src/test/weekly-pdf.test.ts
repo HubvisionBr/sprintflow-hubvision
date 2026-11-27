@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { renderWeeklyPdf, splitProjects } from "../../supabase/functions/team-reports/weekly-pdf";
+import { parseHighlights, renderWeeklyPdf, splitProjects } from "../../supabase/functions/team-reports/weekly-pdf";
 import { weeklyPeriod } from "../../supabase/functions/team-reports/format";
 
 // Sexta, 06/11/2026, 17:02 em Brasília → semana de 31/10 a 06/11 (semana 45).
@@ -43,6 +43,27 @@ describe("renderWeeklyPdf", () => {
   it("sem projetos ainda gera o PDF (pré-visualização)", async () => {
     const pdf = await renderWeeklyPdf({ ...base, projects: [] });
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
+  });
+
+  it("texto complementar vira a seção de principais entregas", async () => {
+    const text = [
+      "Principais Entregas e Evoluções do Time de Inovação",
+      "",
+      "Zera+ (SaaS):Lançamento como produto independente com infraestrutura própria.",
+      "ELLO (Hub de Integrações): Novo sistema que conecta o agente de WhatsApp ao ERP Protheus e ao CRM.",
+    ].join("\n");
+    const hl = parseHighlights(text);
+    expect(hl.title).toBe("PRINCIPAIS ENTREGAS E EVOLUÇÕES DO TIME DE INOVAÇÃO");
+    expect(hl.items[0]).toEqual({
+      title: "Zera+ (SaaS)",
+      text: "Lançamento como produto independente com infraestrutura própria.",
+    });
+    expect(hl.items).toHaveLength(2);
+    expect(parseHighlights("  ").items).toHaveLength(0);
+
+    const pdf = await renderWeeklyPdf({ ...base, projects: sample, highlights: process.env.HIGHLIGHTS ?? text });
+    if (process.env.SAMPLE_PDF) writeFileSync(process.env.SAMPLE_PDF.replace(/\.pdf$/, "-entregas.pdf"), pdf);
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBeGreaterThanOrEqual(1);
   });
 
   it("muitos projetos continuam em outras páginas", async () => {
