@@ -19,6 +19,8 @@ import { fmtDate, fmtDateTime, local } from "./format.ts";
  *   1ª página: faixa com Time Inovação + semana, três números (progresso médio, projetos
  *              acompanhados, quantos avançaram), depois "Em andamento" e "Concluídos".
  *   Demais:    faixa curta e a continuação da lista.
+ *   Por último, se houver: "Principais entregas", o texto complementar digitado na tela
+ *   Métricas (cada linha "Título: descrição" vira um item).
  */
 
 export type WeeklyPdfProject = { name: string; pct: number; delta: number };
@@ -30,7 +32,31 @@ export type WeeklyPdfInput = {
   /** Número da semana no ano (ISO), para "Semana 45". */
   weekNumber?: number | null;
   projects: WeeklyPdfProject[];
+  /** Texto complementar (report_settings.message_text do semanal), opcional. */
+  highlights?: string | null;
 };
+
+export type Highlight = { title: string; text: string };
+
+/**
+ * "Principais entregas": a 1ª linha sem ":" vira o título da seção; cada linha
+ * "Título: descrição" vira um item (linha sem ":" entra só como descrição).
+ */
+export function parseHighlights(raw: string | null | undefined) {
+  const lines = (raw ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*[-•*]\s*/, "").trim())
+    .filter(Boolean);
+  let title = "PRINCIPAIS ENTREGAS";
+  if (lines.length && !lines[0].includes(":")) title = lines.shift()!.toLocaleUpperCase("pt-BR");
+  const items: Highlight[] = lines.map((l) => {
+    const i = l.indexOf(":");
+    return i > 0 && i < 60
+      ? { title: l.slice(0, i).trim(), text: l.slice(i + 1).trim() }
+      : { title: "", text: l };
+  });
+  return { title, items };
+}
 
 // A4 em pontos
 const W = 595.28;
@@ -86,11 +112,17 @@ const ROW_H = 48;
 const ROW_GAP = 6;
 const CHIP_H = 26;
 const CHIP_GAP = 8;
+const HL_TITLE = 12; // título do item
+const HL_SIZE = 10.5; // descrição
+const HL_LH = 14;
+const HL_PAD = 12;
+const HL_TEXT_X = 30; // recuo depois da bolinha
 
 export type Block =
   | { kind: "section"; title: string; note: string; h: number }
   | { kind: "row"; project: WeeklyPdfProject; h: number }
   | { kind: "chips"; projects: WeeklyPdfProject[]; h: number }
+  | { kind: "highlight"; title: string; lines: string[]; h: number }
   | { kind: "empty"; h: number };
 
 /** Em andamento: do mais avançado para o menos. Concluídos: em ordem alfabética. */
@@ -150,6 +182,17 @@ export async function renderWeeklyPdf(input: WeeklyPdfInput): Promise<Uint8Array
     }
   }
 
+  const hl = parseHighlights(input.highlights);
+  if (hl.items.length) {
+    blocks.push({ kind: "section", title: hl.title, note: "", h: SECTION_H + 10 });
+    const textW = CONTENT_W - HL_TEXT_X - HL_PAD;
+    for (const it of hl.items) {
+      const lines = wrap(it.text, f.body, HL_SIZE, textW);
+      const h = HL_PAD * 2 + (it.title ? HL_TITLE + 6 : 0) + lines.length * HL_LH - 4;
+      blocks.push({ kind: "highlight", title: it.title, lines, h: h + ROW_GAP });
+    }
+  }
+
   const pages = layout(blocks);
   const g = input.generatedAt;
   const generated = `Gerado pelo SprintFlow em ${fmtDate(g)}/${local(g).y} às ${fmtDateTime(g).slice(-5)}`;
@@ -171,6 +214,7 @@ export async function renderWeeklyPdf(input: WeeklyPdfInput): Promise<Uint8Array
       if (b.kind === "section") section(page, f, b.title, b.note, y + (b.h - SECTION_H));
       else if (b.kind === "row") row(page, f, b.project, y);
       else if (b.kind === "chips") chips(page, f, b.projects, y);
+      else if (b.kind === "highlight") highlight(page, f, b.title, b.lines, y, b.h - ROW_GAP);
       else emptyState(page, f, y);
       y += b.h;
     }
@@ -408,6 +452,27 @@ function chips(page: PDFPage, f: Fonts, list: WeeklyPdfProject[], top: number) {
   }
 }
 
+function highlight(page: PDFPage, f: Fonts, title: string, lines: string[], top: number, h: number) {
+  roundRect(page, M, top, CONTENT_W, h, 10, { color: C.white, borderColor: C.line, borderWidth: 0.7 });
+  const x = M + HL_TEXT_X;
+  let y = top + HL_PAD;
+  page.drawCircle({ x: M + 16, y: H - (y + 6), size: 3.6, color: C.blue });
+  if (title) {
+    page.drawText(truncate(title, f.bodyBold, HL_TITLE, CONTENT_W - HL_TEXT_X - HL_PAD), {
+      x,
+      y: H - y - HL_TITLE * 0.85,
+      size: HL_TITLE,
+      font: f.bodyBold,
+      color: C.ink,
+    });
+    y += HL_TITLE + 6;
+  }
+  for (const l of lines) {
+    page.drawText(l, { x, y: H - y - HL_SIZE * 0.85, size: HL_SIZE, font: f.body, color: C.inkMuted });
+    y += HL_LH;
+  }
+}
+
 function emptyState(page: PDFPage, f: Fonts, top: number) {
   roundRect(page, M, top, CONTENT_W, 64, 10, { color: C.white, borderColor: C.line, borderWidth: 0.7 });
   page.drawText("Nenhum projeto marcado para o relatório semanal.", {
@@ -452,6 +517,21 @@ function spaced(page: PDFPage, text: string, x: number, y: number, font: PDFFont
     cx += font.widthOfTextAtSize(ch, size) + spacing;
   }
   return cx - spacing - x;
+}
+
+/** Quebra o texto em linhas que cabem em `maxW`. */
+function wrap(text: string, font: PDFFont, size: number, maxW: number) {
+  const lines: string[] = [];
+  let cur = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (cur && font.widthOfTextAtSize(next, size) > maxW) {
+      lines.push(cur);
+      cur = word;
+    } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines.map((l) => truncate(l, font, size, maxW));
 }
 
 function truncate(text: string, font: PDFFont, size: number, maxW: number) {

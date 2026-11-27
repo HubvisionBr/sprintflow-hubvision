@@ -252,7 +252,7 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
 // Relatório semanal (progresso por projeto, para o grupo de WhatsApp)
 // ------------------------------------------------------------
 
-async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
+async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
   const period = weeklyPeriod(now);
   const { projects } = await fetchLookups(admin);
   // Só o que não é interno: projetos marcados para o relatório semanal.
@@ -310,6 +310,8 @@ async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
     generatedAt: now,
     weekNumber,
     projects: progress,
+    // Texto complementar digitado na tela Métricas ("Principais entregas").
+    highlights: settings.message_text,
   });
   const fileName = weeklyPdfFileName(period.start, period.end, weekNumber);
 
@@ -330,6 +332,7 @@ async function buildWeekly(admin: SupabaseClient, now: Date): Promise<Report> {
     metrics: {
       projects: progress.map(({ name, pct, delta, done, total, sprint }) => ({ name, pct, delta, done, total, sprint })),
       pdf: { file_name: fileName, bytes: pdf.length },
+      highlights: !!settings.message_text?.trim(),
     },
     // Sem nenhum projeto para mostrar, o envio automático é pulado.
     empty: progress.length === 0,
@@ -456,7 +459,7 @@ async function deliver(
 function build(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
   if (settings.report_type === "daily") return buildDaily(admin, settings, now);
   if (settings.report_type === "custom") return Promise.resolve(buildCustom(settings, now));
-  return buildWeekly(admin, now);
+  return buildWeekly(admin, settings, now);
 }
 
 // ------------------------------------------------------------

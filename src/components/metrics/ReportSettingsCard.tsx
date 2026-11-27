@@ -60,6 +60,9 @@ export function ReportSettingsCard({
   const meta = reportMeta[type];
   const isDaily = type === "daily";
   const isCustom = type === "custom";
+  const isWeekly = type === "weekly";
+  /** Personalizada: a mensagem. Semanal: o texto complementar do PDF ("Principais entregas"). */
+  const hasMessage = isCustom || isWeekly;
   const queryClient = useQueryClient();
 
   const [enabled, setEnabled] = useState(settings.enabled);
@@ -96,7 +99,7 @@ export function ReportSettingsCard({
     (!isDaily && whatsappTarget.trim() !== (settings.whatsapp_target ?? "")) ||
     webhookUrl.trim() !== (settings.webhook_url ?? "") ||
     webhookSecret.trim() !== (settings.webhook_secret ?? "") ||
-    (isCustom && message.trim() !== (settings.message_text ?? "").trim());
+    (hasMessage && message.trim() !== (settings.message_text ?? "").trim());
 
   const save = useMutation({
     mutationFn: async () => {
@@ -125,7 +128,7 @@ export function ReportSettingsCard({
           whatsapp_target: isDaily ? settings.whatsapp_target : whatsappTarget.trim() || null,
           webhook_url: url || null,
           webhook_secret: webhookSecret.trim() || null,
-          ...(isCustom ? { message_text: message.trim() || null } : {}),
+          ...(hasMessage ? { message_text: message.trim() || null } : {}),
           updated_by: auth.user?.id ?? null,
         })
         .eq("report_type", type);
@@ -264,6 +267,26 @@ export function ReportSettingsCard({
       )}
 
       {children}
+
+      {isWeekly && (
+        <div className="space-y-1.5">
+          <Label htmlFor="weekly-highlights" className="text-xs">
+            Texto complementar do PDF
+          </Label>
+          <Textarea
+            id="weekly-highlights"
+            rows={6}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder={"Principais entregas da semana\nProjeto X: o que foi entregue.\nProjeto Y: outra novidade."}
+            className="text-sm"
+          />
+          <p className="text-xs text-muted-foreground">
+            Opcional. Sai no fim do PDF: a 1ª linha (sem &quot;:&quot;) vira o título e cada linha &quot;Título: descrição&quot;
+            vira um item. Apague depois do envio para não repetir na semana seguinte.
+          </p>
+        </div>
+      )}
 
       {isCustom && (
         <div className="space-y-1.5">
