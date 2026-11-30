@@ -7,7 +7,7 @@ import {
 } from "@/lib/sprint-trophies";
 
 export const TROPHY_TASK_COLUMNS =
-  "id, title, status, priority, difficulty_level, task_type, assignee_id, user_id, actual_hours, depends_on_task_id, created_at, updated_at";
+  "id, title, status, priority, difficulty_level, task_type, assignee_id, user_id, actual_hours, actual_minutes, depends_on_task_id, created_at, updated_at";
 
 /** Nome curto para mostrar ao lado de um título: a parte antes do @ do e-mail. */
 export const shortName = (email?: string | null) => (email ? email.split("@")[0] : "Alguém do time");

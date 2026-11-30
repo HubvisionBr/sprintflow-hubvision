@@ -2,7 +2,7 @@
 
 > Atualizada em 27/10/2026, a partir do código da branch `main` (commit `0319ce0`) **mais as mudanças locais ainda não commitadas**. O que só existe nessas mudanças locais está marcado com *(local)*: a tela Métricas, os relatórios automáticos, o Hall da Fama e a Disputa da sprint.
 
-O SprintFlow é o gestor de projetos interno da equipe de Inovação da HubVision. Ele organiza projetos em sprints e quadro kanban, registra as horas gastas em cada tarefa, mostra a saúde dos projetos e premia a equipe com troféus. Também recebe tarefas direto das sessões de desenvolvimento com IA e manda resumos automáticos por e-mail e WhatsApp.
+O SprintFlow é o gestor de projetos interno da equipe de Inovação da HubVision. Ele organiza projetos em sprints e quadro kanban, registra o tempo gasto em cada tarefa (em minutos), mostra a saúde dos projetos e premia a equipe com troféus. Também recebe tarefas direto das sessões de desenvolvimento com IA e manda resumos automáticos por e-mail e WhatsApp.
 
 - **Parte 1** explica os papéis, como eles se relacionam e o caminho que uma tarefa percorre.
 - **Parte 2** é o manual de uso, um capítulo por papel.
@@ -18,7 +18,7 @@ O SprintFlow tem só dois perfis de sistema: **Administrador** e **Usuário**. O
 | :-- | :-- | :-- |
 | **ADMIN** | Quem administra o SprintFlow | Vê e edita todos os projetos, mesmo sem ser membro, gerencia os usuários e configura os relatórios automáticos. |
 | **DONO DO PROJETO** | Quem criou o projeto | Tudo o que o membro faz, mais montar a equipe do projeto e excluir o projeto. |
-| **MEMBRO** | Quem foi colocado na equipe de um projeto | Cria e move tarefas, cria e conclui sprints, registra horas, comenta e anexa arquivos. |
+| **MEMBRO** | Quem foi colocado na equipe de um projeto | Cria e move tarefas, cria e conclui sprints, aponta o tempo gasto em minutos, comenta e anexa arquivos. |
 | **INTEGRAÇÃO (IA)** | Assistente de IA ou script do dev | Cria e atualiza tarefas em lote pelo endpoint `dev-tasks-sync`, em nome de um usuário. |
 
 Regras de acesso:
@@ -59,7 +59,7 @@ flowchart LR
 
     ADMIN -- "cria contas, dá perfil Admin,<br/>desativa e exclui usuários" --> DONO
     DONO -- "adiciona à equipe do projeto" --> MEMBRO
-    MEMBRO -- "cria sprints e tarefas,<br/>move no quadro, aponta horas" --> MEMBRO
+    MEMBRO -- "cria sprints e tarefas,<br/>move no quadro, aponta minutos" --> MEMBRO
     IA -- "cria e atualiza tarefas<br/>por nome de projeto e sprint" --> MEMBRO
     MEMBRO -- "conclui a sprint:<br/>troféus e retrospectiva" --> DONO
     ADMIN -- "configura e dispara<br/>os relatórios" --> EQUIPE
@@ -70,7 +70,7 @@ Em palavras:
 1. **Alguém cria a conta.** A tela de login permite criar conta com e-mail e senha. O Admin depois decide quem é Admin e pode desativar ou excluir contas.
 2. **O dono cria o projeto.** Escolhe o tipo (*Padrão*, com sprints e kanban, ou *Diário de atividades*) e monta a equipe buscando colegas por e-mail.
 3. **A equipe planeja.** Cria sprints com objetivo e datas, e tarefas com prioridade, dificuldade, tipo, responsável e dependência.
-4. **A equipe executa.** Move as tarefas no quadro de *A fazer* até *Concluído*. Ao concluir, informa as horas gastas.
+4. **A equipe executa.** Move as tarefas no quadro de *A fazer* até *Concluído*. Ao concluir, informa os minutos gastos.
 5. **A IA também registra.** No fim de uma sessão de desenvolvimento, o assistente de IA manda as tarefas feitas e planejadas para o endpoint, e elas aparecem no projeto.
 6. **A sprint fecha.** Ao concluir a sprint saem os troféus da equipe. O Roadmap mostra a retrospectiva, a velocidade e a saúde do projeto.
 7. **Gestores acompanham.** A Visão geral compara os projetos. *(local)* As Métricas mostram o ritmo da equipe, e os relatórios automáticos mandam um resumo diário no WhatsApp privado dos gestores e um semanal no grupo geral.
@@ -82,9 +82,9 @@ stateDiagram-v2
     [*] --> backlog: tarefa criada
     backlog --> in_progress: começa (dependência precisa estar concluída)
     in_progress --> testing
-    testing --> done: informa as horas gastas
-    in_progress --> done: informa as horas gastas
-    backlog --> done: informa as horas gastas
+    testing --> done: informa os minutos gastos
+    in_progress --> done: informa os minutos gastos
+    backlog --> done: informa os minutos gastos
     done --> in_progress: reaberta
     testing --> in_progress
     done --> [*]
@@ -95,13 +95,14 @@ stateDiagram-v2
 | `backlog` | A fazer | Planejada, ainda não começou. |
 | `in_progress` | Fazendo | Em execução. |
 | `testing` | Testando | Pronta, em validação. Não existe no Diário de atividades. |
-| `done` | Concluído (no Diário: Feito) | Entregue, com horas gastas registradas. |
+| `done` | Concluído (no Diário: Feito) | Entregue, com os minutos gastos registrados. |
 
 As colunas do quadro não têm ordem obrigatória: dá para mover uma tarefa de qualquer coluna para qualquer outra.
 
 Regras que valem para todos:
 
-- **Concluir exige horas gastas.** Toda tarefa que passa para *Concluído* precisa de horas gastas maiores que zero. A tela pede o número e o banco recusa sem ele (trigger `validate_roadmap_item`). A regra vale só na passagem para *Concluído*: editar uma tarefa já concluída não pede as horas de novo.
+- **Concluir exige minutos gastos.** Toda tarefa que passa para *Concluído* precisa de minutos gastos maiores que zero. A tela pede o número e o banco recusa sem ele (trigger `validate_roadmap_item`). A regra vale só na passagem para *Concluído*: editar uma tarefa já concluída não pede o tempo de novo.
+- **Tempo apontado é sempre em minutos.** O campo aceita minutos (`90`) e, por conveniência, `1h30`, `2h` ou `1:30`. Mostra a conversão ao lado ("= 1h 30min"), tem atalhos de 15, 30, 60, 90 e 120 min e avisa quando o número é tão baixo (menos de 5) que parece ter sido digitado em horas. Somas aparecem como "45 min" ou "2h 30min". Tempo de relógio (há 3h, tempo de ciclo, dias restantes, horário de envio) continua em horas e dias.
 - **Dependência trava o início.** Uma tarefa pode depender de outra do mesmo projeto. Enquanto a outra não estiver concluída, ela não sai de *A fazer*. O banco também recusa dependência de si mesma, de outro projeto ou em círculo.
 - **Quem pode concluir.** Pela tela, só concluem uma tarefa o criador, o responsável, o dono do projeto, o dono da sprint ou um Admin. Essa regra está só na tela, não no banco.
 - **Histórico automático.** Toda criação e toda troca de status ficam registradas em `roadmap_item_activity`, com quem fez e quando. É daí que saem o histórico da tarefa, a chama do dia, os troféus e as métricas.
@@ -148,7 +149,7 @@ O botão **Equipe** lista as pessoas que você enxerga: você e quem divide proj
 #### Quadro da sprint (`/sprint-board`)
 
 1. Quatro colunas: *A fazer*, *Fazendo*, *Testando* e *Concluído*. **Arraste** o cartão para mudar o status, ou use o menu **Mover para** do cartão.
-2. Ao soltar em *Concluído*, abre **Concluir tarefa**, que pede as horas gastas (ex.: 4.5).
+2. Ao soltar em *Concluído*, abre **Concluir tarefa**, que pede os minutos gastos (ex.: 90).
 3. Se a tarefa depende de outra ainda aberta, ela não sai de *A fazer*. Aparece: "Esta tarefa depende de … ser concluída antes de iniciar."
 4. A coluna *Concluído* tem filtro de período (*Toda a sprint*, *Últimos 7 dias*, *Hoje*) e mostra 15 por vez, com botão para carregar mais.
 5. Quando a última tarefa é concluída, aparece "Sprint zerada!" com confete.
@@ -167,17 +168,17 @@ O botão **Equipe** lista as pessoas que você enxerga: você e quem divide proj
 
 Clicar num cartão abre os **detalhes da tarefa**. Ali se edita tudo, e também ficam:
 
-- projeto, prazo, horas gastas e dependências;
+- projeto, prazo, tempo gasto (em minutos) e dependências;
 - **anexos** (até 10 MB cada; imagens, PDF, TXT, CSV, ZIP, XLSX e DOCX);
 - **histórico** de criação e trocas de status;
 - **comentários** (até 2000 caracteres). Só o autor edita o próprio comentário, e só o autor ou um Admin apaga.
 
 #### Diário de atividades (`/log`)
 
-Para projetos do tipo *Diário de atividades*: demandas internas sem sprint, só um registro de horas.
+Para projetos do tipo *Diário de atividades*: demandas internas sem sprint, só um registro do tempo gasto.
 
-1. Três colunas: *A fazer*, *Fazendo* e *Feito*. No topo aparece o total de horas do projeto.
-2. **Nova atividade**: "O que você fez / vai fazer?", detalhes opcionais, status e horas gastas. Para *Feito* as horas são obrigatórias.
+1. Três colunas: *A fazer*, *Fazendo* e *Feito*. No topo aparece o tempo total do projeto (ex.: "12h 40min").
+2. **Nova atividade**: "O que você fez / vai fazer?", detalhes opcionais, status e minutos gastos. Para *Feito* os minutos são obrigatórios.
 3. Clique numa atividade para editar ou excluir.
 
 Projetos de diário não aparecem no seletor de Sprints e Roadmap. Na Visão geral eles têm uma seção própria.
@@ -207,10 +208,10 @@ O painel de desempenho de um projeto, de cima para baixo:
 Comparativo entre os projetos que você enxerga.
 
 1. Filtros de período (*Últimos 30 dias*, *Último trimestre*, *Último ano*, *Todo o período*), de status e de projetos.
-2. Indicadores: projetos concluídos no período, tarefas concluídas, tempo médio de entrega, horas gastas e Health Score médio.
-3. Gráfico de horas por projeto.
-4. **Tabela comparativa**: projeto, status, tarefas, duração, horas e health. Ordena por coluna, exporta em CSV e, ao clicar num projeto, abre o Roadmap dele.
-5. **Projetos tipo diário**, à parte, com as horas de cada um.
+2. Indicadores: projetos concluídos no período, tarefas concluídas, tempo médio de entrega, tempo gasto e Health Score médio. O seletor **Minutos | Horas** no topo escolhe como ver o tempo apontado (fica salvo no navegador de cada pessoa).
+3. Gráfico de tempo gasto por projeto.
+4. **Tabela comparativa**: projeto, status, tarefas, duração, tempo gasto e health. Ordena por coluna, exporta em CSV (com minutos e horas) e, ao clicar num projeto, abre o Roadmap dele.
+5. **Projetos tipo diário**, à parte, com o tempo gasto de cada um.
 6. **Histórico global de tarefas concluídas**.
 
 #### Troféus da sprint
@@ -220,7 +221,7 @@ Ao concluir uma sprint (ou pelo botão **Troféus**), o SprintFlow entrega títu
 | Título | Quem leva |
 | :-- | :-- |
 | Imparável | Quem concluiu mais tarefas (mínimo 2). |
-| Incansável | Quem somou mais horas em tarefas concluídas. |
+| Incansável | Quem somou mais minutos em tarefas concluídas (mínimo de 1 hora). Mostrado em horas e minutos. |
 | Terror dos Chefões | Quem concluiu mais tarefas de prioridade alta ou crítica. |
 | Indomável | Quem concluiu mais tarefas difíceis. |
 | Abre-Caminhos | Quem concluiu mais tarefas que travavam outras. |
@@ -261,7 +262,7 @@ O dono faz tudo o que está em 2.1. O que é só dele:
 2. Informe nome (2 a 120 caracteres) e descrição.
 3. Escolha o tipo:
    - **Padrão** — sprints e quadro kanban;
-   - **Diário de atividades** — sem sprints, só registro cronológico de horas.
+   - **Diário de atividades** — sem sprints, só registro cronológico do tempo gasto.
 
    O tipo não muda depois pela tela.
 4. Monte a **equipe** (opcional): busque colegas por e-mail, com pelo menos 2 letras.
@@ -304,12 +305,12 @@ Na tela **Métricas** todos veem o ritmo da equipe nos projetos de que participa
 
 - Indicadores:
   - tarefas concluídas, comparadas com o período anterior;
-  - horas apontadas nas tarefas concluídas;
+  - tempo apontado nas tarefas concluídas, em minutos ou horas conforme o seletor **Minutos | Horas** do topo (salvo no navegador de cada pessoa);
   - tarefas em andamento agora (fazendo e testando);
   - tarefas atrasadas agora (prazo vencido e não concluídas);
   - tempo médio da criação à conclusão, em dias.
-- Gráfico de **entregas por dia**, com as horas.
-- Tabela **por pessoa**: concluídas, horas, em andamento e atrasadas.
+- Gráfico de **entregas por dia**, com o tempo apontado.
+- Tabela **por pessoa**: concluídas, tempo apontado, em andamento e atrasadas.
 
 A data de conclusão vem do histórico de atividades. Por isso, editar o título de uma tarefa antiga não a faz contar como entrega nova.
 
@@ -317,7 +318,7 @@ Só o Admin vê, abaixo, a seção **Relatórios automáticos**, com dois relat�
 
 | Relatório | Canal | Conteúdo | Padrão |
 | :-- | :-- | :-- | :-- |
-| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e horas) e, por pessoa, quantas concluiu com as horas e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
+| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e tempo registrado, ex.: "7h 30min registradas") e, por pessoa, quantas concluiu com o tempo e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
 | **Relatório semanal** | WhatsApp, no grupo geral | Um **PDF de acompanhamento do Time Inovação** (A4, nas cores e com a marca da Hubvision), mandado como documento com uma legenda curta. Traz o progresso médio, quantos projetos são acompanhados e quantos avançaram; depois, em *Em andamento*, cada projeto com barra, % e a variação da semana, do mais avançado ao menos; e os que estão em 100% em *Concluídos*. Se o campo **Texto complementar do PDF** do cartão estiver preenchido, ele sai no fim como uma seção de destaques: a 1ª linha (sem ":") vira o título e cada linha "Título: descrição" vira um item; apague depois do envio para não repetir. O % é o da sprint ativa (tarefas dela concluídas) ou, sem sprint, o do projeto inteiro. Sem lista de tarefas e sem nomes. Uma versão em texto (barra de 10 blocos) fica no histórico e serve de reserva. | 17h, sexta |
 | **Mensagem personalizada** | WhatsApp, no grupo escolhido | O texto digitado no campo **Mensagem** do cartão, do jeito que foi escrito (o WhatsApp aceita `*negrito*` e `_itálico_`). Sai como texto. O botão *Usar o grupo do semanal* copia o grupo do relatório semanal. | 17h, sexta |
 
@@ -404,7 +405,7 @@ sprintflow-hubvision/
 │   ├── components/
 │   │   ├── dashboard/             # Minhas pendências, Hall da Fama (local)
 │   │   ├── metrics/               # (local) Relatórios automáticos e histórico de envios
-│   │   ├── portfolio/             # Gráfico de horas e tabela comparativa da Visão geral
+│   │   ├── portfolio/             # Gráfico de tempo por projeto e tabela comparativa
 │   │   ├── roadmap/               # KPIs, timeline, velocidade, retrospectiva, backlog, marcos
 │   │   ├── ui/                    # Componentes base (shadcn)
 │   │   ├── AppLayout.tsx          # Topo, menu de ícones e chama do dia
@@ -456,7 +457,7 @@ flowchart TD
 
 - **Não há servidor de aplicação próprio.** O frontend fala direto com o Supabase. O que precisa de privilégio (gerenciar usuários, receber tarefas da IA, montar relatórios) roda em edge functions com a `service_role`, que checam quem chamou antes de agir.
 - **A segurança está na RLS.** A guarda de rota do frontend só confere se há login. Quem pode ver e mudar cada linha é decidido pelas políticas do banco.
-- **Regras de negócio no banco:** horas obrigatórias ao concluir, dependências e histórico de status são triggers. Os indicadores da Visão geral são RPCs (`portfolio_projects`, `portfolio_kpis`) com `SECURITY INVOKER`, ou seja, respeitam a RLS de quem chama.
+- **Regras de negócio no banco:** minutos obrigatórios ao concluir, sincronização minutos ↔ horas, dependências e histórico de status são triggers. Os indicadores da Visão geral são RPCs (`portfolio_projects`, `portfolio_kpis`) com `SECURITY INVOKER`, ou seja, respeitam a RLS de quem chama.
 - **Métricas, troféus e roadmap são calculados no navegador**, a partir das tarefas e do histórico de atividades.
 - **Carregamento sob demanda.** Só o login vai no pacote inicial. Cada página é um `lazy()` e as demais são baixadas em segundo plano depois de 1,5 s. Um erro numa página não derruba o menu.
 
@@ -496,7 +497,8 @@ Colunas que valem conhecer:
 - `projects.status` — `active`, `completed` ou `suspended`.
 - `projects.mascot` — mascote escolhido para o projeto (os mascotes estão desligados no código).
 - `projects.in_weekly_report` *(local)* — o projeto entra no relatório semanal.
-- `roadmap_items.status`, `priority`, `difficulty_level`, `task_type`, `estimated_hours`, `actual_hours`, `due_date`, `assignee_id`, `depends_on_task_id`.
+- `roadmap_items.status`, `priority`, `difficulty_level`, `task_type`, `actual_minutes`, `estimated_minutes`, `due_date`, `assignee_id`, `depends_on_task_id`.
+- `roadmap_items.actual_hours` e `estimated_hours` — as mesmas medidas em horas, preenchidas pelo gatilho `roadmap_item_sync_minutes_trg` (minutos ↔ horas, nos dois sentidos; se a gravação mudar os dois, valem os minutos). **Não remover:** a edge function `team-reports` lê `actual_hours`.
 - `sprints.status` e `sprints.finished_at` — o padrão no banco é `planning`, mas a tela cria a sprint já como `active`.
 - `profiles.is_active` — conta ativa ou desativada pelo Admin.
 
@@ -508,7 +510,8 @@ Triggers:
 | :-- | :-- |
 | `on_auth_user_created` | Cria o `profiles` de cada conta nova. |
 | `projects_add_owner_member` | Coloca o dono na equipe do projeto. |
-| `validate_roadmap_item_trigger` | Valida dificuldade e tipo, e exige horas gastas ao concluir. |
+| `roadmap_item_sync_minutes_trg` | Mantém `actual_minutes`/`actual_hours` e `estimated_minutes`/`estimated_hours` iguais. Roda antes dos outros (ordem alfabética). |
+| `validate_roadmap_item_trigger` | Valida dificuldade e tipo, e exige minutos gastos ao concluir. |
 | `validate_roadmap_item_dependency_trg` | Barra dependência inválida ou em círculo e o início de tarefa com dependência aberta. |
 | `roadmap_item_activity_trigger` | Grava criação e troca de status no histórico. |
 | `update_*_updated_at` | Atualiza `updated_at`. |
@@ -583,8 +586,8 @@ Nas funções com `verify_jwt = false`, a autenticação é feita dentro da pró
   "author_email": "dev@hubvision.com.br",
   "tasks": [
     { "title": "…", "description": "…", "status": "done", "priority": "high",
-      "task_type": "BE", "difficulty_level": "medium", "estimated_hours": 3,
-      "actual_hours": 2.5, "assignee_email": "colega@hubvision.com.br" }
+      "task_type": "BE", "difficulty_level": "medium", "estimated_minutes": 180,
+      "actual_minutes": 150, "assignee_email": "colega@hubvision.com.br" }
   ]
 }
 ```
@@ -592,7 +595,8 @@ Nas funções com `verify_jwt = false`, a autenticação é feita dentro da pró
 - Projeto e sprint são achados pelo nome exato, sem diferenciar maiúsculas. Nome que não existe ou que bate com mais de um dá erro.
 - `author_email` precisa ser de alguém que já logou no SprintFlow. Ele vira o criador das tarefas.
 - **Sem duplicar:** se já existe tarefa com o mesmo título no projeto, ela é atualizada, e só os campos enviados mudam.
-- Passar para `done` exige `actual_hours` maior que zero.
+- Passar para `done` exige `actual_minutes` maior que zero.
+- **Tempo em minutos.** `actual_minutes` e `estimated_minutes` são minutos inteiros. Os campos antigos `actual_hours` e `estimated_hours` continuam aceitos, do mesmo jeito de antes; o banco converte. Se vierem os dois, valem os minutos.
 - A resposta traz o total de `created`, `updated` e `failed` e o resultado de cada tarefa.
 
 **Relatórios no n8n** *(local)*. O fluxo exportado está em `n8n/sprintflow-relatorios.workflow.json`, com exemplos de payload em `n8n/exemplos/`. Ele tem:
@@ -647,6 +651,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
 **Mudanças locais, ainda não commitadas na `main`:**
 
+- **Tempo apontado em minutos** (migration `20261201000000_minutos_apontados.sql`, rollback em `supabase/rollbacks/`). Colunas `actual_minutes` e `estimated_minutes`, conversão do que já existia (2,5 h → 150 min) e o gatilho que mantém minutos e horas iguais. Ordem do deploy: **aplicar a migration antes** de publicar o frontend novo; o site antigo continua funcionando com ela, porque o gatilho converte as horas que ele grava. Disparos do WhatsApp e dados do n8n seguem lendo e enviando horas; só o texto da mensagem passou a escrever "7h 30min".
 - **Meu perfil** (clique na sua foto/nome no topo): apelido e foto. O apelido substitui o e-mail no app inteiro e nos relatórios do WhatsApp; a foto é reduzida para 256×256 no navegador e vai para o bucket público `avatars`, na pasta de cada pessoa. Precisa da migration `20261104000000_profile_nickname_avatar.sql`.
 - **Tela Métricas** (`/metricas`) e o item no menu.
 - **Relatórios automáticos**:

@@ -27,10 +27,10 @@ export const taskDraftSchema = z.object({
     .min(3, "O título precisa ter ao menos 3 caracteres.")
     .max(TITLE_MAX, `O título deve ter no máximo ${TITLE_MAX} caracteres.`),
   description: z.string().trim().max(DESC_MAX, `A descrição deve ter no máximo ${DESC_MAX} caracteres.`),
-  estimated_hours: z
+  estimated_minutes: z
     .string()
-    .refine((v) => v === "" || (!Number.isNaN(Number(v)) && Number(v) >= 0 && Number(v) <= 1000), {
-      message: "Informe um número de horas entre 0 e 1000.",
+    .refine((v) => v === "" || (!Number.isNaN(Number(v)) && Number(v) >= 0 && Number.isInteger(Number(v)) && Number(v) <= 60000), {
+      message: "Informe os minutos estimados (número inteiro entre 0 e 60000).",
     }),
 });
 

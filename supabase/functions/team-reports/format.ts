@@ -136,8 +136,18 @@ const WEEKDAYS_FULL = [
   "sábado",
 ];
 
-/** "27h", "8,5h": mais enxuto que fmtHours, para caber nas linhas do WhatsApp. */
-const shortHours = (h: number) => `${hoursFmt.format(h)}h`;
+/**
+ * Só o TEXTO da mensagem: as horas lidas do banco viram horas e minutos ("45 min", "4h",
+ * "7h 30min"), igual ao app, que aponta em minutos. Os números enviados ao n8n
+ * (totalHours, people[].hours) continuam em horas, sem mudança.
+ */
+export const shortTime = (hours: number) => {
+  const total = Math.max(0, Math.round(hours * 60));
+  if (total < 60) return `${total} min`;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return m === 0 ? `${h}h` : `${h}h ${m}min`;
+};
 
 /**
  * Resumo curto para o WhatsApp (*negrito*): visão geral no topo e, por pessoa, quanto
@@ -189,7 +199,7 @@ export function formatDailyText(input: {
   lines.push(
     `${plural(done.length, "concluída", "concluídas")} · ${open.length} em andamento · ${plural(overdue.length, "atrasada", "atrasadas")}`
   );
-  lines.push(`${shortHours(totalHours)} registradas`);
+  lines.push(`${shortTime(totalHours)} registradas`);
   const stale = open.filter((t) => t.stale_days);
   if (stale.length) {
     lines.push(`⏸️ ${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
@@ -206,7 +216,7 @@ export function formatDailyText(input: {
 
   for (const p of rows) {
     const head = [plural(p.done, "concluída", "concluídas")];
-    if (p.done && p.hours) head.push(shortHours(p.hours));
+    if (p.done && p.hours) head.push(shortTime(p.hours));
     lines.push("", `*${p.name}* · ${head.join(" · ")}`);
     // Paradas primeiro, para não sumirem no "+N tarefas".
     const openSorted = [...p.lists.open].sort((a, b) => (b.stale_days ?? 0) - (a.stale_days ?? 0));

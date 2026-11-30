@@ -220,7 +220,7 @@ export default function SprintBoard() {
           sprint_id: sprintId,
           user_id: user.id,
           assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
-          estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
+          estimated_minutes: data.estimated_minutes ? parseInt(data.estimated_minutes, 10) : null,
           depends_on_task_id: data.depends_on_task_id,
         })
         .select("id")
@@ -255,14 +255,14 @@ export default function SprintBoard() {
     mutationFn: async ({
       id,
       status,
-      actual_hours,
+      actual_minutes,
     }: {
       id: string;
       status: string;
-      actual_hours?: number;
+      actual_minutes?: number;
     }) => {
-      const patch: { status: string; actual_hours?: number } =
-        actual_hours !== undefined ? { status, actual_hours } : { status };
+      const patch: { status: string; actual_minutes?: number } =
+        actual_minutes !== undefined ? { status, actual_minutes } : { status };
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
@@ -619,16 +619,16 @@ export default function SprintBoard() {
         onDeleted={() => setSelectedTask(null)}
       />
 
-      {/* Exige horas gastas ao concluir a tarefa */}
+      {/* Exige minutos gastos ao concluir a tarefa */}
       <CompleteTaskDialog
         open={!!pendingComplete}
         taskTitle={pendingComplete?.title ?? ""}
         loading={handleStatusChange.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
-        onConfirm={(hours) => {
+        onConfirm={(minutes) => {
           if (!pendingComplete) return;
           handleStatusChange.mutate(
-            { id: pendingComplete.id, status: "done", actual_hours: hours },
+            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) }
           );
         }}

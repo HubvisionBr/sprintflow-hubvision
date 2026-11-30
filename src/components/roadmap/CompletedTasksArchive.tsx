@@ -1,3 +1,4 @@
+import { workedMinutes } from "@/lib/work-time";
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,7 @@ type Item = {
   assignee_id: string | null;
   estimated_hours: number | null;
   actual_hours: number | null;
+  actual_minutes?: number | null;
   difficulty_level: string | null;
   project_id?: string | null;
 };
@@ -230,10 +232,10 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
                             {profileMap.get(i.assignee_id) ?? "—"}
                           </span>
                         )}
-                        {i.actual_hours != null && (
+                        {workedMinutes(i) != null && (
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-3 w-3" />
-                            {i.actual_hours}h
+                            {workedMinutes(i)} min
                           </span>
                         )}
 

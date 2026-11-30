@@ -44,12 +44,15 @@ import { notifyError } from "@/lib/errors";
 import { useProfileMap } from "@/hooks/useProfiles";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
+import { MinutesInput } from "@/components/MinutesInput";
+import { formatMinutes, parseMinutesInput, workedMinutes } from "@/lib/work-time";
 
 type Entry = {
   id: string;
   title: string;
   description: string | null;
   status: string;
+  actual_minutes: number | null;
   actual_hours: number | null;
   created_at: string;
   updated_at: string;
@@ -82,13 +85,13 @@ function EntryDialog({
   entry: Entry | null;
   defaultStatus: string;
   loading?: boolean;
-  onSubmit: (data: { title: string; description: string; status: string; actual_hours: number | null }) => void;
+  onSubmit: (data: { title: string; description: string; status: string; actual_minutes: number | null }) => void;
   onDelete?: () => void;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState(defaultStatus);
-  const [hours, setHours] = useState("");
+  const [minutes, setMinutes] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const isEditing = !!entry;
@@ -98,7 +101,8 @@ function EntryDialog({
     setTitle(entry?.title ?? "");
     setDescription(entry?.description ?? "");
     setStatus(entry?.status ?? defaultStatus);
-    setHours(entry?.actual_hours != null ? String(entry.actual_hours) : "");
+    const current = entry ? workedMinutes(entry) : null;
+    setMinutes(current != null ? String(current) : "");
   }, [open, entry, defaultStatus]);
 
   const handleSubmit = () => {
@@ -106,12 +110,16 @@ function EntryDialog({
       toast.error("Descreva o que foi feito.");
       return;
     }
-    const parsedHours = hours.trim() ? parseFloat(hours.replace(",", ".")) : null;
-    if (status === "done" && (parsedHours == null || !Number.isFinite(parsedHours) || parsedHours <= 0)) {
-      toast.error('Informe as horas gastas para marcar como "Feito".');
+    const parsedMinutes = parseMinutesInput(minutes);
+    if (minutes.trim() && parsedMinutes == null) {
+      toast.error("Não entendi o tempo gasto. Digite os minutos, ex: 90.");
       return;
     }
-    onSubmit({ title: title.trim(), description: description.trim(), status, actual_hours: parsedHours });
+    if (status === "done" && (parsedMinutes == null || parsedMinutes <= 0)) {
+      toast.error('Informe os minutos gastos para marcar como "Feito".');
+      return;
+    }
+    onSubmit({ title: title.trim(), description: description.trim(), status, actual_minutes: parsedMinutes });
   };
 
   return (
@@ -142,7 +150,7 @@ function EntryDialog({
                 rows={2}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3">
               <div className="space-y-2">
                 <Label>Status</Label>
                 <Select value={status} onValueChange={setStatus}>
@@ -159,18 +167,10 @@ function EntryDialog({
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="entry-hours">
-                  Horas gastas {status === "done" && <span className="text-destructive">*</span>}
+                <Label htmlFor="entry-minutes">
+                  Minutos gastos {status === "done" && <span className="text-destructive">*</span>}
                 </Label>
-                <Input
-                  id="entry-hours"
-                  type="number"
-                  min="0.1"
-                  step="0.1"
-                  placeholder="Ex: 2.5"
-                  value={hours}
-                  onChange={(e) => setHours(e.target.value)}
-                />
+                <MinutesInput id="entry-minutes" value={minutes} onChange={setMinutes} />
               </div>
             </div>
           </div>
@@ -244,7 +244,7 @@ export default function ActivityLog() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("roadmap_items")
-        .select("id, title, description, status, actual_hours, created_at, updated_at, user_id")
+        .select("id, title, description, status, actual_minutes, actual_hours, created_at, updated_at, user_id")
         .eq("project_id", projectId!)
         .order("updated_at", { ascending: false });
       if (error) throw error;
@@ -253,8 +253,8 @@ export default function ActivityLog() {
     enabled: !!projectId,
   });
 
-  const totalHours = useMemo(
-    () => Math.round(entries.reduce((sum, e) => sum + (e.actual_hours ? Number(e.actual_hours) : 0), 0) * 10) / 10,
+  const totalMinutes = useMemo(
+    () => entries.reduce((sum, e) => sum + (workedMinutes(e) ?? 0), 0),
     [entries]
   );
 
@@ -281,7 +281,7 @@ export default function ActivityLog() {
       title: string;
       description: string;
       status: string;
-      actual_hours: number | null;
+      actual_minutes: number | null;
     }) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       if (data.id) {
@@ -291,7 +291,7 @@ export default function ActivityLog() {
             title: data.title,
             description: data.description || null,
             status: data.status,
-            actual_hours: data.actual_hours,
+            actual_minutes: data.actual_minutes,
           })
           .eq("id", data.id);
         if (error) throw error;
@@ -302,7 +302,7 @@ export default function ActivityLog() {
           title: data.title,
           description: data.description || null,
           status: data.status,
-          actual_hours: data.actual_hours,
+          actual_minutes: data.actual_minutes,
           user_id: user.id,
           assignee_id: user.id,
         });
@@ -318,9 +318,9 @@ export default function ActivityLog() {
   });
 
   const changeStatus = useMutation({
-    mutationFn: async ({ id, status, actual_hours }: { id: string; status: string; actual_hours?: number }) => {
-      const patch: { status: string; actual_hours?: number } =
-        actual_hours !== undefined ? { status, actual_hours } : { status };
+    mutationFn: async ({ id, status, actual_minutes }: { id: string; status: string; actual_minutes?: number }) => {
+      const patch: { status: string; actual_minutes?: number } =
+        actual_minutes !== undefined ? { status, actual_minutes } : { status };
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
@@ -356,10 +356,10 @@ export default function ActivityLog() {
     id: e.id,
     title: e.title,
     subtitle: profileMap.get(e.user_id) ?? undefined,
-    badge:
-      e.actual_hours != null
-        ? { label: `${e.actual_hours}h`, className: "bg-primary/10 text-primary" }
-        : undefined,
+    badge: (() => {
+      const mins = workedMinutes(e);
+      return mins != null ? { label: `${mins} min`, className: "bg-primary/10 text-primary" } : undefined;
+    })(),
     meta: (
       <span>{format(new Date(e.status === "done" ? e.updated_at : e.created_at), "dd MMM", { locale: ptBR })}</span>
     ),
@@ -374,7 +374,7 @@ export default function ActivityLog() {
           title={project ? project.name : <Skeleton className="h-7 w-40" />}
           description={
             <>
-              Diário de atividades · {totalHours}h no total · {entries.length}{" "}
+              Diário de atividades · {formatMinutes(totalMinutes)} no total · {entries.length}{" "}
               {entries.length === 1 ? "registro" : "registros"}
             </>
           }
@@ -475,10 +475,10 @@ export default function ActivityLog() {
         taskTitle={pendingComplete?.title ?? ""}
         loading={changeStatus.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
-        onConfirm={(hours) => {
+        onConfirm={(minutes) => {
           if (!pendingComplete) return;
           changeStatus.mutate(
-            { id: pendingComplete.id, status: "done", actual_hours: hours },
+            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) }
           );
         }}

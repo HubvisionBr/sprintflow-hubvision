@@ -21,8 +21,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  *       "priority": "low" | "medium" | "high" | "critical",
  *       "task_type": "BE" | "FE" | "DB" | "N8N",
  *       "difficulty_level": "easy" | "medium" | "hard",
- *       "estimated_hours": number,
- *       "actual_hours": number,       // obrigatório se status = "done"
+ *       "estimated_minutes": number,  // minutos inteiros (preferido)
+ *       "actual_minutes": number,     // minutos inteiros; obrigatório se status = "done"
+ *       "estimated_hours": number,    // ainda aceito (formato antigo)
+ *       "actual_hours": number,       // ainda aceito (formato antigo)
  *       "assignee_email": "..."       // opcional
  *     }
  *   ]
@@ -31,6 +33,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  * Upsert por título: se já existir uma tarefa com o mesmo título (case-insensitive)
  * nesse projeto, ela é ATUALIZADA em vez de duplicada — só os campos presentes no
  * payload são alterados; campos omitidos mantêm o valor que já estava salvo.
+ *
+ * Tempo: o app trabalha em minutos. Quem manda *_minutes grava os minutos; quem ainda
+ * manda *_hours continua funcionando exatamente como antes. O gatilho do banco
+ * (roadmap_item_sync_minutes_trg) mantém minutos e horas sempre iguais. Se vierem os dois,
+ * valem os minutos.
  */
 
 const corsHeaders = {
@@ -52,8 +59,16 @@ type TaskInput = {
   difficulty_level?: string;
   estimated_hours?: number;
   actual_hours?: number;
+  estimated_minutes?: number;
+  actual_minutes?: number;
   assignee_email?: string;
 };
+
+/** Minutos inteiros válidos (>= 0) ou undefined se não veio / não é número. */
+function minutesField(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return undefined;
+  return Math.round(value);
+}
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -218,11 +233,15 @@ Deno.serve(async (req) => {
     const effectiveStatus = statusNorm ?? existing?.status ?? "backlog";
     const transitioningToDone = effectiveStatus === "done" && existing?.status !== "done";
 
-    if (transitioningToDone && (task.actual_hours == null || task.actual_hours <= 0)) {
+    const actualMinutes = minutesField(task.actual_minutes);
+    const estimatedMinutes = minutesField(task.estimated_minutes);
+    const hasSpentTime = (actualMinutes ?? 0) > 0 || (task.actual_hours != null && task.actual_hours > 0);
+
+    if (transitioningToDone && !hasSpentTime) {
       results.push({
         title,
         result: "error",
-        error: 'Tarefas com status "done" precisam de "actual_hours" (número maior que 0).',
+        error: 'Tarefas com status "done" precisam de "actual_minutes" (minutos gastos, maior que 0).',
       });
       continue;
     }
@@ -238,8 +257,10 @@ Deno.serve(async (req) => {
       if (priorityNorm !== undefined) patch.priority = priorityNorm;
       if (taskTypeNorm !== undefined) patch.task_type = taskTypeNorm;
       if (difficultyNorm !== undefined) patch.difficulty_level = difficultyNorm;
-      if (task.estimated_hours !== undefined) patch.estimated_hours = task.estimated_hours;
-      if (task.actual_hours !== undefined) patch.actual_hours = task.actual_hours;
+      if (estimatedMinutes !== undefined) patch.estimated_minutes = estimatedMinutes;
+      else if (task.estimated_hours !== undefined) patch.estimated_hours = task.estimated_hours;
+      if (actualMinutes !== undefined) patch.actual_minutes = actualMinutes;
+      else if (task.actual_hours !== undefined) patch.actual_hours = task.actual_hours;
       if (resolvedSprint) patch.sprint_id = resolvedSprint.id;
       if (assignee_id !== undefined) patch.assignee_id = assignee_id;
 
@@ -259,8 +280,13 @@ Deno.serve(async (req) => {
           priority: priorityNorm ?? "medium",
           task_type: taskTypeNorm ?? null,
           difficulty_level: difficultyNorm ?? null,
-          estimated_hours: task.estimated_hours ?? null,
-          actual_hours: task.actual_hours ?? null,
+          // Minutos quando vierem; senão as horas, como antes. O gatilho preenche o outro lado.
+          ...(estimatedMinutes !== undefined
+            ? { estimated_minutes: estimatedMinutes }
+            : { estimated_hours: task.estimated_hours ?? null }),
+          ...(actualMinutes !== undefined
+            ? { actual_minutes: actualMinutes }
+            : { actual_hours: task.actual_hours ?? null }),
           project_id: resolvedProject.id,
           sprint_id: resolvedSprint?.id ?? null,
           user_id: authorProfile.id,

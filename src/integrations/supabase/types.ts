@@ -349,6 +349,7 @@ export type Database = {
           carry_over_count: number
           added_after_sprint_start: boolean
           actual_hours: number | null
+          actual_minutes: number | null
           assignee_id: string | null
           attachment_path: string | null
           created_at: string
@@ -357,6 +358,7 @@ export type Database = {
           difficulty_level: string | null
           due_date: string | null
           estimated_hours: number | null
+          estimated_minutes: number | null
           id: string
           priority: string
           project_id: string | null
@@ -376,6 +378,7 @@ export type Database = {
           carry_over_count?: number
           added_after_sprint_start?: boolean
           actual_hours?: number | null
+          actual_minutes?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string
@@ -384,6 +387,7 @@ export type Database = {
           difficulty_level?: string | null
           due_date?: string | null
           estimated_hours?: number | null
+          estimated_minutes?: number | null
           id?: string
           priority?: string
           project_id?: string | null
@@ -403,6 +407,7 @@ export type Database = {
           carry_over_count?: number
           added_after_sprint_start?: boolean
           actual_hours?: number | null
+          actual_minutes?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string
@@ -411,6 +416,7 @@ export type Database = {
           difficulty_level?: string | null
           due_date?: string | null
           estimated_hours?: number | null
+          estimated_minutes?: number | null
           id?: string
           priority?: string
           project_id?: string | null

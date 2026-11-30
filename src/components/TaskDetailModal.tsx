@@ -59,6 +59,7 @@ import {
   Timer,
 } from "lucide-react";
 import { branchName, taskKey } from "@/lib/task-key";
+import { workedMinutes } from "@/lib/work-time";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -88,7 +89,9 @@ interface Task {
   task_type: string | null;
   assignee_id: string | null;
   estimated_hours: number | null;
+  estimated_minutes?: number | null;
   actual_hours: number | null;
+  actual_minutes?: number | null;
   user_id: string;
 }
 
@@ -691,9 +694,9 @@ export function TaskDetailModal({
                   </Select>
                 </DetailRow>
 
-                {task.actual_hours != null && (
-                  <DetailRow icon={Clock} label="Horas gastas">
-                    <span className="text-[15px]">{task.actual_hours}h</span>
+                {workedMinutes(task) != null && (
+                  <DetailRow icon={Clock} label="Tempo gasto">
+                    <span className="text-[15px]">{workedMinutes(task)} min</span>
                   </DetailRow>
                 )}
 
@@ -799,9 +802,9 @@ export function TaskDetailModal({
         taskTitle={task.title}
         loading={patchMutation.isPending}
         onOpenChange={setCompleteDialogOpen}
-        onConfirm={(hours) => {
+        onConfirm={(minutes) => {
           patchMutation.mutate(
-            { status: "done", actual_hours: hours },
+            { status: "done", actual_minutes: minutes },
             { onSuccess: () => setCompleteDialogOpen(false) }
           );
         }}

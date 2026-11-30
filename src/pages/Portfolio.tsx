@@ -41,6 +41,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { WorkTimeUnitToggle } from "@/components/WorkTimeUnitToggle";
+import { useWorkTimeUnit } from "@/hooks/useWorkTimeUnit";
+import { formatWorkTime, workedMinutes } from "@/lib/work-time";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { healthFromScore } from "@/lib/roadmap-metrics";
@@ -182,6 +185,7 @@ function KpiCard({
 export default function Portfolio() {
   const navigate = useNavigate();
   const [period, setPeriod] = useState<PeriodKey>("quarter");
+  const [unit, setUnit] = useWorkTimeUnit();
   const [status, setStatus] = useState<string>("all");
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
 
@@ -274,7 +278,7 @@ export default function Portfolio() {
       let query = supabase
         .from("roadmap_items")
         .select(
-          "id, title, priority, task_type, updated_at, created_at, sprint_id, assignee_id, estimated_hours, actual_hours, difficulty_level, project_id, description, status"
+          "id, title, priority, task_type, updated_at, created_at, sprint_id, assignee_id, estimated_hours, actual_hours, actual_minutes, difficulty_level, project_id, description, status"
         )
         .eq("status", "done")
         .in("project_id", visibleProjectIds)
@@ -311,33 +315,34 @@ export default function Portfolio() {
   const loadingItems = loadingRows || (visibleProjectIds.length > 0 && itemsPending);
   const firstLoad = loadingRows || loadingKpis || loadingItems;
 
-  // Horas gastas (actual_hours) por projeto, somadas a partir das tarefas concluídas já carregadas.
-  const hoursByProject = useMemo(() => {
+  // Minutos apontados por projeto, somados a partir das tarefas concluídas já carregadas.
+  const minutesByProject = useMemo(() => {
     const totals = new Map<string, number>();
-    for (const item of doneItems as { project_id: string | null; actual_hours: number | null }[]) {
-      if (item.actual_hours == null || !item.project_id) continue;
-      totals.set(item.project_id, (totals.get(item.project_id) ?? 0) + Number(item.actual_hours));
+    for (const item of doneItems) {
+      const mins = workedMinutes(item);
+      if (mins == null || !item.project_id) continue;
+      totals.set(item.project_id, (totals.get(item.project_id) ?? 0) + mins);
     }
     return filteredRows.map((r) => ({
       project_id: r.project_id,
       name: r.name,
-      hours: totals.get(r.project_id) ?? 0,
+      minutes: totals.get(r.project_id) ?? 0,
     }));
   }, [doneItems, filteredRows]);
 
   const standardProjectIdSet = useMemo(() => new Set(standardProjectIds), [standardProjectIds]);
-  const standardHoursByProject = useMemo(
-    () => hoursByProject.filter((p) => standardProjectIdSet.has(p.project_id)),
-    [hoursByProject, standardProjectIdSet]
+  const standardMinutesByProject = useMemo(
+    () => minutesByProject.filter((p) => standardProjectIdSet.has(p.project_id)),
+    [minutesByProject, standardProjectIdSet]
   );
-  const logHoursByProject = useMemo(
-    () => hoursByProject.filter((p) => !standardProjectIdSet.has(p.project_id)),
-    [hoursByProject, standardProjectIdSet]
+  const logMinutesByProject = useMemo(
+    () => minutesByProject.filter((p) => !standardProjectIdSet.has(p.project_id)),
+    [minutesByProject, standardProjectIdSet]
   );
 
-  const totalHours = useMemo(
-    () => Math.round(standardHoursByProject.reduce((sum, p) => sum + p.hours, 0) * 10) / 10,
-    [standardHoursByProject]
+  const totalMinutes = useMemo(
+    () => standardMinutesByProject.reduce((sum, p) => sum + p.minutes, 0),
+    [standardMinutesByProject]
   );
 
   const partialProjects = standardRows.filter(
@@ -368,6 +373,7 @@ export default function Portfolio() {
           actions={
             <>
           <div className="no-print flex flex-wrap items-center gap-2">
+            <WorkTimeUnitToggle value={unit} onChange={setUnit} />
             <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
               <SelectTrigger className="h-9 w-[180px] text-xs">
                 <SelectValue />
@@ -492,9 +498,9 @@ export default function Portfolio() {
               />
               <KpiCard
                 icon={Clock}
-                label="Horas gastas no período"
-                value={`${totalHours}h`}
-                info="Soma de actual_hours (horas apontadas ao concluir a tarefa) de todas as tarefas concluídas no período e projetos filtrados."
+                label="Tempo gasto no período"
+                value={formatWorkTime(totalMinutes, unit)}
+                info="Soma do tempo apontado (em minutos) ao concluir as tarefas, no período e nos projetos filtrados."
               />
               <KpiCard
                 icon={Activity}
@@ -517,13 +523,14 @@ export default function Portfolio() {
               />
             </div>
 
-        <HoursByProjectChart data={standardHoursByProject} />
+        <HoursByProjectChart data={standardMinutesByProject} unit={unit} />
 
           <ProjectsComparisonTable
             rows={standardRows}
             filterSummary={filterSummary}
             onSelect={(id) => navigate(`/roadmap?project=${id}`)}
-            hoursByProject={standardHoursByProject}
+            minutesByProject={standardMinutesByProject}
+            unit={unit}
 
           />
 
@@ -534,13 +541,13 @@ export default function Portfolio() {
                 <ListChecks className="h-4 w-4 text-primary" /> Projetos tipo diário
               </h3>
               <p className="text-xs text-muted-foreground">
-                Diários de atividades — sem sprints, apenas registro de horas.
+                Diários de atividades — sem sprints, apenas registro do tempo gasto.
                 {filterSummary ? ` · ${filterSummary}` : ""}
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {logRows.map((r) => {
-                const hoursEntry = logHoursByProject.find((h) => h.project_id === r.project_id);
+                const minutesEntry = logMinutesByProject.find((h) => h.project_id === r.project_id);
                 return (
                   <button
                     key={r.project_id}
@@ -550,7 +557,7 @@ export default function Portfolio() {
                   >
                     <p className="text-sm font-medium truncate">{r.name}</p>
                     <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
-                      <span>{hoursEntry?.hours ?? 0}h no período</span>
+                      <span>{formatWorkTime(minutesEntry?.minutes ?? 0, unit)} no período</span>
                       <span>·</span>
                       <span>{r.tasks_total} {r.tasks_total === 1 ? "registro" : "registros"}</span>
                     </div>

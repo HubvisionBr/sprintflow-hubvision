@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatWorkTime, type WorkTimeUnit } from "@/lib/work-time";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,7 @@ type SortKey =
   | "tasks_done"
   | "duration_days"
   | "health_score"
-  | "hours";
+  | "minutes";
 
 const statusLabels: Record<string, string> = {
   active: "Ativo",
@@ -77,26 +78,29 @@ export function ProjectsComparisonTable({
   rows,
   onSelect,
   filterSummary,
-  hoursByProject,
+  minutesByProject,
+  unit = "h",
 }: {
   rows: PortfolioProjectRow[];
   onSelect?: (projectId: string) => void;
   /** Descrição dos filtros ativos, usada no nome do CSV e no cabeçalho de impressão. */
   filterSummary?: string;
-  /** Horas gastas (actual_hours somado) por projeto, no mesmo período/filtro das linhas. */
-  hoursByProject?: { project_id: string; hours: number }[];
+  /** Minutos apontados por projeto, no mesmo período/filtro das linhas. */
+  minutesByProject?: { project_id: string; minutes: number }[];
+  /** Unidade escolhida para mostrar o tempo apontado. */
+  unit?: WorkTimeUnit;
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("health_score");
   const [asc, setAsc] = useState(false);
 
-  const hoursMap = useMemo(
-    () => new Map((hoursByProject ?? []).map((h) => [h.project_id, h.hours])),
-    [hoursByProject]
+  const minutesMap = useMemo(
+    () => new Map((minutesByProject ?? []).map((h) => [h.project_id, h.minutes])),
+    [minutesByProject]
   );
 
   const rowsWithHours = useMemo(
-    () => rows.map((r) => ({ ...r, hours: hoursMap.get(r.project_id) ?? 0 })),
-    [rows, hoursMap]
+    () => rows.map((r) => ({ ...r, minutes: minutesMap.get(r.project_id) ?? 0 })),
+    [rows, minutesMap]
   );
 
   const sorted = useMemo(() => {
@@ -131,6 +135,7 @@ export function ProjectsComparisonTable({
       "Duração (dias)",
       "Health Score",
       "Sprints no cálculo do Health",
+      "Minutos gastos",
       "Horas gastas",
     ];
     const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
@@ -147,7 +152,8 @@ export function ProjectsComparisonTable({
           r.duration_days,
           r.health_sprints === 0 ? "sem dados" : r.health_score,
           r.health_sprints,
-          Math.round(r.hours * 10) / 10,
+          r.minutes,
+          (Math.round((r.minutes / 60) * 10) / 10).toLocaleString("pt-BR"),
         ]
           .map(esc)
           .join(";")
@@ -308,10 +314,10 @@ export function ProjectsComparisonTable({
                 />
                 <Th k="duration_days" label="Duração" align="right" />
                 <Th
-                  k="hours"
-                  label="Horas"
+                  k="minutes"
+                  label={unit === "min" ? "Minutos" : "Horas"}
                   align="right"
-                  hint="Soma das horas apontadas (actual_hours) ao concluir tarefas do projeto, no período filtrado."
+                  hint="Soma do tempo apontado (em minutos) ao concluir tarefas do projeto, no período filtrado."
                 />
                 <Th k="health_score" label="Health" align="right" />
               </tr>
@@ -349,8 +355,8 @@ export function ProjectsComparisonTable({
                       {r.duration_days}d
                     </td>
                     <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
-                      {r.hours > 0 ? (
-                        `${Math.round(r.hours * 10) / 10}h`
+                      {r.minutes > 0 ? (
+                        formatWorkTime(r.minutes, unit)
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}

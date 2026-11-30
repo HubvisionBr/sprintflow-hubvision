@@ -20,7 +20,7 @@ const EXAMPLE_JSON = `{
       "status": "done",
       "priority": "high",
       "task_type": "BE",
-      "actual_hours": 2.5
+      "actual_minutes": 150
     },
     {
       "title": "Adicionar validação de senha",
@@ -45,7 +45,7 @@ const AI_PROMPT = `Sempre que eu terminar (ou planejar) um trabalho de desenvolv
   "sprint": "<nome da sprint, se houver>",
   "author_email": "<meu e-mail no SprintFlow>",
   "tasks": [
-    { "title": "...", "description": "<opcional, detalhes/contexto da tarefa>", "status": "backlog" | "in_progress" | "testing" | "done", "priority": "low" | "medium" | "high" | "critical", "task_type": "BE" | "FE" | "DB" | "N8N", "actual_hours": <obrigatório se status="done">, "assignee_email": "<opcional>" }
+    { "title": "...", "description": "<opcional, detalhes/contexto da tarefa>", "status": "backlog" | "in_progress" | "testing" | "done", "priority": "low" | "medium" | "high" | "critical", "task_type": "BE" | "FE" | "DB" | "N8N", "actual_minutes": <minutos gastos, inteiro; obrigatório se status="done">, "assignee_email": "<opcional>" }
   ]
 }
 
@@ -60,7 +60,8 @@ Se estiver no Windows/Git Bash, NÃO use "-d" com o JSON inline (acentos podem c
 3. Me avise quantas tarefas foram criadas, atualizadas e se alguma falhou (a resposta traz "created", "updated", "failed" e "results" por tarefa).
 
 Regras importantes:
-- status "done" exige "actual_hours" (número de horas gastas) maior que 0, só quando a tarefa está passando a "done" agora (se já estava "done", não precisa reenviar).
+- status "done" exige "actual_minutes" (minutos gastos, número inteiro, ex: 90 para 1h30) maior que 0, só quando a tarefa está passando a "done" agora (se já estava "done", não precisa reenviar).
+- O tempo é sempre em MINUTOS. O campo antigo "actual_hours" ainda é aceito, mas prefira "actual_minutes".
 - Se já existir uma tarefa com o mesmo título nesse projeto, ela é ATUALIZADA em vez de duplicada — pode reenviar tarefas de sessões anteriores sem medo de duplicar. Só os campos que você enviar são alterados; o que não enviar permanece como estava.
 - Não invente project/sprint: pergunte se não tiver certeza do nome exato usado no SprintFlow.
 - Uma tarefa por item de trabalho real — não agrupe várias coisas em uma só.`;

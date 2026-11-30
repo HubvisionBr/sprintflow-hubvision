@@ -8,23 +8,25 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { formatWorkTimeValue, workTimeValue, type WorkTimeUnit } from "@/lib/work-time";
 
-export type ProjectHours = { project_id: string; name: string; hours: number };
+/** Tempo apontado por projeto, em minutos. */
+export type ProjectMinutes = { project_id: string; name: string; minutes: number };
 
-export function HoursByProjectChart({ data }: { data: ProjectHours[] }) {
+export function HoursByProjectChart({ data, unit }: { data: ProjectMinutes[]; unit: WorkTimeUnit }) {
   const chartData = data
-    .filter((d) => d.hours > 0)
-    .sort((a, b) => b.hours - a.hours)
+    .filter((d) => d.minutes > 0)
+    .sort((a, b) => b.minutes - a.minutes)
     .map((d) => ({
       name: d.name.length > 24 ? d.name.slice(0, 24) + "…" : d.name,
       full: d.name,
-      hours: Math.round(d.hours * 10) / 10,
+      worked: workTimeValue(d.minutes, unit),
     }));
 
   if (chartData.length === 0) {
     return (
       <Card className="p-6 text-center text-sm text-muted-foreground">
-        Nenhuma hora registrada no período filtrado.
+        Nenhum tempo apontado no período filtrado.
       </Card>
     );
   }
@@ -34,9 +36,9 @@ export function HoursByProjectChart({ data }: { data: ProjectHours[] }) {
   return (
     <Card className="p-4 md:p-6">
       <div className="mb-4">
-        <h3 className="font-semibold">Horas gastas por projeto</h3>
+        <h3 className="font-semibold">Tempo gasto por projeto</h3>
         <p className="text-xs text-muted-foreground">
-          Soma das horas apontadas ao concluir tarefas, no período filtrado.
+          Soma do tempo apontado ao concluir tarefas, no período filtrado, em {unit === "min" ? "minutos" : "horas"}.
         </p>
       </div>
       <div style={{ height }}>
@@ -72,11 +74,11 @@ export function HoursByProjectChart({ data }: { data: ProjectHours[] }) {
                 const p = payload?.[0]?.payload as { full?: string } | undefined;
                 return p?.full ?? "";
               }}
-              formatter={(value) => [`${value}h`, "Horas gastas"]}
+              formatter={(value) => [formatWorkTimeValue(Number(value), unit), "Tempo gasto"]}
             />
             <Bar
-              dataKey="hours"
-              name="Horas gastas"
+              dataKey="worked"
+              name="Tempo gasto"
               fill="hsl(var(--primary))"
               radius={[0, 4, 4, 0]}
               maxBarSize={28}

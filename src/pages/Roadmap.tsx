@@ -133,7 +133,7 @@ export default function Roadmap() {
           user_id: user.id,
           sprint_id: null,
           assignee_id: draft.assignee_id === "none" ? null : draft.assignee_id,
-          estimated_hours: draft.estimated_hours ? parseFloat(draft.estimated_hours) : null,
+          estimated_minutes: draft.estimated_minutes ? parseInt(draft.estimated_minutes, 10) : null,
           depends_on_task_id: draft.depends_on_task_id,
         })
         .select("id")

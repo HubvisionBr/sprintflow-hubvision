@@ -1,3 +1,4 @@
+import { estimatedMinutes } from "@/lib/work-time";
 import { parseLocalDate } from "@/lib/utils";
 // Pure helpers to derive roadmap/sprint metrics on the client.
 // All functions are side-effect free and stable to call inside useMemo.
@@ -17,6 +18,7 @@ export type ItemLite = {
   priority: string;
   task_type: string | null;
   estimated_hours: number | null;
+  estimated_minutes?: number | null;
   sprint_id: string | null;
   updated_at: string;
   created_at: string;
@@ -27,7 +29,8 @@ export type SprintMetrics = {
   total: number;
   done: number;
   completionRate: number; // 0..1
-  estimatedHours: number;
+  /** Minutos estimados das tarefas concluídas. */
+  estimatedMinutes: number;
   byType: Record<string, number>;
   byPriority: Record<string, number>;
   criticalDone: number;
@@ -39,11 +42,11 @@ export function computeSprintMetrics(sprint: SprintLite, items: ItemLite[]): Spr
   const done = sprintItems.filter((i) => i.status === "done");
   const byType: Record<string, number> = {};
   const byPriority: Record<string, number> = {};
-  let estimatedHours = 0;
+  let estimatedMins = 0;
   for (const it of done) {
     if (it.task_type) byType[it.task_type] = (byType[it.task_type] ?? 0) + 1;
     byPriority[it.priority] = (byPriority[it.priority] ?? 0) + 1;
-    if (it.estimated_hours) estimatedHours += Number(it.estimated_hours);
+    estimatedMins += estimatedMinutes(it) ?? 0;
   }
   const critical = sprintItems.filter((i) => i.priority === "critical");
   return {
@@ -51,7 +54,7 @@ export function computeSprintMetrics(sprint: SprintLite, items: ItemLite[]): Spr
     total: sprintItems.length,
     done: done.length,
     completionRate: sprintItems.length ? done.length / sprintItems.length : 0,
-    estimatedHours,
+    estimatedMinutes: estimatedMins,
     byType,
     byPriority,
     criticalDone: critical.filter((i) => i.status === "done").length,

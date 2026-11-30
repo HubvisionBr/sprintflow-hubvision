@@ -8,15 +8,17 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MinutesInput } from "@/components/MinutesInput";
+import { parseMinutesInput } from "@/lib/work-time";
 
 interface CompleteTaskDialogProps {
   open: boolean;
   taskTitle: string;
   loading?: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (actualHours: number) => void;
+  /** Minutos inteiros gastos na tarefa (> 0). */
+  onConfirm: (actualMinutes: number) => void;
 }
 
 export function CompleteTaskDialog({
@@ -26,14 +28,14 @@ export function CompleteTaskDialog({
   onOpenChange,
   onConfirm,
 }: CompleteTaskDialogProps) {
-  const [hours, setHours] = useState("");
+  const [minutes, setMinutes] = useState("");
 
   useEffect(() => {
-    if (open) setHours("");
+    if (open) setMinutes("");
   }, [open]);
 
-  const parsed = parseFloat(hours.replace(",", "."));
-  const isValid = hours.trim() !== "" && !Number.isNaN(parsed) && parsed > 0;
+  const parsed = parseMinutesInput(minutes);
+  const isValid = parsed != null && parsed > 0;
 
   const handleConfirm = () => {
     if (!isValid) return;
@@ -46,25 +48,18 @@ export function CompleteTaskDialog({
         <DialogHeader>
           <DialogTitle>Concluir tarefa</DialogTitle>
           <DialogDescription>
-            Informe quantas horas foram gastas em "{taskTitle}" para movê-la para Concluído.
+            Informe quantos minutos foram gastos em "{taskTitle}" para movê-la para Concluído.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-2">
-          <Label htmlFor="actual-hours">Horas gastas</Label>
-          <Input
-            id="actual-hours"
-            type="number"
-            min="0.1"
-            step="0.1"
-            inputMode="decimal"
+          <Label htmlFor="actual-minutes">Minutos gastos</Label>
+          <MinutesInput
+            id="actual-minutes"
             autoFocus
-            placeholder="Ex: 4.5"
-            value={hours}
-            onChange={(e) => setHours(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") handleConfirm();
-            }}
+            value={minutes}
+            onChange={setMinutes}
+            onEnter={handleConfirm}
           />
         </div>
 
