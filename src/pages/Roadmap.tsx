@@ -289,7 +289,7 @@ export default function Roadmap() {
       />
 
       <TaskDetailModal
-        task={selectedTask}
+        task={items.find((i) => i.id === selectedTask?.id) ?? selectedTask}
         open={!!selectedTask}
         onOpenChange={(v) => !v && setSelectedTask(null)}
         profiles={profiles}
@@ -300,6 +300,10 @@ export default function Roadmap() {
           const list = queryClient.getQueryData<Tables<"roadmap_items">[]>(["roadmap_items", projectId]);
           const fresh = list?.find((i) => i.id === selectedTask?.id);
           if (fresh) setSelectedTask(fresh);
+        }}
+        onOpenTask={(id) => {
+          const t = items.find((i) => i.id === id);
+          if (t) setSelectedTask(t);
         }}
         onDeleted={() => setSelectedTask(null)}
       />

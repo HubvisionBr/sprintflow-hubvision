@@ -17,6 +17,7 @@ const statusLabels: Record<string, string> = {
   todo: "A fazer",
   in_progress: "Fazendo",
   testing: "Testando",
+  blocked: "Impedida",
   review: "Em Revisão",
   done: "Concluído",
 };

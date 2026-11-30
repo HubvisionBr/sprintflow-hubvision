@@ -616,6 +616,59 @@ export type Database = {
           },
         ]
       }
+      task_impediments: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          demand_task_id: string | null
+          id: string
+          justification: string
+          previous_status: string
+          project_id: string | null
+          resolution_note: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          roadmap_item_id: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by?: string | null
+          demand_task_id?: string | null
+          id?: string
+          justification: string
+          previous_status: string
+          project_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          roadmap_item_id: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          demand_task_id?: string | null
+          id?: string
+          justification?: string
+          previous_status?: string
+          project_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          roadmap_item_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_impediments_roadmap_item_id_fkey"
+            columns: ["roadmap_item_id"]
+            isOneToOne: false
+            referencedRelation: "roadmap_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_comments: {
         Row: {
           author_id: string
@@ -674,6 +727,24 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      block_roadmap_item: {
+        Args: {
+          _item_id: string
+          _category: string
+          _justification: string
+          _demand_assignee_id?: string
+          _demand_title?: string
+        }
+        Returns: Database["public"]["Tables"]["task_impediments"]["Row"]
+      }
+      create_impediment_demand: {
+        Args: { _item_id: string; _assignee_id: string; _title?: string }
+        Returns: string
+      }
+      resolve_roadmap_item_impediment: {
+        Args: { _item_id: string; _note?: string; _to_status?: string; _actual_minutes?: number }
+        Returns: string
+      }
       complete_sprint: {
         Args: { _sprint_id: string; _destination?: string; _target_sprint_id?: string }
         Returns: Json

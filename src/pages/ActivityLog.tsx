@@ -36,7 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Trash2 } from "lucide-react";
+import { Ban, ClipboardList, Plus, Trash2, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -46,6 +46,13 @@ import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { MinutesInput } from "@/components/MinutesInput";
 import { formatMinutes, parseMinutesInput, workedMinutes } from "@/lib/work-time";
+import { useImpedimentActions } from "@/hooks/useImpedimentActions";
+import {
+  blockedForLabel,
+  fetchOpenImpedimentsByProject,
+  impedimentCategoryLabel,
+  type Impediment,
+} from "@/lib/impediments";
 
 type Entry = {
   id: string;
@@ -57,17 +64,20 @@ type Entry = {
   created_at: string;
   updated_at: string;
   user_id: string;
+  assignee_id?: string | null;
 };
 
 const logColumns = [
   { key: "backlog", label: "A fazer", colorClass: "bg-muted-foreground" },
   { key: "in_progress", label: "Fazendo", colorClass: "bg-info" },
+  { key: "blocked", label: "Impedida", colorClass: "bg-destructive" },
   { key: "done", label: "Feito", colorClass: "bg-success" },
 ];
 
 const statusLabels: Record<string, string> = {
   backlog: "A fazer",
   in_progress: "Fazendo",
+  blocked: "Impedida",
   done: "Feito",
 };
 
@@ -79,6 +89,12 @@ function EntryDialog({
   loading,
   onSubmit,
   onDelete,
+  impediment,
+  onBlock,
+  onResolve,
+  demand,
+  onOpenDemand,
+  onCreateDemand,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -87,6 +103,14 @@ function EntryDialog({
   loading?: boolean;
   onSubmit: (data: { title: string; description: string; status: string; actual_minutes: number | null }) => void;
   onDelete?: () => void;
+  /** Impedimento aberto da atividade, se estiver Impedida. */
+  impediment?: Impediment | null;
+  onBlock?: () => void;
+  onResolve?: () => void;
+  /** Demanda criada para este impedimento (outra atividade do diário). */
+  demand?: { title: string; done: boolean } | null;
+  onOpenDemand?: () => void;
+  onCreateDemand?: () => void;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -153,18 +177,68 @@ function EntryDialog({
             <div className="space-y-3">
               <div className="space-y-2">
                 <Label>Status</Label>
-                <Select value={status} onValueChange={setStatus}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {logColumns.map((c) => (
-                      <SelectItem key={c.key} value={c.key}>
-                        {c.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {status === "blocked" ? (
+                  // Impedida não se escolhe na lista: entra justificando e sai resolvendo.
+                  <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-destructive">
+                      <Ban className="h-3.5 w-3.5" />
+                      {impediment
+                        ? `${impedimentCategoryLabel(impediment.category)} · ${blockedForLabel(impediment.created_at)}`
+                        : "Impedida"}
+                    </div>
+                    {impediment && <p className="mt-1 whitespace-pre-wrap break-words">{impediment.justification}</p>}
+                    {demand && onOpenDemand && (
+                      <button
+                        type="button"
+                        onClick={onOpenDemand}
+                        className="mt-2 flex w-full min-w-0 items-center gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-primary/10"
+                      >
+                        <ClipboardList className="h-4 w-4 shrink-0 text-primary" />
+                        <span className="shrink-0 text-xs text-muted-foreground">Demanda</span>
+                        <span className={`min-w-0 flex-1 truncate font-medium ${demand.done ? "line-through opacity-70" : ""}`}>
+                          {demand.title}
+                        </span>
+                      </button>
+                    )}
+                    {!demand && impediment && !impediment.demand_task_id && onCreateDemand && (
+                      <Button type="button" size="sm" variant="outline" className="mr-2 mt-2" onClick={onCreateDemand}>
+                        <ClipboardList className="mr-2 h-4 w-4" /> Criar demanda
+                      </Button>
+                    )}
+                    {onResolve && (
+                      <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onResolve}>
+                        <Unlock className="mr-2 h-4 w-4" /> Resolver impedimento
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Select value={status} onValueChange={setStatus}>
+                      <SelectTrigger className="flex-1">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {logColumns
+                          .filter((c) => c.key !== "blocked")
+                          .map((c) => (
+                            <SelectItem key={c.key} value={c.key}>
+                              {c.label}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                    {isEditing && onBlock && entry?.status !== "done" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="text-destructive hover:text-destructive"
+                        onClick={onBlock}
+                      >
+                        <Ban className="mr-2 h-4 w-4" /> Sinalizar impedimento
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="entry-minutes">
@@ -239,12 +313,38 @@ export default function ActivityLog() {
 
   const { data: project } = useProject(projectId);
 
+  const { data: openImpediments = new Map<string, Impediment>() } = useQuery({
+    queryKey: ["impediments-open", projectId],
+    queryFn: () => fetchOpenImpedimentsByProject(projectId!),
+    enabled: !!projectId,
+  });
+  // Membros do projeto: quem pode receber a demanda de um impedimento.
+  const { data: members = [] } = useQuery({
+    queryKey: ["project_members", projectId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("project_members")
+        .select("user_id, profiles!project_members_user_id_profiles_fkey(id, email)")
+        .eq("project_id", projectId!);
+      if (error) throw error;
+      return (data ?? [])
+        .filter((m) => m.profiles?.id)
+        .map((m) => ({ id: m.profiles!.id, email: m.profiles!.email as string | null }));
+    },
+    enabled: !!projectId,
+  });
+  const impediments = useImpedimentActions({
+    statusNames: statusLabels,
+    members: members.map((m) => ({ id: m.id, label: profileMap.get(m.id) ?? m.email ?? "Sem nome" })),
+    onChanged: () => setDialogEntry(undefined),
+  });
+
   const { data: entries = [], isLoading } = useQuery({
     queryKey: ["log-entries", projectId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("roadmap_items")
-        .select("id, title, description, status, actual_minutes, actual_hours, created_at, updated_at, user_id")
+        .select("id, title, description, status, actual_minutes, actual_hours, created_at, updated_at, user_id, assignee_id")
         .eq("project_id", projectId!)
         .order("updated_at", { ascending: false });
       if (error) throw error;
@@ -272,6 +372,7 @@ export default function ActivityLog() {
   const columnCounts: Record<string, number> = {
     backlog: entries.filter((e) => e.status === "backlog").length,
     in_progress: entries.filter((e) => e.status === "in_progress").length,
+    blocked: entries.filter((e) => e.status === "blocked").length,
     done: doneEntriesAll.length,
   };
 
@@ -355,7 +456,7 @@ export default function ActivityLog() {
   const kanbanItems: KanbanItem[] = visibleEntries.map((e) => ({
     id: e.id,
     title: e.title,
-    subtitle: profileMap.get(e.user_id) ?? undefined,
+    subtitle: profileMap.get(e.assignee_id ?? e.user_id) ?? undefined,
     badge: (() => {
       const mins = workedMinutes(e);
       return mins != null ? { label: `${mins} min`, className: "bg-primary/10 text-primary" } : undefined;
@@ -363,6 +464,26 @@ export default function ActivityLog() {
     meta: (
       <span>{format(new Date(e.status === "done" ? e.updated_at : e.created_at), "dd MMM", { locale: ptBR })}</span>
     ),
+    impediment: (() => {
+      const imp = e.status === "blocked" ? openImpediments.get(e.id) : null;
+      return imp
+        ? {
+            since: blockedForLabel(imp.created_at),
+            reason: impedimentCategoryLabel(imp.category),
+            justification: imp.justification,
+            demand: (() => {
+              const d = imp.demand_task_id ? entries.find((x) => x.id === imp.demand_task_id) : null;
+              if (!d) return null;
+              const who = profileMap.get(d.assignee_id ?? d.user_id)?.split("@")[0];
+              return {
+                label: `Demanda${who ? ` · ${who}` : ""}`,
+                done: d.status === "done",
+                onOpen: () => setDialogEntry(d),
+              };
+            })(),
+          }
+        : null;
+    })(),
     userId: e.user_id,
     onClick: () => setDialogEntry(e),
   }));
@@ -398,9 +519,19 @@ export default function ActivityLog() {
               items={kanbanItems}
               getItemStatus={(item) => entries.find((e) => e.id === item.id)?.status ?? "backlog"}
               onStatusChange={(id, status) => {
+                const entry = entries.find((e) => e.id === id);
+                if (!entry) return;
+                // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
+                if (status === "blocked") {
+                  impediments.startBlock(entry);
+                  return;
+                }
+                if (entry.status === "blocked") {
+                  impediments.startResolve(entry, openImpediments.get(entry.id) ?? null, status);
+                  return;
+                }
                 if (status === "done") {
-                  const entry = entries.find((e) => e.id === id);
-                  if (entry) setPendingComplete({ id: entry.id, title: entry.title });
+                  setPendingComplete({ id: entry.id, title: entry.title });
                   return;
                 }
                 changeStatus.mutate({ id, status });
@@ -468,7 +599,29 @@ export default function ActivityLog() {
         loading={upsertEntry.isPending}
         onSubmit={(data) => upsertEntry.mutate({ id: dialogEntry?.id, ...data })}
         onDelete={dialogEntry ? () => deleteEntry.mutate(dialogEntry.id) : undefined}
+        impediment={dialogEntry ? openImpediments.get(dialogEntry.id) ?? null : null}
+        demand={(() => {
+          const id = dialogEntry ? openImpediments.get(dialogEntry.id)?.demand_task_id : null;
+          const d = id ? entries.find((e) => e.id === id) : null;
+          return d ? { title: d.title, done: d.status === "done" } : null;
+        })()}
+        onOpenDemand={() => {
+          const id = dialogEntry ? openImpediments.get(dialogEntry.id)?.demand_task_id : null;
+          const d = id ? entries.find((e) => e.id === id) : null;
+          if (d) setDialogEntry(d);
+        }}
+        onCreateDemand={
+          dialogEntry && impediments.canCreateDemand ? () => impediments.startDemand(dialogEntry) : undefined
+        }
+        onBlock={dialogEntry ? () => impediments.startBlock(dialogEntry) : undefined}
+        onResolve={
+          dialogEntry
+            ? () => impediments.startResolve(dialogEntry, openImpediments.get(dialogEntry.id) ?? null)
+            : undefined
+        }
       />
+
+      {impediments.dialogs}
 
       <CompleteTaskDialog
         open={!!pendingComplete}

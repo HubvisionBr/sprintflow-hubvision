@@ -109,6 +109,9 @@ export type DailyTask = {
   due_date?: string | null;
   /** Dias sem trocar de status (só Fazendo/Testando, a partir de STALE_AFTER_DAYS). */
   stale_days?: number | null;
+  /** Tarefa impedida: há quantos dias e o motivo ("Dependo de outra pessoa"). */
+  blocked_days?: number | null;
+  blocked_reason?: string | null;
 };
 
 /** A partir de quantos dias sem trocar de status uma tarefa em andamento é "parada". */
@@ -124,7 +127,17 @@ export function staleDays(status: string, statusChangedAt: string | null | undef
 export type DailyPerson = { name: string; done: number; hours: number; open: number; overdue: number };
 
 /** Quantas tarefas de cada tipo aparecem por pessoa antes de virar "+N tarefas". */
-export const DAILY_LIMITS = { open: 4, overdue: 4 };
+export const DAILY_LIMITS = { open: 4, overdue: 4, blocked: 4 };
+
+/** Motivos de impedimento (iguais aos de src/lib/impediments.ts). */
+export const IMPEDIMENT_LABELS: Record<string, string> = {
+  person: "Dependo de outra pessoa",
+  task: "Dependo de outra tarefa",
+  study: "Preciso estudar ou pesquisar",
+  external: "Aguardando cliente ou terceiro",
+  technical: "Problema técnico ou de ambiente",
+  other: "Outro motivo",
+};
 
 const WEEKDAYS_FULL = [
   "domingo",
@@ -161,14 +174,20 @@ export function formatDailyText(input: {
   done: DailyTask[];
   open: DailyTask[];
   overdue: DailyTask[];
+  /** Tarefas na coluna Impedida (só entram no texto; não mudam os números enviados). */
+  blocked?: DailyTask[];
 }) {
   const { now, done, open, overdue } = input;
+  const blocked = input.blocked ?? [];
   const totalHours = done.reduce((s, t) => s + Number(t.hours ?? 0), 0);
 
-  const people = new Map<string, DailyPerson & { lists: { done: DailyTask[]; open: DailyTask[]; overdue: DailyTask[] } }>();
+  const people = new Map<
+    string,
+    DailyPerson & { lists: { done: DailyTask[]; open: DailyTask[]; overdue: DailyTask[]; blocked: DailyTask[] } }
+  >();
   const row = (name: string) => {
     if (!people.has(name)) {
-      people.set(name, { name, done: 0, hours: 0, open: 0, overdue: 0, lists: { done: [], open: [], overdue: [] } });
+      people.set(name, { name, done: 0, hours: 0, open: 0, overdue: 0, lists: { done: [], open: [], overdue: [], blocked: [] } });
     }
     return people.get(name)!;
   };
@@ -188,6 +207,7 @@ export function formatDailyText(input: {
     r.overdue++;
     r.lists.overdue.push(t);
   }
+  for (const t of blocked) row(t.person).lists.blocked.push(t);
   const rows = [...people.values()].sort(
     (a, b) => b.done - a.done || b.open - a.open || b.overdue - a.overdue || a.name.localeCompare(b.name)
   );
@@ -204,6 +224,9 @@ export function formatDailyText(input: {
   if (stale.length) {
     lines.push(`⏸️ ${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
   }
+  if (blocked.length) {
+    lines.push(`🚫 ${plural(blocked.length, "impedida", "impedidas")}`);
+  }
 
   const list = (items: DailyTask[], max: number, icon: string, tail: (t: DailyTask) => string = () => "") => {
     for (const t of items.slice(0, max)) {
@@ -218,6 +241,11 @@ export function formatDailyText(input: {
     const head = [plural(p.done, "concluída", "concluídas")];
     if (p.done && p.hours) head.push(shortTime(p.hours));
     lines.push("", `*${p.name}* · ${head.join(" · ")}`);
+    // Impedidas primeiro: é o que precisa de ajuda para andar.
+    list(p.lists.blocked, DAILY_LIMITS.blocked, "🚫", (t) => {
+      const since = t.blocked_days ? `impedida há ${plural(t.blocked_days, "dia", "dias")}` : "impedida hoje";
+      return t.blocked_reason ? `${since}: ${t.blocked_reason}` : since;
+    });
     // Paradas primeiro, para não sumirem no "+N tarefas".
     const openSorted = [...p.lists.open].sort((a, b) => (b.stale_days ?? 0) - (a.stale_days ?? 0));
     for (const t of openSorted.slice(0, DAILY_LIMITS.open)) {

@@ -87,6 +87,8 @@ stateDiagram-v2
     backlog --> done: informa os minutos gastos
     done --> in_progress: reaberta
     testing --> in_progress
+    in_progress --> blocked: sinaliza impedimento (justificativa)
+    blocked --> in_progress: resolve (volta de onde saiu)
     done --> [*]
 ```
 
@@ -95,9 +97,27 @@ stateDiagram-v2
 | `backlog` | A fazer | Planejada, ainda não começou. |
 | `in_progress` | Fazendo | Em execução. |
 | `testing` | Testando | Pronta, em validação. Não existe no Diário de atividades. |
+| `blocked` | Impedida | Não consegue avançar, com motivo e justificativa registrados. Existe também no Diário. |
 | `done` | Concluído (no Diário: Feito) | Entregue, com os minutos gastos registrados. |
 
 As colunas do quadro não têm ordem obrigatória: dá para mover uma tarefa de qualquer coluna para qualquer outra.
+
+**Impedimentos.** Quando uma tarefa não consegue avançar, alguém da equipe sinaliza o impedimento: arrastando o cartão para *Impedida*, pelo menu do cartão (*Sinalizar impedimento*) ou no detalhe da tarefa. Abre uma janela com o **motivo** (depende de outra pessoa, de outra tarefa, precisa estudar, aguardando cliente/terceiro, problema técnico, outro) e a **justificativa**, obrigatória (mínimo de 10 caracteres). O cartão fica vermelho com "Impedida há N dias" e o motivo. Para destravar, *Resolver impedimento* (ou arrastar para fora da coluna): escreve-se, se quiser, como foi resolvido, e a tarefa volta para a coluna de onde saiu (ou para a coluna onde foi solta; indo para *Concluído*, pede os minutos). O detalhe da tarefa guarda o histórico: quem sinalizou, quando, por quê, quem resolveu, como e por quanto tempo ficou parada.
+
+- Tarefa concluída não pode ser impedida (reabra antes).
+- Impedida não conta como "em andamento" nem como "parada"; nas Métricas e no resumo diário ela aparece à parte.
+- Impedir uma tarefa que nem começou é permitido; começar continua exigindo a dependência concluída.
+- Impedir não marca a tarefa como iniciada (o tempo de ciclo não conta a partir daí).
+- Encerrar a sprint trata a impedida como aberta: ela vai para o destino escolhido ainda impedida.
+- A IA (endpoint) não impede tarefas. Se ela mudar o status de uma tarefa impedida, o impedimento é fechado automaticamente.
+
+**Demanda do impedimento.** Na janela de sinalizar, a opção *Criar demanda para resolver* cria uma tarefa no **backlog do projeto** (sem sprint), com o **responsável** escolhido entre os membros do projeto e o título sugerido "Destravar: …" (editável). A prioridade é a da tarefa impedida, no mínimo *Alta*. Um impedimento já aberto também pode ganhar a demanda depois (*Criar demanda*, no menu do cartão ou no detalhe). As duas ficam ligadas e clicáveis:
+
+- no cartão impedido aparece o selo **Demanda PC-14 · Fulano**, que abre o detalhe da demanda;
+- no detalhe da tarefa impedida, a demanda aparece com status e responsável;
+- no detalhe da demanda, a seção **Esta demanda destrava** leva de volta à tarefa impedida.
+
+Quando a demanda é concluída (por qualquer pessoa ou pela IA), o impedimento é resolvido sozinho, com a nota "Resolvido automaticamente: a demanda … foi concluída", e a tarefa volta para a coluna de onde saiu. Se a volta não for possível (por exemplo, a tarefa depende de outra ainda aberta), o impedimento continua aberto para alguém resolver à mão; a demanda fica concluída normalmente. Excluir a demanda não resolve o impedimento.
 
 Regras que valem para todos:
 
@@ -148,7 +168,7 @@ O botão **Equipe** lista as pessoas que você enxerga: você e quem divide proj
 
 #### Quadro da sprint (`/sprint-board`)
 
-1. Quatro colunas: *A fazer*, *Fazendo*, *Testando* e *Concluído*. **Arraste** o cartão para mudar o status, ou use o menu **Mover para** do cartão.
+1. Cinco colunas: *A fazer*, *Fazendo*, *Testando*, *Impedida* e *Concluído*. **Arraste** o cartão para mudar o status, ou use o menu **Mover para** do cartão.
 2. Ao soltar em *Concluído*, abre **Concluir tarefa**, que pede os minutos gastos (ex.: 90).
 3. Se a tarefa depende de outra ainda aberta, ela não sai de *A fazer*. Aparece: "Esta tarefa depende de … ser concluída antes de iniciar."
 4. A coluna *Concluído* tem filtro de período (*Toda a sprint*, *Últimos 7 dias*, *Hoje*) e mostra 15 por vez, com botão para carregar mais.
@@ -177,7 +197,7 @@ Clicar num cartão abre os **detalhes da tarefa**. Ali se edita tudo, e também 
 
 Para projetos do tipo *Diário de atividades*: demandas internas sem sprint, só um registro do tempo gasto.
 
-1. Três colunas: *A fazer*, *Fazendo* e *Feito*. No topo aparece o tempo total do projeto (ex.: "12h 40min").
+1. Quatro colunas: *A fazer*, *Fazendo*, *Impedida* e *Feito*. O impedimento funciona como no quadro da sprint; na janela da atividade, *Sinalizar impedimento* e *Resolver impedimento* ficam ao lado do status. No topo aparece o tempo total do projeto (ex.: "12h 40min").
 2. **Nova atividade**: "O que você fez / vai fazer?", detalhes opcionais, status e minutos gastos. Para *Feito* os minutos são obrigatórios.
 3. Clique numa atividade para editar ou excluir.
 
@@ -318,7 +338,7 @@ Só o Admin vê, abaixo, a seção **Relatórios automáticos**, com dois relat�
 
 | Relatório | Canal | Conteúdo | Padrão |
 | :-- | :-- | :-- | :-- |
-| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e tempo registrado, ex.: "7h 30min registradas") e, por pessoa, quantas concluiu com o tempo e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
+| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e tempo registrado, ex.: "7h 30min registradas") e, por pessoa, quantas concluiu com o tempo e a lista do que está impedido (🚫, com o motivo e há quantos dias), em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
 | **Relatório semanal** | WhatsApp, no grupo geral | Um **PDF de acompanhamento do Time Inovação** (A4, nas cores e com a marca da Hubvision), mandado como documento com uma legenda curta. Traz o progresso médio, quantos projetos são acompanhados e quantos avançaram; depois, em *Em andamento*, cada projeto com barra, % e a variação da semana, do mais avançado ao menos; e os que estão em 100% em *Concluídos*. Se o campo **Texto complementar do PDF** do cartão estiver preenchido, ele sai no fim como uma seção de destaques: a 1ª linha (sem ":") vira o título e cada linha "Título: descrição" vira um item; apague depois do envio para não repetir. O % é o da sprint ativa (tarefas dela concluídas) ou, sem sprint, o do projeto inteiro. Sem lista de tarefas e sem nomes. Uma versão em texto (barra de 10 blocos) fica no histórico e serve de reserva. | 17h, sexta |
 | **Mensagem personalizada** | WhatsApp, no grupo escolhido | O texto digitado no campo **Mensagem** do cartão, do jeito que foi escrito (o WhatsApp aceita `*negrito*` e `_itálico_`). Sai como texto. O botão *Usar o grupo do semanal* copia o grupo do relatório semanal. | 17h, sexta |
 
@@ -485,7 +505,7 @@ erDiagram
 | :-- | :-- |
 | Acesso | `profiles`, `user_roles` |
 | Projetos | `projects`, `project_members` |
-| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `sprint_items` |
+| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `task_impediments`, `sprint_items` |
 | Relatórios *(local)* | `report_settings`, `report_runs` |
 | E-mail | `email_send_log`, `email_send_state`, `email_unsubscribe_tokens`, `suppressed_emails` |
 
@@ -512,6 +532,8 @@ Triggers:
 | `projects_add_owner_member` | Coloca o dono na equipe do projeto. |
 | `roadmap_item_sync_minutes_trg` | Mantém `actual_minutes`/`actual_hours` e `estimated_minutes`/`estimated_hours` iguais. Roda antes dos outros (ordem alfabética). |
 | `validate_roadmap_item_trigger` | Valida dificuldade e tipo, e exige minutos gastos ao concluir. |
+| `roadmap_item_demand_done_trg` | Quando uma demanda é concluída, resolve o impedimento ligado e devolve a tarefa para onde estava. |
+| `roadmap_item_impediment_guard_trg` | Só deixa a tarefa ir para `blocked` com um impedimento aberto, e fecha o impedimento quando ela sai de `blocked` por outro caminho. |
 | `validate_roadmap_item_dependency_trg` | Barra dependência inválida ou em círculo e o início de tarefa com dependência aberta. |
 | `roadmap_item_activity_trigger` | Grava criação e troca de status no histórico. |
 | `update_*_updated_at` | Atualiza `updated_at`. |
@@ -521,6 +543,7 @@ Funções:
 | Função | Para quê |
 | :-- | :-- |
 | `has_role`, `is_project_member`, `users_share_project`, `can_access_roadmap_item` | Auxiliares das políticas de RLS. |
+| `block_roadmap_item`, `resolve_roadmap_item_impediment`, `create_impediment_demand` | Sinalizar (com demanda opcional), resolver e criar a demanda de um impedimento. São o único jeito de escrever em `task_impediments` (que o app só lê); conferem se quem chama tem acesso à tarefa. |
 | `search_profiles` | Busca colegas por e-mail ao montar a equipe (mínimo 2 letras, até 20 resultados). |
 | `portfolio_projects`, `portfolio_kpis` | Indicadores da Visão geral. |
 | `bootstrap_admin_by_email` | Dá o perfil Admin a uma conta. Só a `service_role` executa. |
@@ -547,6 +570,7 @@ Resumo das políticas em vigor (migrations):
 | `profiles` | você e quem divide projeto com você | — | o próprio | — |
 | `user_roles` | o próprio | — | — | — |
 | `report_settings`, `report_runs` *(local)* | Admin | — | Admin (settings) | — |
+| `task_impediments` | membros | só pela função `block_roadmap_item` | só pela função `resolve_roadmap_item_impediment` | — |
 
 O Admin tem acesso total a `projects`, `project_members`, `sprints`, `roadmap_items`, `sprint_items`, `task_comments` e `task_attachments`, e lê todos os `profiles`. Sprint ou tarefa sem projeto só é vista por quem a criou.
 
@@ -651,6 +675,8 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
 **Mudanças locais, ainda não commitadas na `main`:**
 
+- **Impedimentos — Fase 1** (migration `20261202000000_impedimentos.sql`, rollback em `supabase/rollbacks/`). Status `blocked` (*Impedida*), tabela `task_impediments`, funções de sinalizar e resolver, coluna nova no quadro e no Diário, seção no detalhe da tarefa, grupo em *Minhas tarefas*, contagem nas Métricas e linha 🚫 no texto do resumo diário (os números enviados ao n8n não mudam). Aplicar a migration **antes** de publicar o frontend. 
+- **Impedimentos — Fase 2** (migration `20261203000000_impedimentos_demanda.sql`, rollback em `supabase/rollbacks/`). O impedimento pode gerar uma demanda no backlog do projeto, atribuída a um membro, com link clicável nos dois sentidos; concluir a demanda resolve o impedimento sozinho. Aplicar a migration **antes** de publicar o frontend.
 - **Tempo apontado em minutos** (migration `20261201000000_minutos_apontados.sql`, rollback em `supabase/rollbacks/`). Colunas `actual_minutes` e `estimated_minutes`, conversão do que já existia (2,5 h → 150 min) e o gatilho que mantém minutos e horas iguais. Ordem do deploy: **aplicar a migration antes** de publicar o frontend novo; o site antigo continua funcionando com ela, porque o gatilho converte as horas que ele grava. Disparos do WhatsApp e dados do n8n seguem lendo e enviando horas; só o texto da mensagem passou a escrever "7h 30min".
 - **Meu perfil** (clique na sua foto/nome no topo): apelido e foto. O apelido substitui o e-mail no app inteiro e nos relatórios do WhatsApp; a foto é reduzida para 256×256 no navegador e vai para o bucket público `avatars`, na pasta de cada pessoa. Precisa da migration `20261104000000_profile_nickname_avatar.sql`.
 - **Tela Métricas** (`/metricas`) e o item no menu.
@@ -667,7 +693,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
   - **Regras de conclusão no banco**: só concluem o criador, o responsável, o dono do projeto ou da sprint, ou um Admin (`can_complete_roadmap_item`); concluir também exige a dependência concluída. O endpoint de IA (sem usuário logado) continua liberado, mas ainda precisa das horas.
   - **Encerrar sprint**: o menu da sprint abre um diálogo com o placar e o destino das tarefas abertas (outra sprint aberta, uma nova sprint criada ali, backlog ou ficar). A função `complete_sprint` grava `sprints.close_snapshot` e soma `carry_over_count` ("sobrou de N sprints"). O job `sprint-start-snapshot` (pg_cron, 00:05 de Brasília) grava `start_snapshot` no dia seguinte ao início, e `added_after_sprint_start` marca o que entrou depois.
   - **Tarefa parada**: 3+ dias sem trocar de status em *Fazendo*/*Testando*. O cartão desbota com "Parada há Nd" e o resumo diário do WhatsApp mostra ⏸️ primeiro.
-  - **Minhas tarefas** (`/minhas-tarefas`): tudo que está com você em todos os projetos (atrasadas, em andamento, a fazer, concluídas na semana). Clicar abre a tarefa no quadro (`?task=`).
+  - **Minhas tarefas** (`/minhas-tarefas`): tudo que está com você em todos os projetos (atrasadas, impedidas, em andamento, a fazer, concluídas na semana). Clicar abre a tarefa no quadro (`?task=`).
 
 **Desligado ou incompleto no código:**
 

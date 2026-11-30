@@ -4,6 +4,7 @@ import {
   fmtDate,
   formatDailyText,
   formatWeeklyCaption,
+  IMPEDIMENT_LABELS,
   formatWeeklyText,
   isoDay,
   local,
@@ -161,6 +162,33 @@ async function fetchOpen(admin: SupabaseClient): Promise<(Item & { status_change
   return (data ?? []) as (Item & { status_changed_at?: string | null })[];
 }
 
+/**
+ * Tarefas impedidas, com o motivo e desde quando. Se a tabela de impedimentos ainda não
+ * existir (migration não aplicada), o relatório sai como antes, sem esta parte.
+ */
+async function fetchBlocked(admin: SupabaseClient): Promise<(Item & { blocked_at?: string; blocked_category?: string })[]> {
+  try {
+    const { data: items, error } = await admin
+      .from("roadmap_items")
+      .select(ITEM_COLUMNS)
+      .eq("status", "blocked")
+      .limit(500);
+    if (error || !items?.length) return [];
+    const { data: imps, error: impErr } = await admin
+      .from("task_impediments")
+      .select("roadmap_item_id, category, created_at")
+      .is("resolved_at", null)
+      .in("roadmap_item_id", items.map((i) => i.id as string));
+    const byItem = new Map(impErr ? [] : (imps ?? []).map((i) => [i.roadmap_item_id as string, i]));
+    return (items as Item[]).map((it) => {
+      const imp = byItem.get(it.id);
+      return { ...it, blocked_at: imp?.created_at as string | undefined, blocked_category: imp?.category as string | undefined };
+    });
+  } catch {
+    return [];
+  }
+}
+
 async function fetchOverdue(admin: SupabaseClient, now: Date): Promise<Item[]> {
   const { data, error } = await admin
     .from("roadmap_items")
@@ -197,10 +225,11 @@ async function fetchLookups(admin: SupabaseClient) {
 
 async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
   const period = dailyPeriod(now, settings.weekdays);
-  const [done, open, overdue, { projects, emails }] = await Promise.all([
+  const [done, open, overdue, blocked, { projects, emails }] = await Promise.all([
     fetchDone(admin, period.start, period.end),
     fetchOpen(admin),
     fetchOverdue(admin, now),
+    fetchBlocked(admin),
     fetchLookups(admin),
   ]);
 
@@ -222,6 +251,13 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
     done: done.map(toTask),
     open: open.map(toTask),
     overdue: overdue.map(toTask),
+    blocked: blocked.map((it) => ({
+      ...toTask(it),
+      blocked_days: it.blocked_at
+        ? Math.max(0, Math.floor((now.getTime() - new Date(it.blocked_at).getTime()) / 86_400_000))
+        : null,
+      blocked_reason: it.blocked_category ? IMPEDIMENT_LABELS[it.blocked_category] ?? null : null,
+    })),
   });
 
   return {

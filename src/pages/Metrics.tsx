@@ -348,7 +348,18 @@ export default function Metrics() {
                       value={formatWorkTime(totalMinutes, unit)}
                                             title="Soma do tempo apontado (em minutos) nas tarefas concluídas no período"
                     />
-                    <Kpi label="Em andamento" value={data.open.length} title="Agora, em Fazendo ou Testando" />
+                    <Kpi
+                    label="Em andamento"
+                    value={data.open.length}
+                    title="Agora, em Fazendo ou Testando. Impedidas são contadas à parte."
+                    extra={
+                      data.blocked.length ? (
+                        <span className="truncate text-xs font-medium text-destructive">
+                          {data.blocked.length} {data.blocked.length === 1 ? "impedida" : "impedidas"}
+                        </span>
+                      ) : undefined
+                    }
+                  />
                     <Kpi
                       label="Atrasadas"
                       value={data.overdue.length}
@@ -545,7 +556,18 @@ export default function Metrics() {
                     value={formatWorkTime(totalMinutes, unit)}
                                         title="Soma do tempo apontado (em minutos) nas tarefas concluídas no período"
                   />
-                  <Kpi label="Em andamento" value={data.open.length} title="Agora, em Fazendo ou Testando" />
+                  <Kpi
+                    label="Em andamento"
+                    value={data.open.length}
+                    title="Agora, em Fazendo ou Testando. Impedidas são contadas à parte."
+                    extra={
+                      data.blocked.length ? (
+                        <span className="truncate text-xs font-medium text-destructive">
+                          {data.blocked.length} {data.blocked.length === 1 ? "impedida" : "impedidas"}
+                        </span>
+                      ) : undefined
+                    }
+                  />
                   <Kpi
                     label="Atrasadas"
                     value={data.overdue.length}

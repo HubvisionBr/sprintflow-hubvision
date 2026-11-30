@@ -4,6 +4,7 @@ export const statusLabels: Record<string, string> = {
   backlog: "A fazer",
   in_progress: "Fazendo",
   testing: "Testando",
+  blocked: "Impedida",
   done: "Concluído",
 };
 
@@ -13,6 +14,7 @@ export const statusBadgeColors: Record<string, string> = {
   backlog: "bg-secondary text-secondary-foreground border border-border",
   in_progress: "bg-info/10 text-info border border-info/30",
   testing: "bg-warning/15 text-warning border border-warning/30",
+  blocked: "bg-destructive/15 text-destructive border border-destructive/30",
   done: "bg-success/15 text-success border border-success/30",
 };
 

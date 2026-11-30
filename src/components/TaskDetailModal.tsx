@@ -75,6 +75,9 @@ import {
 } from "@/lib/task-constants";
 import { TaskActivityLog } from "./TaskActivityLog";
 import { TaskComments } from "./TaskComments";
+import { DemandUnblocks, TaskImpediments } from "./TaskImpediments";
+import { useImpedimentActions } from "@/hooks/useImpedimentActions";
+import { fetchImpedimentHistory, fetchLinkedTasks, fetchUnblockedByDemand } from "@/lib/impediments";
 import { TaskAttachments } from "./TaskAttachments";
 import { CompleteTaskDialog } from "./CompleteTaskDialog";
 import { notifyError } from "@/lib/errors";
@@ -251,6 +254,7 @@ export function TaskDetailModal({
   canComplete,
   onUpdated,
   onDeleted,
+  onOpenTask,
   queryKey,
 }: {
   task: Task | null;
@@ -261,6 +265,8 @@ export function TaskDetailModal({
   canComplete: boolean;
   onUpdated?: () => void;
   onDeleted?: () => void;
+  /** Abre outra tarefa do projeto (links entre tarefa impedida e demanda). */
+  onOpenTask?: (id: string) => void;
   queryKey: readonly unknown[];
 }) {
   const qc = useQueryClient();
@@ -349,6 +355,33 @@ export function TaskDetailModal({
     onError: (err) => notifyError(err),
   });
 
+  // Impedimentos: histórico da tarefa e as janelas de sinalizar/resolver.
+  const { data: impedimentHistory = [] } = useQuery({
+    queryKey: ["impediment-history", task?.id],
+    queryFn: () => fetchImpedimentHistory(task!.id),
+    enabled: !!task?.id && open,
+  });
+  const openImpediment = impedimentHistory.find((i) => !i.resolved_at) ?? null;
+  const demandIds = impedimentHistory.map((i) => i.demand_task_id).filter(Boolean) as string[];
+  const { data: demandTasks = new Map() } = useQuery({
+    queryKey: ["impediment-demands", demandIds.join(",")],
+    queryFn: () => fetchLinkedTasks(demandIds),
+    enabled: open && demandIds.length > 0,
+  });
+  // Se esta tarefa é a demanda de algum impedimento: quais tarefas ela destrava.
+  const { data: unblocks = [] } = useQuery({
+    queryKey: ["unblocked-by-demand", task?.id],
+    queryFn: () => fetchUnblockedByDemand(task!.id),
+    enabled: !!task?.id && open,
+  });
+  const impediments = useImpedimentActions({
+    members: profiles.map((p) => ({ id: p.id, label: profileMap.get(p.id) ?? p.email ?? "Sem nome" })),
+    onChanged: () => {
+      qc.invalidateQueries({ queryKey });
+      onUpdated?.();
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from("roadmap_items").delete().eq("id", task!.id);
@@ -369,6 +402,19 @@ export function TaskDetailModal({
   if (!task) return null;
 
   const handleStatusChange = (v: string) => {
+    // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
+    if (v === "blocked") {
+      impediments.startBlock(task);
+      return;
+    }
+    if (task.status === "blocked") {
+      if (v === "done" && !canComplete) {
+        toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
+        return;
+      }
+      impediments.startResolve(task, openImpediment, v);
+      return;
+    }
     if (v === "done") {
       if (!canComplete) {
         toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
@@ -513,6 +559,9 @@ export function TaskDetailModal({
                       {statusLabels[k]}
                     </SelectItem>
                   ))}
+                  <SelectItem value="blocked" disabled={task.status === "done"}>
+                    {statusLabels.blocked}
+                  </SelectItem>
                 </SelectContent>
               </Select>
 
@@ -738,6 +787,21 @@ export function TaskDetailModal({
               </div>
             </SectionCard>
 
+            {/* Impedimentos (aberto + histórico) */}
+            <TaskImpediments
+              history={impedimentHistory}
+              status={task.status}
+              canEdit={canEdit}
+              onBlock={() => impediments.startBlock(task)}
+              onResolve={(imp) => impediments.startResolve(task, imp)}
+              demandTasks={demandTasks}
+              canCreateDemand={impediments.canCreateDemand}
+              onCreateDemand={() => impediments.startDemand(task)}
+              onOpenTask={onOpenTask}
+            />
+
+            {unblocks.length > 0 && <DemandUnblocks rows={unblocks} onOpenTask={onOpenTask} />}
+
             {/* 3. Dependências */}
             <SectionCard icon={Link2} title="Dependências">
               <div className="space-y-4">
@@ -796,6 +860,8 @@ export function TaskDetailModal({
           </div>
         </DialogContent>
       </Dialog>
+
+      {impediments.dialogs}
 
       <CompleteTaskDialog
         open={completeDialogOpen}

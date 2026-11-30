@@ -48,11 +48,21 @@ import {
   Trash2,
   CheckCircle2,
   Settings2,
+  Ban,
+  Unlock,
+  ClipboardList,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
+import { useImpedimentActions } from "@/hooks/useImpedimentActions";
+import {
+  blockedForLabel,
+  fetchLinkedTasks,
+  fetchOpenImpedimentsByProject,
+  impedimentCategoryLabel,
+} from "@/lib/impediments";
 import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
 import { uploadTaskAttachment } from "@/lib/attachments";
 import {
@@ -72,6 +82,7 @@ const kanbanColumns = [
   { key: "backlog", label: "A fazer", colorClass: "bg-muted-foreground" },
   { key: "in_progress", label: "Fazendo", colorClass: "bg-info" },
   { key: "testing", label: "Testando", colorClass: "bg-warning" },
+  { key: "blocked", label: "Impedida", colorClass: "bg-destructive" },
   { key: "done", label: "Concluído", colorClass: "bg-success" },
 ];
 
@@ -194,6 +205,33 @@ export default function SprintBoard() {
       return data || [];
     },
     enabled: !!projectId,
+  });
+
+  // Impedimentos abertos das tarefas do projeto (motivo e há quanto tempo, no cartão).
+  const { data: openImpediments = new Map() } = useQuery({
+    queryKey: ["impediments-open", projectId],
+    queryFn: () => fetchOpenImpedimentsByProject(projectId!),
+    enabled: !!projectId,
+  });
+  // Demandas ligadas aos impedimentos abertos (para o link no cartão).
+  const demandIds = [...openImpediments.values()].map((i) => i.demand_task_id).filter(Boolean) as string[];
+  const { data: demandTasks = new Map() } = useQuery({
+    queryKey: ["impediment-demands", demandIds.join(",")],
+    queryFn: () => fetchLinkedTasks(demandIds),
+    enabled: demandIds.length > 0,
+  });
+
+  // Abre o detalhe de qualquer tarefa do projeto (a demanda fica no backlog, fora da sprint).
+  const openTaskById = async (id: string) => {
+    const local = items.find((i) => i.id === id);
+    if (local) return setSelectedTask(local);
+    const { data, error } = await supabase.from("roadmap_items").select("*").eq("id", id).maybeSingle();
+    if (error) return notifyError(error);
+    if (data) setSelectedTask(data);
+  };
+
+  const impediments = useImpedimentActions({
+    members: profiles.map((p) => ({ id: p.id, label: profileMap.get(p.id) ?? p.email ?? "Sem nome" })),
   });
 
   const taskById = new Map(projectTasks.map((t) => [t.id, t]));
@@ -357,6 +395,7 @@ export default function SprintBoard() {
     backlog: items.filter((i) => i.status === "backlog").length,
     in_progress: items.filter((i) => i.status === "in_progress").length,
     testing: items.filter((i) => i.status === "testing").length,
+    blocked: items.filter((i) => i.status === "blocked").length,
     done: doneItemsAll.length,
   };
 
@@ -375,7 +414,16 @@ export default function SprintBoard() {
   const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
     const canComplete = canCompleteFor(item.user_id, item.assignee_id);
     const blocker = getBlocker(item);
+    const impediment = openImpediments.get(item.id) ?? null;
     const moveTo = (status: string) => {
+      if (status === "blocked") {
+        impediments.startBlock(item);
+        return;
+      }
+      if (item.status === "blocked") {
+        impediments.startResolve(item, impediment, status);
+        return;
+      }
       if (blocker && item.status === "backlog" && status !== "backlog") {
         blockedToast(blocker.title);
         return;
@@ -397,6 +445,25 @@ export default function SprintBoard() {
       blockedBy: blocker?.title,
       keyLabel: taskKey(project?.task_prefix, item.task_number),
       staleDays: staleDays(item.status, item.status_changed_at),
+      impediment:
+        item.status === "blocked" && impediment
+          ? {
+              since: blockedForLabel(impediment.created_at),
+              reason: impedimentCategoryLabel(impediment.category),
+              justification: impediment.justification,
+              demand: (() => {
+                const d = impediment.demand_task_id ? demandTasks.get(impediment.demand_task_id) : null;
+                if (!d) return null;
+                const who = d.assignee_id ? profileMap.get(d.assignee_id)?.split("@")[0] : null;
+                const key = taskKey(project?.task_prefix, d.task_number);
+                return {
+                  label: ["Demanda", key, who && `· ${who}`].filter(Boolean).join(" "),
+                  done: d.status === "done",
+                  onOpen: () => openTaskById(d.id),
+                };
+              })(),
+            }
+          : null,
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
@@ -440,6 +507,20 @@ export default function SprintBoard() {
                   Testando
                 </DropdownMenuItem>
               )}
+              {item.status === "blocked" && impediment && !impediment.demand_task_id && impediments.canCreateDemand && (
+                <DropdownMenuItem onClick={() => impediments.startDemand(item)}>
+                  <ClipboardList className="mr-2 h-4 w-4" /> Criar demanda
+                </DropdownMenuItem>
+              )}
+              {item.status === "blocked" ? (
+                <DropdownMenuItem onClick={() => impediments.startResolve(item, impediment)}>
+                  <Unlock className="mr-2 h-4 w-4" /> Resolver impedimento
+                </DropdownMenuItem>
+              ) : item.status !== "done" ? (
+                <DropdownMenuItem onClick={() => moveTo("blocked")} className="text-destructive focus:text-destructive">
+                  <Ban className="mr-2 h-4 w-4" /> Sinalizar impedimento
+                </DropdownMenuItem>
+              ) : null}
               {item.status !== "done" && (
                 <DropdownMenuItem
                   onSelect={(e) => {
@@ -517,9 +598,19 @@ export default function SprintBoard() {
               items={kanbanItems}
               getItemStatus={(item) => items.find((i) => i.id === item.id)?.status ?? "backlog"}
               onStatusChange={(id, status) => {
+                const item = items.find((i) => i.id === id);
+                if (!item) return;
+                // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
+                if (status === "blocked") {
+                  impediments.startBlock(item);
+                  return;
+                }
+                if (item.status === "blocked") {
+                  impediments.startResolve(item, openImpediments.get(item.id) ?? null, status);
+                  return;
+                }
                 if (status === "done") {
-                  const item = items.find((i) => i.id === id);
-                  if (item) setPendingComplete({ id: item.id, title: item.title });
+                  setPendingComplete({ id: item.id, title: item.title });
                   return;
                 }
                 handleStatusChange.mutate({ id, status });
@@ -527,7 +618,8 @@ export default function SprintBoard() {
               canDrop={(item, colKey) => {
                 const orig = items.find((i) => i.id === item.id);
                 if (!orig) return false;
-                if (orig.status === "backlog" && colKey !== "backlog" && getBlocker(orig)) return false;
+                // Impedir é livre; começar (sair de A fazer) ainda exige a dependência concluída.
+                if (orig.status === "backlog" && colKey !== "backlog" && colKey !== "blocked" && getBlocker(orig)) return false;
                 if (colKey !== "done") return true;
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
@@ -603,7 +695,7 @@ export default function SprintBoard() {
 
       {/* Novo modal de detalhe com edição inline */}
       <TaskDetailModal
-        task={selectedTask}
+        task={items.find((i) => i.id === selectedTask?.id) ?? selectedTask}
         open={!!selectedTask}
         onOpenChange={(v) => !v && setSelectedTask(null)}
         profiles={profiles}
@@ -615,9 +707,14 @@ export default function SprintBoard() {
           const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId]);
           const fresh = list?.find((i) => i.id === selectedTask?.id);
           if (fresh) setSelectedTask(fresh);
+          // Tarefa de fora da sprint (ex.: demanda no backlog): busca de novo no banco.
+          else if (selectedTask) void openTaskById(selectedTask.id);
         }}
+        onOpenTask={openTaskById}
         onDeleted={() => setSelectedTask(null)}
       />
+
+      {impediments.dialogs}
 
       {/* Exige minutos gastos ao concluir a tarefa */}
       <CompleteTaskDialog

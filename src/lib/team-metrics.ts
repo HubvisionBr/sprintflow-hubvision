@@ -32,6 +32,8 @@ export type TeamMetricsData = {
   done: DoneMetricsItem[];
   previousDoneCount: number;
   open: MetricsItem[];
+  /** Agora, na coluna Impedida (não entram em "em andamento"). */
+  blocked: MetricsItem[];
   overdue: MetricsItem[];
 };
 
@@ -89,12 +91,21 @@ export async function fetchTeamMetrics(days: number, now: Date): Promise<TeamMet
   const from = new Date(now.getTime() - days * 86400_000).toISOString();
   const prevFrom = new Date(now.getTime() - 2 * days * 86400_000).toISOString();
 
-  const [doneBothPeriods, open, overdue] = await Promise.all([
+  const [doneBothPeriods, open, blocked, overdue] = await Promise.all([
     fetchDoneSince(prevFrom, to),
     supabase
       .from("roadmap_items")
       .select(ITEM_COLUMNS)
       .in("status", ["in_progress", "testing"])
+      .limit(1000)
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return (data ?? []) as MetricsItem[];
+      }),
+    supabase
+      .from("roadmap_items")
+      .select(ITEM_COLUMNS)
+      .eq("status", "blocked")
       .limit(1000)
       .then(({ data, error }) => {
         if (error) throw error;
@@ -115,7 +126,7 @@ export async function fetchTeamMetrics(days: number, now: Date): Promise<TeamMet
 
   const fromMs = new Date(from).getTime();
   const done = doneBothPeriods.filter((it) => new Date(it.done_at).getTime() >= fromMs);
-  return { done, previousDoneCount: doneBothPeriods.length - done.length, open, overdue };
+  return { done, previousDoneCount: doneBothPeriods.length - done.length, open, blocked, overdue };
 }
 
 export const ownerOf = (it: MetricsItem & { done_by?: string | null }) =>
