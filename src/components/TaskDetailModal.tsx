@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesUpdate } from "@/integrations/supabase/types";
 import {
   Dialog,
   DialogContent,
@@ -257,7 +258,7 @@ export function TaskDetailModal({
   canComplete: boolean;
   onUpdated?: () => void;
   onDeleted?: () => void;
-  queryKey: any[];
+  queryKey: readonly unknown[];
 }) {
   const qc = useQueryClient();
   const profileMap = useProfileMap();
@@ -269,21 +270,29 @@ export function TaskDetailModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [completeDialogOpen, setCompleteDialogOpen] = useState(false);
 
+  // Trocar de tarefa fecha as edições abertas.
+  const taskId = task?.id;
   useEffect(() => {
-    if (task) {
-      setTitleDraft(task.title);
-      setDescDraft(task.description ?? "");
-      setEditingTitle(false);
-      setEditingDesc(false);
-      
-    }
-  }, [task?.id]);
+    setEditingTitle(false);
+    setEditingDesc(false);
+  }, [taskId]);
+
+  // Fora de edição, os rascunhos acompanham a tarefa: se ela mudar (outra pessoa editou,
+  // refetch), a próxima edição começa do valor atual, não de um valor antigo.
+  const taskTitle = task?.title ?? "";
+  const taskDescription = task?.description ?? "";
+  useEffect(() => {
+    if (!editingTitle) setTitleDraft(taskTitle);
+  }, [taskTitle, editingTitle]);
+  useEffect(() => {
+    if (!editingDesc) setDescDraft(taskDescription);
+  }, [taskDescription, editingDesc]);
 
   const { data: meta } = useQuery<TaskMeta | null>({
     queryKey: ["task-meta", task?.id],
     enabled: !!task?.id && open,
     queryFn: async () => {
-      const { data: row, error } = await (supabase.from("roadmap_items") as any)
+      const { data: row, error } = await supabase.from("roadmap_items")
         // "*": funciona antes e depois da migration da Onda 1 (chave e datas do fluxo).
         .select("*")
         .eq("id", task!.id)
@@ -293,15 +302,15 @@ export function TaskDetailModal({
 
       const [projectRes, depRes, dependentsRes] = await Promise.all([
         row.project_id
-          ? (supabase.from("projects") as any).select("*").eq("id", row.project_id).maybeSingle()
+          ? supabase.from("projects").select("*").eq("id", row.project_id).maybeSingle()
           : Promise.resolve({ data: null }),
         row.depends_on_task_id
-          ? (supabase.from("roadmap_items") as any)
+          ? supabase.from("roadmap_items")
               .select("id, title, status")
               .eq("id", row.depends_on_task_id)
               .maybeSingle()
           : Promise.resolve({ data: null }),
-        (supabase.from("roadmap_items") as any)
+        supabase.from("roadmap_items")
           .select("id, title, status")
           .eq("depends_on_task_id", task!.id)
           .order("created_at", { ascending: true }),
@@ -323,8 +332,8 @@ export function TaskDetailModal({
   });
 
   const patchMutation = useMutation({
-    mutationFn: async (patch: Record<string, any>) => {
-      const { error } = await (supabase.from("roadmap_items") as any).update(patch).eq("id", task!.id);
+    mutationFn: async (patch: TablesUpdate<"roadmap_items">) => {
+      const { error } = await supabase.from("roadmap_items").update(patch).eq("id", task!.id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -343,7 +352,7 @@ export function TaskDetailModal({
       if (error) throw error;
     },
     onSuccess: () => {
-      qc.setQueryData<any[]>(queryKey, (items) =>
+      qc.setQueryData<{ id: string }[]>(queryKey, (items) =>
         items?.filter((item) => item.id !== task?.id) ?? []
       );
       qc.invalidateQueries({ queryKey });

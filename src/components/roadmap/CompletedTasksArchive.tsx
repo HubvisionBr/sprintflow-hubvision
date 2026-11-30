@@ -48,7 +48,7 @@ type Item = {
 type Props = {
   items: Item[];
   sprints: { id: string; title: string }[];
-  onOpenTask?: (item: any) => void;
+  onOpenTask?: (item: Item) => void;
   /** Quando informado, habilita a coluna e o filtro de projeto (modo portfólio). */
   projects?: { id: string; name: string }[];
   title?: string;

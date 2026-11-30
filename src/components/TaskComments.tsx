@@ -38,7 +38,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
   const { data: comments = [], isLoading } = useQuery({
     queryKey: ["task-comments", taskId],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("task_comments")
         .select("*")
         .eq("roadmap_item_id", taskId)
@@ -54,7 +54,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       const parsed = commentSchema.safeParse(text);
       if (!parsed.success) throw new Error(firstZodMessage(parsed.error, "Comentário inválido."));
-      const { error } = await (supabase as any).from("task_comments").insert({
+      const { error } = await supabase.from("task_comments").insert({
         roadmap_item_id: taskId,
         author_id: user.id,
         body: parsed.data,
@@ -70,7 +70,7 @@ export function TaskComments({ taskId }: { taskId: string }) {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await (supabase as any).from("task_comments").delete().eq("id", id);
+      const { error } = await supabase.from("task_comments").delete().eq("id", id);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["task-comments", taskId] }),

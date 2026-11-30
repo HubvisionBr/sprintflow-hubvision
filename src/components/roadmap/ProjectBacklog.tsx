@@ -21,7 +21,7 @@ type Item = {
 type Props = {
   items: Item[];
   onCreate: () => void;
-  onOpenTask?: (item: any) => void;
+  onOpenTask?: (item: Item) => void;
 };
 
 export function ProjectBacklog({ items, onCreate, onOpenTask }: Props) {

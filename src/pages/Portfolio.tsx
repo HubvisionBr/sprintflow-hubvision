@@ -38,6 +38,7 @@ import {
   Timer,
   TrendingDown,
   TrendingUp,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AppLayout } from "@/components/AppLayout";
@@ -132,7 +133,7 @@ function KpiCard({
   badge,
   info,
 }: {
-  icon: any;
+  icon: LucideIcon;
   label: string;
   value: React.ReactNode;
   delta?: React.ReactNode;
@@ -563,7 +564,7 @@ export default function Portfolio() {
         <div className="no-print">
             <CompletedTasksArchive
               title="Histórico global de tarefas concluídas"
-              items={doneItems as any}
+              items={doneItems}
               sprints={sprints}
               projects={projectOptions}
             />

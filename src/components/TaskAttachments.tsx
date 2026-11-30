@@ -103,7 +103,7 @@ export function TaskAttachments({
   const { data: attachments = [] } = useQuery({
     queryKey: ["task-attachments", taskId],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("task_attachments")
         .select("*")
         .eq("roadmap_item_id", taskId)
@@ -132,7 +132,7 @@ export function TaskAttachments({
           .from(BUCKET)
           .upload(path, file, { cacheControl: "3600", upsert: false });
         if (upErr) throw upErr;
-        const { error: dbErr } = await (supabase as any).from("task_attachments").insert({
+        const { error: dbErr } = await supabase.from("task_attachments").insert({
           roadmap_item_id: taskId,
           uploaded_by: user.id,
           storage_path: path,
@@ -155,7 +155,7 @@ export function TaskAttachments({
   const removeMutation = useMutation({
     mutationFn: async (att: Attachment) => {
       await supabase.storage.from(BUCKET).remove([att.storage_path]);
-      const { error } = await (supabase as any).from("task_attachments").delete().eq("id", att.id);
+      const { error } = await supabase.from("task_attachments").delete().eq("id", att.id);
       if (error) throw error;
     },
     onSuccess: () => {

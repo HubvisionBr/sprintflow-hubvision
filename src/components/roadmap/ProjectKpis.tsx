@@ -1,6 +1,6 @@
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { Activity, CheckCircle2, ListTodo, Timer, TrendingUp } from "lucide-react";
+import { Activity, CheckCircle2, ListTodo, Timer, TrendingUp, type LucideIcon } from "lucide-react";
 import type { HealthScore } from "@/lib/roadmap-metrics";
 
 type Props = {
@@ -25,7 +25,7 @@ function Kpi({
   value,
   hint,
 }: {
-  icon: any;
+  icon: LucideIcon;
   label: string;
   value: React.ReactNode;
   hint?: string;

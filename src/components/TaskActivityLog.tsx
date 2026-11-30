@@ -48,7 +48,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
   const { data: activities = [], isLoading } = useQuery({
     queryKey: ["task-activity", taskId],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("roadmap_item_activity")
         .select("*")
         .eq("roadmap_item_id", taskId)

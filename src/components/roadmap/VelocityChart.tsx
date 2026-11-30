@@ -62,10 +62,10 @@ export function VelocityChart({ metrics }: Props) {
                 fontSize: "12px",
               }}
               labelFormatter={(_, payload) => {
-                const p: any = payload?.[0]?.payload;
+                const p = payload?.[0]?.payload as { full?: string } | undefined;
                 return p?.full ?? "";
               }}
-              formatter={(value: any, name: any, payload: any) => {
+              formatter={(value, name, payload) => {
                 if (name === "Concluídas") {
                   const total = payload?.payload?.total ?? 0;
                   return [`${value} de ${total}`, name];

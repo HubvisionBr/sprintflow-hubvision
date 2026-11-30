@@ -3,6 +3,10 @@ import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+
+type RoadmapItem = Tables<"roadmap_items">;
+type Sprint = Tables<"sprints">;
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -83,8 +87,8 @@ export default function SprintBoard() {
 
   const profileMap = useProfileMap();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<any>(null);
-  const [editingSprint, setEditingSprint] = useState<any>(null);
+  const [selectedTask, setSelectedTask] = useState<RoadmapItem | null>(null);
+  const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
   const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
   const [doneLimit, setDoneLimit] = useState(15);
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
@@ -117,8 +121,8 @@ export default function SprintBoard() {
         .eq("project_id", projectId);
       if (error) throw error;
       return data
-        .filter((member: any) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
-        .map((member: any) => ({
+        .filter((member) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
+        .map((member) => ({
           id: member.profiles?.id,
           email: member.profiles?.email,
         })) as { id: string; email: string | null }[];
@@ -263,7 +267,7 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: (_data, variables) => {
-      queryClient.setQueryData<any[]>(["roadmap_items", sprintId], (items) =>
+      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId], (items) =>
         items?.map((item) => item.id === variables.id ? { ...item, status: variables.status } : item) ?? []
       );
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
@@ -273,7 +277,7 @@ export default function SprintBoard() {
 
       // Última tarefa foi para "Concluído": a sprint zerou.
       if (variables.status === "done") {
-        const list = queryClient.getQueryData<any[]>(["roadmap_items", sprintId]) ?? [];
+        const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId]) ?? [];
         if (list.length > 0 && list.every((item) => item.status === "done")) {
           fireConfetti();
           toast.success("Sprint zerada! Todas as tarefas concluídas.");
@@ -290,7 +294,7 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: (_data, id) => {
-      queryClient.setQueryData<any[]>(["roadmap_items", sprintId], (items) =>
+      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId], (items) =>
         items?.filter((item) => item.id !== id) ?? items ?? []
       );
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
@@ -301,7 +305,7 @@ export default function SprintBoard() {
   });
 
   const updateSprintMutation = useMutation({
-    mutationFn: async (data: any) => {
+    mutationFn: async (data: Pick<Sprint, "id" | "title" | "goal" | "start_date" | "end_date">) => {
       const { error } = await supabase
         .from("sprints")
         .update({
@@ -592,8 +596,8 @@ export default function SprintBoard() {
         onOpenChange={setDialogOpen}
         onSubmit={(draft, imageFile) => createMutation.mutate({ data: draft, imageFile })}
         submitting={createMutation.isPending}
-        profiles={profiles as any}
-        dependencyOptions={projectTasks as any}
+        profiles={profiles}
+        dependencyOptions={projectTasks}
 
       />
 
@@ -602,13 +606,13 @@ export default function SprintBoard() {
         task={selectedTask}
         open={!!selectedTask}
         onOpenChange={(v) => !v && setSelectedTask(null)}
-        profiles={profiles as any}
+        profiles={profiles}
         canEdit={selectedCanEdit}
         canComplete={selectedCanComplete}
         queryKey={["roadmap_items", sprintId]}
         onUpdated={() => {
           // Re-sync selectedTask from cache after mutations
-          const list = queryClient.getQueryData<any[]>(["roadmap_items", sprintId]);
+          const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId]);
           const fresh = list?.find((i) => i.id === selectedTask?.id);
           if (fresh) setSelectedTask(fresh);
         }}

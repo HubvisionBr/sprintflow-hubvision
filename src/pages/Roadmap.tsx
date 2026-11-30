@@ -3,6 +3,7 @@ import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -45,7 +46,7 @@ export default function Roadmap() {
   const projectId = searchParams.get("project");
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<any>(null);
+  const [selectedTask, setSelectedTask] = useState<Tables<"roadmap_items"> | null>(null);
 
   const { data: project } = useProject(projectId);
 
@@ -72,8 +73,8 @@ export default function Roadmap() {
         .eq("project_id", projectId);
       if (error) throw error;
       return data
-        .filter((member: any) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
-        .map((member: any) => ({
+        .filter((member) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
+        .map((member) => ({
           id: member.profiles?.id,
           email: member.profiles?.email,
         })) as { id: string; email: string | null }[];
@@ -166,7 +167,7 @@ export default function Roadmap() {
   const metricsAll = useMemo(() => {
     const chrono = sortSprintsChrono(sprints as SprintLite[]);
     return chrono.map((s) =>
-      computeSprintMetrics(s, items as any)
+      computeSprintMetrics(s, items)
     );
   }, [sprints, items]);
 
@@ -179,7 +180,7 @@ export default function Roadmap() {
   );
 
   const kpis = useMemo(() => {
-    const completedTasks = (items as any[]).filter((i) => i.status === "done").length;
+    const completedTasks = items.filter((i) => i.status === "done").length;
     const avgDur = averageSprintDurationDays(sprints as SprintLite[]);
     const avgRate = averageCompletionRate(completedMetrics);
     const health = computeHealthScore(completedMetrics);
@@ -187,11 +188,11 @@ export default function Roadmap() {
   }, [items, sprints, completedMetrics]);
 
   const backlogItems = useMemo(
-    () => (items as any[]).filter((i) => !i.sprint_id && i.status !== "done"),
+    () => items.filter((i) => !i.sprint_id && i.status !== "done"),
     [items]
   );
   const completedItems = useMemo(
-    () => (items as any[]).filter((i) => i.status === "done"),
+    () => items.filter((i) => i.status === "done"),
     [items]
   );
 
@@ -255,8 +256,8 @@ export default function Roadmap() {
         {/* Archive of completed tasks */}
         <CompletedTasksArchive
           items={completedItems}
-          sprints={sprints as any}
-          onOpenTask={(t) => setSelectedTask(t)}
+          sprints={sprints}
+          onOpenTask={(t) => setSelectedTask(items.find((i) => i.id === t.id) ?? null)}
         />
 
         {/* Backlog + Upcoming */}
@@ -264,7 +265,7 @@ export default function Roadmap() {
           <ProjectBacklog
             items={backlogItems}
             onCreate={() => setCreateOpen(true)}
-            onOpenTask={(t) => setSelectedTask(t)}
+            onOpenTask={(t) => setSelectedTask(items.find((i) => i.id === t.id) ?? null)}
           />
           <UpcomingMilestones
             sprints={sprints as SprintLite[]}
@@ -278,8 +279,8 @@ export default function Roadmap() {
         onOpenChange={setCreateOpen}
         onSubmit={(draft, imageFile) => createMutation.mutate({ draft, imageFile })}
         submitting={createMutation.isPending}
-        profiles={profiles as any}
-        dependencyOptions={(items as any[]).map((i) => ({
+        profiles={profiles}
+        dependencyOptions={items.map((i) => ({
           id: i.id,
           title: i.title,
           status: i.status,
@@ -291,12 +292,12 @@ export default function Roadmap() {
         task={selectedTask}
         open={!!selectedTask}
         onOpenChange={(v) => !v && setSelectedTask(null)}
-        profiles={profiles as any}
+        profiles={profiles}
         canEdit={canEdit}
         canComplete={selectedCanComplete}
         queryKey={["roadmap_items", projectId]}
         onUpdated={() => {
-          const list = queryClient.getQueryData<any[]>(["roadmap_items", projectId]);
+          const list = queryClient.getQueryData<Tables<"roadmap_items">[]>(["roadmap_items", projectId]);
           const fresh = list?.find((i) => i.id === selectedTask?.id);
           if (fresh) setSelectedTask(fresh);
         }}

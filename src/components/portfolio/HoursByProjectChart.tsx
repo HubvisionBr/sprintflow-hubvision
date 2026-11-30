@@ -69,10 +69,10 @@ export function HoursByProjectChart({ data }: { data: ProjectHours[] }) {
                 fontSize: "12px",
               }}
               labelFormatter={(_, payload) => {
-                const p: any = payload?.[0]?.payload;
+                const p = payload?.[0]?.payload as { full?: string } | undefined;
                 return p?.full ?? "";
               }}
-              formatter={(value: any) => [`${value}h`, "Horas gastas"]}
+              formatter={(value) => [`${value}h`, "Horas gastas"]}
             />
             <Bar
               dataKey="hours"
