@@ -7,6 +7,7 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { profileLabel, useProfileIndex } from "@/hooks/useProfiles";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ProfileDialog } from "@/components/ProfileDialog";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   LayoutDashboard,
   BarChart3,
@@ -160,6 +161,7 @@ export function AppLayout({
               {doneToday}
             </span>
           )}
+          <NotificationBell />
           <button
             type="button"
             onClick={() => setProfileOpen(true)}

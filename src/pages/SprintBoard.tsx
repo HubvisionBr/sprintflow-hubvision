@@ -62,6 +62,7 @@ import {
   fetchLinkedTasks,
   fetchOpenImpedimentsByProject,
   impedimentCategoryLabel,
+  impedimentReasonLabel,
 } from "@/lib/impediments";
 import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
 import { uploadTaskAttachment } from "@/lib/attachments";
@@ -449,7 +450,7 @@ export default function SprintBoard() {
         item.status === "blocked" && impediment
           ? {
               since: blockedForLabel(impediment.created_at),
-              reason: impedimentCategoryLabel(impediment.category),
+              reason: impedimentReasonLabel(impediment, profileMap),
               justification: impediment.justification,
               demand: (() => {
                 const d = impediment.demand_task_id ? demandTasks.get(impediment.demand_task_id) : null;

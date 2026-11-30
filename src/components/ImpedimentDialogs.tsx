@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Ban, CheckCircle2, ClipboardList } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Ban, CheckCircle2, ClipboardList, UserRound } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -24,7 +26,9 @@ import {
   JUSTIFICATION_MIN,
   blockedForLabel,
   defaultDemandTitle,
+  fetchLinkableTasks,
   impedimentCategoryLabel,
+  type BlockPayload,
   type DemandDraft,
   type Impediment,
   type ImpedimentCategory,
@@ -79,43 +83,94 @@ function DemandFields({
 /** Janela "Sinalizar impedimento": motivo + justificativa obrigatória e, se quiser, a demanda. */
 export function BlockTaskDialog({
   open,
+  taskId,
   taskTitle,
+  projectId,
+  currentUserId,
   members = [],
   loading,
   onOpenChange,
   onConfirm,
 }: {
   open: boolean;
+  taskId: string;
   taskTitle: string;
-  /** Membros do projeto. Sem membros, a opção de criar demanda não aparece. */
+  /** Projeto da tarefa: lista as tarefas que podem ser ligadas ("Dependo de outra tarefa"). */
+  projectId?: string | null;
+  /** Quem está sinalizando: não aparece na lista "De quem você depende?". */
+  currentUserId?: string | null;
+  /** Membros do projeto. Sem membros, não há pessoa, tarefa nova nem demanda. */
   members?: DemandMember[];
   loading?: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (category: ImpedimentCategory, justification: string, demand: DemandDraft | null) => void;
+  onConfirm: (data: BlockPayload) => void;
 }) {
   const [category, setCategory] = useState<ImpedimentCategory>("person");
   const [justification, setJustification] = useState("");
-  const [withDemand, setWithDemand] = useState(false);
+  const [blockingUserId, setBlockingUserId] = useState("");
+  const [withDemand, setWithDemand] = useState(true);
+  const [taskMode, setTaskMode] = useState<"existing" | "new">("existing");
+  const [linkedTaskId, setLinkedTaskId] = useState("");
   const [assigneeId, setAssigneeId] = useState("");
   const [demandTitle, setDemandTitle] = useState("");
 
+  const hasMembers = members.length > 0;
   useEffect(() => {
     if (open) {
-      setCategory("person");
+      setCategory(hasMembers ? "person" : "study");
       setJustification("");
-      setWithDemand(false);
+      setBlockingUserId("");
+      setWithDemand(hasMembers);
+      setTaskMode("existing");
+      setLinkedTaskId("");
       setAssigneeId("");
       setDemandTitle(defaultDemandTitle(taskTitle));
     }
-  }, [open, taskTitle]);
+  }, [open, taskTitle, hasMembers]);
 
+  // Tarefas do projeto que ainda podem travar esta (não concluídas, sem ser ela mesma).
+  const { data: projectTasks = [] } = useQuery({
+    queryKey: ["block-task-options", projectId],
+    queryFn: () => fetchLinkableTasks(projectId!),
+    enabled: open && category === "task" && !!projectId,
+  });
+  const taskOptions = projectTasks.filter((t) => t.id !== taskId);
+
+  const others = members.filter((m) => m.id !== currentUserId);
   const length = justification.trim().length;
-  const demandValid = !withDemand || (!!assigneeId && demandTitle.trim().length >= 3);
-  const valid = length >= JUSTIFICATION_MIN && length <= JUSTIFICATION_MAX && demandValid;
+  const justificationOk = length >= JUSTIFICATION_MIN && length <= JUSTIFICATION_MAX;
+  const titleOk = demandTitle.trim().length >= 3;
+
+  let detailOk = true;
+  if (category === "person") detailOk = !!blockingUserId && (!withDemand || titleOk);
+  else if (category === "task") detailOk = taskMode === "existing" ? !!linkedTaskId : !!assigneeId && titleOk;
+  else detailOk = !withDemand || (!!assigneeId && titleOk);
+  const valid = justificationOk && detailOk;
+
+  const submit = () => {
+    const base = { category, justification: justification.trim() };
+    if (category === "person") {
+      onConfirm({
+        ...base,
+        blockingUserId,
+        demand: withDemand ? { assigneeId: blockingUserId, title: demandTitle.trim() } : null,
+      });
+    } else if (category === "task") {
+      onConfirm(
+        taskMode === "existing"
+          ? { ...base, linkedTaskId }
+          : { ...base, demand: { assigneeId, title: demandTitle.trim() } }
+      );
+    } else {
+      onConfirm({ ...base, demand: withDemand ? { assigneeId, title: demandTitle.trim() } : null });
+    }
+  };
+
+  const needsMembers = (value: string) => (value === "person" || value === "task") && !hasMembers;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Ban className="h-5 w-5 text-destructive" /> Sinalizar impedimento
@@ -130,21 +185,124 @@ export function BlockTaskDialog({
             <Label>Motivo</Label>
             <RadioGroup
               value={category}
-              onValueChange={(v) => setCategory(v as ImpedimentCategory)}
+              onValueChange={(v) => {
+                setCategory(v as ImpedimentCategory);
+                // Pessoa: a tarefa para ela já vem marcada. Demais motivos: só se quiser.
+                setWithDemand(v === "person");
+              }}
               className="grid gap-1.5 sm:grid-cols-2"
             >
               {IMPEDIMENT_CATEGORIES.map((c) => (
                 <Label
                   key={c.value}
                   htmlFor={`imp-${c.value}`}
-                  className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm font-normal hover:bg-muted has-[[data-state=checked]]:border-destructive/50 has-[[data-state=checked]]:bg-destructive/5"
+                  className={cn(
+                    "flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm font-normal hover:bg-muted has-[[data-state=checked]]:border-destructive/50 has-[[data-state=checked]]:bg-destructive/5",
+                    needsMembers(c.value) && "cursor-not-allowed opacity-50"
+                  )}
                 >
-                  <RadioGroupItem id={`imp-${c.value}`} value={c.value} />
+                  <RadioGroupItem id={`imp-${c.value}`} value={c.value} disabled={needsMembers(c.value)} />
                   {c.label}
                 </Label>
               ))}
             </RadioGroup>
           </div>
+
+          {category === "person" && (
+            <div className="space-y-3 rounded-md border border-destructive/30 bg-destructive/5 p-3">
+              <div className="space-y-2">
+                <Label className="flex items-center gap-1.5">
+                  <UserRound className="h-4 w-4" /> De quem você depende?
+                </Label>
+                <Select value={blockingUserId} onValueChange={setBlockingUserId}>
+                  <SelectTrigger className="bg-background">
+                    <SelectValue placeholder={others.length ? "Escolha a pessoa" : "Ninguém mais no projeto"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {others.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  Ela recebe um aviso no sino da plataforma. Só aparecem membros do projeto.
+                </p>
+              </div>
+              <Label htmlFor="imp-person-demand" className="flex cursor-pointer items-center gap-2 font-normal">
+                <Checkbox id="imp-person-demand" checked={withDemand} onCheckedChange={(v) => setWithDemand(v === true)} />
+                Criar uma tarefa para essa pessoa resolver
+              </Label>
+              {withDemand && (
+                <div className="space-y-2">
+                  <Label htmlFor="demand-title-person">Título da tarefa</Label>
+                  <Input
+                    id="demand-title-person"
+                    className="bg-background"
+                    maxLength={160}
+                    value={demandTitle}
+                    onChange={(e) => setDemandTitle(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Vai para o backlog do projeto, com essa pessoa como responsável. Quando for concluída, esta tarefa
+                    destrava sozinha.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {category === "task" && (
+            <div className="space-y-3 rounded-md border border-destructive/30 bg-destructive/5 p-3">
+              <RadioGroup
+                value={taskMode}
+                onValueChange={(v) => setTaskMode(v as "existing" | "new")}
+                className="grid gap-1.5 sm:grid-cols-2"
+              >
+                <Label
+                  htmlFor="imp-task-existing"
+                  className="flex cursor-pointer items-center gap-2 rounded-md border bg-background p-2 text-sm font-normal"
+                >
+                  <RadioGroupItem id="imp-task-existing" value="existing" /> Tarefa que já existe
+                </Label>
+                <Label
+                  htmlFor="imp-task-new"
+                  className="flex cursor-pointer items-center gap-2 rounded-md border bg-background p-2 text-sm font-normal"
+                >
+                  <RadioGroupItem id="imp-task-new" value="new" /> Criar nova tarefa
+                </Label>
+              </RadioGroup>
+              {taskMode === "existing" ? (
+                <div className="space-y-2">
+                  <Label>De qual tarefa ela depende?</Label>
+                  <Select value={linkedTaskId} onValueChange={setLinkedTaskId}>
+                    <SelectTrigger className="bg-background">
+                      <SelectValue placeholder={taskOptions.length ? "Escolha a tarefa" : "Nenhuma tarefa aberta no projeto"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {taskOptions.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.title} · {statusLabels[t.status] ?? t.status}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Quando ela for concluída, esta tarefa destrava sozinha. O responsável dela recebe um aviso.
+                  </p>
+                </div>
+              ) : (
+                <DemandFields
+                  members={members}
+                  assigneeId={assigneeId}
+                  onAssignee={setAssigneeId}
+                  title={demandTitle}
+                  onTitle={setDemandTitle}
+                />
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="imp-justification">Justificativa</Label>
@@ -163,7 +321,7 @@ export function BlockTaskDialog({
             </p>
           </div>
 
-          {members.length > 0 && (
+          {category !== "person" && category !== "task" && hasMembers && (
             <div className="space-y-3 rounded-md border p-3">
               <Label htmlFor="imp-with-demand" className="flex cursor-pointer items-center gap-2 font-medium">
                 <Checkbox id="imp-with-demand" checked={withDemand} onCheckedChange={(v) => setWithDemand(v === true)} />
@@ -187,13 +345,7 @@ export function BlockTaskDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>
             Cancelar
           </Button>
-          <Button
-            variant="destructive"
-            disabled={!valid || loading}
-            onClick={() =>
-              onConfirm(category, justification.trim(), withDemand ? { assigneeId, title: demandTitle.trim() } : null)
-            }
-          >
+          <Button variant="destructive" disabled={!valid || loading} onClick={submit}>
             {loading ? "Salvando..." : "Marcar como impedida"}
           </Button>
         </DialogFooter>

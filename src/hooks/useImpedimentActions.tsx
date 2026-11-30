@@ -8,17 +8,18 @@ import {
   type DemandMember,
 } from "@/components/ImpedimentDialogs";
 import { notifyError } from "@/lib/errors";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   IMPEDIMENT_QUERY_PREFIXES,
   blockTask,
   createImpedimentDemand,
   resolveTaskImpediment,
+  type BlockPayload,
   type DemandDraft,
   type Impediment,
-  type ImpedimentCategory,
 } from "@/lib/impediments";
 
-type TaskRef = { id: string; title: string };
+type TaskRef = { id: string; title: string; project_id?: string | null };
 
 /**
  * Sinalizar e resolver impedimentos, e criar a demanda de um impedimento, com as janelas
@@ -33,6 +34,7 @@ export function useImpedimentActions(
   } = {}
 ) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
   const members = opts.members ?? [];
   const [blocking, setBlocking] = useState<TaskRef | null>(null);
   const [demanding, setDemanding] = useState<TaskRef | null>(null);
@@ -49,23 +51,16 @@ export function useImpedimentActions(
   };
 
   const blockMutation = useMutation({
-    mutationFn: ({
-      id,
-      category,
-      justification,
-      demand,
-    }: {
-      id: string;
-      category: ImpedimentCategory;
-      justification: string;
-      demand: DemandDraft | null;
-    }) => blockTask(id, category, justification, demand),
-    onSuccess: (_d, vars) => {
+    mutationFn: ({ id, data }: { id: string; data: BlockPayload }) => blockTask(id, data),
+    onSuccess: (_d, { data }) => {
       setBlocking(null);
       refresh();
-      toast.success(
-        vars.demand ? "Tarefa impedida e demanda criada no backlog." : "Tarefa marcada como impedida."
-      );
+      const extras = [
+        data.blockingUserId && "a pessoa foi avisada",
+        data.demand && "a tarefa foi criada no backlog",
+        data.linkedTaskId && "a tarefa ligada vai destravar esta",
+      ].filter(Boolean);
+      toast.success(`Tarefa marcada como impedida${extras.length ? `: ${extras.join(", ")}` : ""}.`);
     },
     onError: (err) => notifyError(err),
   });
@@ -104,13 +99,14 @@ export function useImpedimentActions(
     <>
       <BlockTaskDialog
         open={!!blocking}
+        taskId={blocking?.id ?? ""}
         taskTitle={blocking?.title ?? ""}
+        projectId={blocking?.project_id}
+        currentUserId={user?.id}
         members={members}
         loading={blockMutation.isPending}
         onOpenChange={(v) => !v && setBlocking(null)}
-        onConfirm={(category, justification, demand) =>
-          blocking && blockMutation.mutate({ id: blocking.id, category, justification, demand })
-        }
+        onConfirm={(data) => blocking && blockMutation.mutate({ id: blocking.id, data })}
       />
       <CreateDemandDialog
         open={!!demanding}

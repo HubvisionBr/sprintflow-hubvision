@@ -51,6 +51,7 @@ import {
   blockedForLabel,
   fetchOpenImpedimentsByProject,
   impedimentCategoryLabel,
+  impedimentReasonLabel,
   type Impediment,
 } from "@/lib/impediments";
 
@@ -301,7 +302,7 @@ export default function ActivityLog() {
   const navigate = useNavigate();
   const goBack = useGoBack("/dashboard");
   const queryClient = useQueryClient();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project");
   const profileMap = useProfileMap();
 
@@ -352,6 +353,22 @@ export default function ActivityLog() {
     },
     enabled: !!projectId,
   });
+
+  // Link direto para uma atividade (?task=<id>, usado pelos avisos do sino).
+  const taskParam = searchParams.get("task");
+  useEffect(() => {
+    if (!taskParam || isLoading) return;
+    const found = entries.find((e) => e.id === taskParam);
+    if (found) setDialogEntry(found);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("task");
+        return next;
+      },
+      { replace: true }
+    );
+  }, [taskParam, isLoading, entries, setSearchParams]);
 
   const totalMinutes = useMemo(
     () => entries.reduce((sum, e) => sum + (workedMinutes(e) ?? 0), 0),
@@ -469,7 +486,7 @@ export default function ActivityLog() {
       return imp
         ? {
             since: blockedForLabel(imp.created_at),
-            reason: impedimentCategoryLabel(imp.category),
+            reason: impedimentReasonLabel(imp, profileMap),
             justification: imp.justification,
             demand: (() => {
               const d = imp.demand_task_id ? entries.find((x) => x.id === imp.demand_task_id) : null;
@@ -523,7 +540,7 @@ export default function ActivityLog() {
                 if (!entry) return;
                 // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
                 if (status === "blocked") {
-                  impediments.startBlock(entry);
+                  impediments.startBlock({ ...entry, project_id: projectId });
                   return;
                 }
                 if (entry.status === "blocked") {
@@ -613,7 +630,7 @@ export default function ActivityLog() {
         onCreateDemand={
           dialogEntry && impediments.canCreateDemand ? () => impediments.startDemand(dialogEntry) : undefined
         }
-        onBlock={dialogEntry ? () => impediments.startBlock(dialogEntry) : undefined}
+        onBlock={dialogEntry ? () => impediments.startBlock({ ...dialogEntry, project_id: projectId }) : undefined}
         onResolve={
           dialogEntry
             ? () => impediments.startResolve(dialogEntry, openImpediments.get(dialogEntry.id) ?? null)

@@ -57,7 +57,11 @@ const preloadPages = () => {
 const queryClient = new QueryClient({
   // Falhas de leitura viram mensagens amigáveis em vez de telas vazias silenciosas.
   queryCache: new QueryCache({
-    onError: (error) => notifyError(error, "Não foi possível carregar os dados. Tente novamente."),
+    onError: (error, query) => {
+      // Consultas de fundo (ex.: o sino, a cada minuto) marcam meta.silent para não encher a tela de avisos.
+      if (query.meta?.silent) return;
+      notifyError(error, "Não foi possível carregar os dados. Tente novamente.");
+    },
   }),
   defaultOptions: {
     queries: {

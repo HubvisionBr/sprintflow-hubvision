@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -42,7 +42,7 @@ export default function Roadmap() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const goBack = useGoBack("/roadmap");
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project");
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -116,6 +116,23 @@ export default function Roadmap() {
     },
     enabled: !!projectId,
   });
+
+  // Link direto para uma tarefa (?task=<id>, usado pelos avisos do sino): abre o detalhe
+  // uma vez e tira o parâmetro, para fechar o modal não reabrir.
+  const taskParam = searchParams.get("task");
+  useEffect(() => {
+    if (!taskParam || !items.length) return;
+    const found = items.find((i) => i.id === taskParam);
+    if (found) setSelectedTask(found);
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("task");
+        return next;
+      },
+      { replace: true }
+    );
+  }, [taskParam, items, setSearchParams]);
 
   const createMutation = useMutation({
     mutationFn: async ({ draft, imageFile }: { draft: NewTaskDraft; imageFile: File | null }) => {

@@ -145,6 +145,9 @@ export function TaskImpediments({
             {impedimentCategoryLabel(open.category)} · {blockedForLabel(open.created_at)}
           </div>
           <p className="mt-1 whitespace-pre-wrap break-words">{open.justification}</p>
+          {open.blocking_user_id && (
+            <p className="mt-1.5 text-xs font-medium text-destructive">Depende de {name(open.blocking_user_id)}</p>
+          )}
           <p className="mt-1.5 text-xs text-muted-foreground">
             Sinalizado por {name(open.created_by)} em {fmt(open.created_at)}
           </p>

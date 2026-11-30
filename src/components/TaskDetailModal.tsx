@@ -85,6 +85,7 @@ import { notifyError } from "@/lib/errors";
 interface Task {
   id: string;
   title: string;
+  project_id?: string | null;
   description: string | null;
   status: string;
   priority: string;

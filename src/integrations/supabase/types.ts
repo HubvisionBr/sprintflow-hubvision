@@ -616,8 +616,48 @@ export type Database = {
           },
         ]
       }
+      notifications: {
+        Row: {
+          actor_id: string | null
+          body: string | null
+          created_at: string
+          email_sent_at: string | null
+          id: string
+          read_at: string | null
+          roadmap_item_id: string | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          email_sent_at?: string | null
+          id?: string
+          read_at?: string | null
+          roadmap_item_id?: string | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          email_sent_at?: string | null
+          id?: string
+          read_at?: string | null
+          roadmap_item_id?: string | null
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       task_impediments: {
         Row: {
+          blocking_user_id: string | null
           category: string
           created_at: string
           created_by: string | null
@@ -632,6 +672,7 @@ export type Database = {
           roadmap_item_id: string
         }
         Insert: {
+          blocking_user_id?: string | null
           category: string
           created_at?: string
           created_by?: string | null
@@ -646,6 +687,7 @@ export type Database = {
           roadmap_item_id: string
         }
         Update: {
+          blocking_user_id?: string | null
           category?: string
           created_at?: string
           created_by?: string | null
@@ -734,6 +776,8 @@ export type Database = {
           _justification: string
           _demand_assignee_id?: string
           _demand_title?: string
+          _blocking_user_id?: string
+          _linked_task_id?: string
         }
         Returns: Database["public"]["Tables"]["task_impediments"]["Row"]
       }

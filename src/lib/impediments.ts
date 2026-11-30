@@ -77,20 +77,42 @@ export type DemandDraft = { assigneeId: string; title: string };
 /** Título sugerido para a demanda de destravar uma tarefa (o banco limita a 160 caracteres). */
 export const defaultDemandTitle = (taskTitle: string) => `Destravar: ${taskTitle}`.slice(0, 160);
 
-export async function blockTask(
-  itemId: string,
-  category: ImpedimentCategory,
-  justification: string,
-  demand?: DemandDraft | null
-) {
+/** O que a janela de impedimento envia. */
+export type BlockPayload = {
+  category: ImpedimentCategory;
+  justification: string;
+  /** Demanda nova no backlog (responsável + título). */
+  demand?: DemandDraft | null;
+  /** "Dependo de outra pessoa": quem. */
+  blockingUserId?: string | null;
+  /** "Dependo de outra tarefa": tarefa que já existe no projeto. */
+  linkedTaskId?: string | null;
+};
+
+export async function blockTask(itemId: string, data: BlockPayload) {
   const { error } = await supabase.rpc("block_roadmap_item", {
     _item_id: itemId,
-    _category: category,
-    _justification: justification.trim(),
-    _demand_assignee_id: demand?.assigneeId,
-    _demand_title: demand?.title.trim() || undefined,
+    _category: data.category,
+    _justification: data.justification.trim(),
+    _demand_assignee_id: data.demand?.assigneeId,
+    _demand_title: data.demand?.title.trim() || undefined,
+    _blocking_user_id: data.blockingUserId || undefined,
+    _linked_task_id: data.linkedTaskId || undefined,
   });
   if (error) throw error;
+}
+
+/** Tarefas do projeto que ainda não foram concluídas (para ligar a um impedimento). */
+export async function fetchLinkableTasks(projectId: string) {
+  const { data, error } = await supabase
+    .from("roadmap_items")
+    .select("id, title, status")
+    .eq("project_id", projectId)
+    .neq("status", "done")
+    .order("created_at", { ascending: false })
+    .limit(300);
+  if (error) throw error;
+  return data ?? [];
 }
 
 /** Cria a demanda de um impedimento que já está aberto. Devolve o id da demanda. */
@@ -171,4 +193,13 @@ export const IMPEDIMENT_QUERY_PREFIXES = [
   ["task-meta"],
   ["impediment-demands"],
   ["unblocked-by-demand"],
+  ["block-task-options"],
+  ["notifications"],
 ] as const;
+
+/** Motivo para o cartão: "Dependo de outra pessoa (Ana)" quando há pessoa citada. */
+export function impedimentReasonLabel(imp: Impediment, names: Map<string, string>) {
+  const base = impedimentCategoryLabel(imp.category);
+  const who = imp.blocking_user_id ? names.get(imp.blocking_user_id)?.split("@")[0] : null;
+  return who ? `${base} (${who})` : base;
+}

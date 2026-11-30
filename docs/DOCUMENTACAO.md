@@ -119,6 +119,23 @@ As colunas do quadro não têm ordem obrigatória: dá para mover uma tarefa de 
 
 Quando a demanda é concluída (por qualquer pessoa ou pela IA), o impedimento é resolvido sozinho, com a nota "Resolvido automaticamente: a demanda … foi concluída", e a tarefa volta para a coluna de onde saiu. Se a volta não for possível (por exemplo, a tarefa depende de outra ainda aberta), o impedimento continua aberto para alguém resolver à mão; a demanda fica concluída normalmente. Excluir a demanda não resolve o impedimento.
 
+**Pessoa e tarefa no impedimento.**
+
+- *Dependo de outra pessoa*: a janela pede **de quem** (obrigatório; só membros do projeto, sem você mesmo). A opção *Criar uma tarefa para essa pessoa resolver* já vem marcada, com ela como responsável. O cartão mostra "Dependo de outra pessoa (Ana)" e o detalhe, "Depende de Ana".
+- *Dependo de outra tarefa*: escolha **uma tarefa que já existe** no projeto (não concluída) **ou crie uma nova** com responsável. Concluir essa tarefa destrava a impedida, como a demanda.
+- Nos outros motivos, criar a demanda continua opcional.
+
+**Avisos (sino).** O sino no topo mostra os avisos da pessoa, com a contagem dos não lidos (confere a cada minuto e ao voltar para a aba). Clicar no aviso marca como lido e abre a tarefa: no quadro da sprint, no Roadmap (tarefa do backlog) ou no Diário. Há *Marcar todos como lidos*. Os avisos nascem no banco, então valem também para o que a IA fizer:
+
+| Aviso | Quem recebe |
+| :-- | :-- |
+| "Fulano depende de você em …" | a pessoa citada em *Dependo de outra pessoa* |
+| "Nova tarefa para você: …" | o responsável pela demanda criada |
+| "Sua tarefa … está travando outra" | o responsável pela tarefa ligada em *Dependo de outra tarefa* |
+| "Sua tarefa foi destravada: …" | quem sinalizou, quando outra pessoa (ou a demanda concluída) resolve |
+
+Ninguém recebe aviso do que ele mesmo fez, nem contas desativadas, e a mesma pessoa não recebe dois avisos pelo mesmo impedimento. Avisos lidos há mais de 90 dias são apagados sozinhos (pg_cron `notifications-cleanup`, 03:30 de Brasília). O envio por e-mail é a próxima etapa.
+
 Regras que valem para todos:
 
 - **Concluir exige minutos gastos.** Toda tarefa que passa para *Concluído* precisa de minutos gastos maiores que zero. A tela pede o número e o banco recusa sem ele (trigger `validate_roadmap_item`). A regra vale só na passagem para *Concluído*: editar uma tarefa já concluída não pede o tempo de novo.
@@ -504,6 +521,7 @@ erDiagram
 | Grupo | Tabelas |
 | :-- | :-- |
 | Acesso | `profiles`, `user_roles` |
+| Avisos | `notifications` |
 | Projetos | `projects`, `project_members` |
 | Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `task_impediments`, `sprint_items` |
 | Relatórios *(local)* | `report_settings`, `report_runs` |
@@ -676,6 +694,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 **Mudanças locais, ainda não commitadas na `main`:**
 
 - **Impedimentos — Fase 1** (migration `20261202000000_impedimentos.sql`, rollback em `supabase/rollbacks/`). Status `blocked` (*Impedida*), tabela `task_impediments`, funções de sinalizar e resolver, coluna nova no quadro e no Diário, seção no detalhe da tarefa, grupo em *Minhas tarefas*, contagem nas Métricas e linha 🚫 no texto do resumo diário (os números enviados ao n8n não mudam). Aplicar a migration **antes** de publicar o frontend. 
+- **Avisos e impedimento com pessoa/tarefa** (migration `20261204000000_avisos_impedimentos.sql`, rollback em `supabase/rollbacks/`). Tabela `notifications` (só o dono lê e marca como lido; o app não cria avisos), sino no topo, pessoa e tarefa ligada no impedimento. `email_sent_at` fica reservado para o envio por e-mail. Aplicar a migration **antes** de publicar o frontend.
 - **Impedimentos — Fase 2** (migration `20261203000000_impedimentos_demanda.sql`, rollback em `supabase/rollbacks/`). O impedimento pode gerar uma demanda no backlog do projeto, atribuída a um membro, com link clicável nos dois sentidos; concluir a demanda resolve o impedimento sozinho. Aplicar a migration **antes** de publicar o frontend.
 - **Tempo apontado em minutos** (migration `20261201000000_minutos_apontados.sql`, rollback em `supabase/rollbacks/`). Colunas `actual_minutes` e `estimated_minutes`, conversão do que já existia (2,5 h → 150 min) e o gatilho que mantém minutos e horas iguais. Ordem do deploy: **aplicar a migration antes** de publicar o frontend novo; o site antigo continua funcionando com ela, porque o gatilho converte as horas que ele grava. Disparos do WhatsApp e dados do n8n seguem lendo e enviando horas; só o texto da mensagem passou a escrever "7h 30min".
 - **Meu perfil** (clique na sua foto/nome no topo): apelido e foto. O apelido substitui o e-mail no app inteiro e nos relatórios do WhatsApp; a foto é reduzida para 256×256 no navegador e vai para o bucket público `avatars`, na pasta de cada pessoa. Precisa da migration `20261104000000_profile_nickname_avatar.sql`.
