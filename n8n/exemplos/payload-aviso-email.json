@@ -1,0 +1,9 @@
+{
+  "kind": "sprintflow_notification",
+  "to": "colega@hubvision.com.br",
+  "subject": "Ana depende de você em \"Integração de pagamento\"",
+  "html": "<!doctype html><html lang=\"pt-BR\">…e-mail montado pelo SprintFlow…</html>",
+  "text": "Olá, Bruno!\n\nAna depende de você em \"Integração de pagamento\"\n\nMotivo: aguardando liberar o acesso à API.\n\nAbrir no SprintFlow: https://sprintflow-hubvision.lovable.app/sprint-board?project=…&sprint=…&task=…",
+  "notification_id": "6b0f…",
+  "test": false
+}

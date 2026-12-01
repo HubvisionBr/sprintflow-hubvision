@@ -1,0 +1,77 @@
+{
+  "name": "SprintFlow · E-mail dos avisos",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## SprintFlow · E-mail dos avisos\n\nO SprintFlow monta o e-mail pronto (assunto, HTML e texto) e chama este webhook. Aqui só enviamos, pela conta **agenda@hubvision.com.br** (credencial SMTP *Agenda Skymail*, a mesma do resumo de OS do HoraPoint).\n\n**Antes de ativar:**\n1. No nó **Webhook SprintFlow avisos**, em *Authentication* → *Header Auth*, crie uma credencial com nome `x-sprintflow-secret` e um valor secreto qualquer.\n2. Ative o fluxo e copie a **Production URL** do webhook.\n3. No SprintFlow: **Métricas › Disparos › E-mail dos avisos**, cole a URL em *Webhook do n8n* e o mesmo valor em *Segredo do webhook*. Salve e clique em *Enviar e-mail de teste para mim*.\n\nO webhook só responde depois do envio (*Respond: When Last Node Finishes*): se o SMTP falhar, o SprintFlow marca \"Falhou\" com o motivo.",
+        "height": 380,
+        "width": 520,
+        "color": 4
+      },
+      "id": "5b1c6a5e-2f3d-4a51-9a8e-6c0f0b7e1a01",
+      "name": "Leia antes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-420, -120]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sprintflow-avisos-email",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "8d4e2f10-7c1a-4f6b-b2d9-3e5a9c7b2a02",
+      "name": "Webhook SprintFlow avisos",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [160, 100],
+      "webhookId": "3f2a9b6e-1d4c-4e8a-a7b5-9c0d1e2f3a03"
+    },
+    {
+      "parameters": {
+        "fromEmail": "SprintFlow <agenda@hubvision.com.br>",
+        "toEmail": "={{ $json.body.to }}",
+        "subject": "={{ $json.body.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $json.body.text }}",
+        "html": "={{ $json.body.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "c7a3e9d1-4b2f-4c8e-9f1a-2d6b8e0c4a04",
+      "name": "Enviar e-mail",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [400, 100],
+      "webhookId": "e1b7c4a2-9d3f-4a6e-8b5c-7f2a0d9e1b05",
+      "credentials": {
+        "smtp": {
+          "id": "oeVxPSLrZqEmvgPl",
+          "name": "Agenda Skymail"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook SprintFlow avisos": {
+      "main": [
+        [
+          {
+            "node": "Enviar e-mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": []
+}

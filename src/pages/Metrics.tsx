@@ -41,6 +41,7 @@ import { ReportRunsTable } from "@/components/metrics/ReportRunsTable";
 import { WeeklyProjectsPicker, type ReportProject } from "@/components/metrics/WeeklyProjectsPicker";
 import { DispatchOverview } from "@/components/metrics/DispatchOverview";
 import { N8nSetupCard } from "@/components/metrics/N8nSetupCard";
+import { NotificationEmailCard } from "@/components/metrics/NotificationEmailCard";
 import { ReportPreviewDialog, type PreviewContent } from "@/components/metrics/ReportPreviewDialog";
 import { cn } from "@/lib/utils";
 import { WorkTimeUnitToggle } from "@/components/WorkTimeUnitToggle";
@@ -527,6 +528,9 @@ export default function Metrics() {
 
               {/* 3. O que já saiu. */}
               <ReportRunsTable onOpen={openRun} />
+
+              {/* E-mail dos avisos do sino (impedimentos e demandas). */}
+              <NotificationEmailCard />
 
               {/* 4. Ajuda técnica, recolhida: só importa na hora de montar o n8n. */}
               <N8nSetupCard />

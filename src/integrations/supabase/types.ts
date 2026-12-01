@@ -616,12 +616,44 @@ export type Database = {
           },
         ]
       }
+      notification_settings: {
+        Row: {
+          app_url: string
+          email_enabled: boolean
+          id: boolean
+          updated_at: string
+          updated_by: string | null
+          webhook_secret: string | null
+          webhook_url: string | null
+        }
+        Insert: {
+          app_url?: string
+          email_enabled?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          webhook_secret?: string | null
+          webhook_url?: string | null
+        }
+        Update: {
+          app_url?: string
+          email_enabled?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          webhook_secret?: string | null
+          webhook_url?: string | null
+        }
+        Relationships: []
+      }
       notifications: {
         Row: {
           actor_id: string | null
           body: string | null
           created_at: string
+          email_error: string | null
           email_sent_at: string | null
+          email_status: string | null
           id: string
           read_at: string | null
           roadmap_item_id: string | null
@@ -633,7 +665,9 @@ export type Database = {
           actor_id?: string | null
           body?: string | null
           created_at?: string
+          email_error?: string | null
           email_sent_at?: string | null
+          email_status?: string | null
           id?: string
           read_at?: string | null
           roadmap_item_id?: string | null
@@ -645,7 +679,9 @@ export type Database = {
           actor_id?: string | null
           body?: string | null
           created_at?: string
+          email_error?: string | null
           email_sent_at?: string | null
+          email_status?: string | null
           id?: string
           read_at?: string | null
           roadmap_item_id?: string | null

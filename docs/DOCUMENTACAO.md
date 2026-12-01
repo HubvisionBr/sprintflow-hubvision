@@ -134,7 +134,9 @@ Quando a demanda é concluída (por qualquer pessoa ou pela IA), o impedimento �
 | "Sua tarefa … está travando outra" | o responsável pela tarefa ligada em *Dependo de outra tarefa* |
 | "Sua tarefa foi destravada: …" | quem sinalizou, quando outra pessoa (ou a demanda concluída) resolve |
 
-Ninguém recebe aviso do que ele mesmo fez, nem contas desativadas, e a mesma pessoa não recebe dois avisos pelo mesmo impedimento. Avisos lidos há mais de 90 dias são apagados sozinhos (pg_cron `notifications-cleanup`, 03:30 de Brasília). O envio por e-mail é a próxima etapa.
+Ninguém recebe aviso do que ele mesmo fez, nem contas desativadas, e a mesma pessoa não recebe dois avisos pelo mesmo impedimento. Avisos lidos há mais de 90 dias são apagados sozinhos (pg_cron `notifications-cleanup`, 03:30 de Brasília).
+
+**E-mail dos avisos.** Cada aviso também vai por e-mail para a pessoa (assunto = título do aviso, o motivo e o botão *Abrir no SprintFlow*, que leva à tarefa no site publicado). O SprintFlow monta o e-mail e entrega a um webhook do n8n (fluxo `n8n/sprintflow-avisos-email.workflow.json`), que envia como `SprintFlow <agenda@hubvision.com.br>` pelo SMTP da HubVision (credencial *Agenda Skymail*). Não usa a fila de e-mail do Lovable: o banco não tem o schema `pgmq`. Só avisos das últimas 24 h viram e-mail; endereços bloqueados (descadastro ou devolução), contas desativadas e pessoas sem e-mail ficam de fora, com o motivo gravado no aviso. O Admin controla em **Métricas › Disparos › E-mail dos avisos**: webhook e segredo do n8n, liga/desliga (começa desligado e só liga com webhook salvo), *Enviar e-mail de teste para mim* e os últimos envios (Enviado ou Falhou, com o motivo devolvido pelo n8n).
 
 Regras que valem para todos:
 
@@ -615,6 +617,7 @@ O Admin tem acesso total a `projects`, `project_members`, `sprints`, `roadmap_it
 | `dev-tasks-sync` | Assistente de IA, `POST` com `x-api-key` | Cria ou atualiza tarefas em lote num projeto. | não |
 | `team-reports` *(local)* | pg_cron de hora em hora, e a tela Métricas | Monta o resumo diário ou semanal, entrega ao webhook do n8n e registra o envio. | não |
 | `auth-email-hook` | Supabase Auth | Monta os e-mails de cadastro, convite, link mágico, recuperação e troca de e-mail e os põe na fila. | não |
+| `notifications-email` | pg_cron a cada minuto (só com o e-mail ligado e aviso pendente) e a tela Disparos | Monta o e-mail de cada aviso e entrega ao webhook do n8n, que envia por SMTP; modos `test` e `status` para o Admin. | não |
 | `process-email-queue` | pg_cron a cada 5 segundos | Envia a fila de e-mails pela API de e-mail do Lovable, respeitando limites e tentativas. | sim |
 
 Nas funções com `verify_jwt = false`, a autenticação é feita dentro da própria função.
@@ -694,6 +697,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 **Mudanças locais, ainda não commitadas na `main`:**
 
 - **Impedimentos — Fase 1** (migration `20261202000000_impedimentos.sql`, rollback em `supabase/rollbacks/`). Status `blocked` (*Impedida*), tabela `task_impediments`, funções de sinalizar e resolver, coluna nova no quadro e no Diário, seção no detalhe da tarefa, grupo em *Minhas tarefas*, contagem nas Métricas e linha 🚫 no texto do resumo diário (os números enviados ao n8n não mudam). Aplicar a migration **antes** de publicar o frontend. 
+- **E-mail dos avisos** (migrations `20261205000000_email_avisos.sql` e `20261206000000_email_avisos_n8n.sql`, edge function `notifications-email`, fluxo `n8n/sprintflow-avisos-email.workflow.json`, rollback em `supabase/rollbacks/`). O envio é pelo n8n (`notification_settings.webhook_url` e `webhook_secret`, header `x-sprintflow-secret`). Tabela `notification_settings` (linha única, só Admin; e-mail começa desligado), colunas `email_status`/`email_error` nos avisos, segredo `notifications_email_cron_secret` no vault e o agendamento `notifications-email`. A função precisa ser publicada no Supabase.
 - **Avisos e impedimento com pessoa/tarefa** (migration `20261204000000_avisos_impedimentos.sql`, rollback em `supabase/rollbacks/`). Tabela `notifications` (só o dono lê e marca como lido; o app não cria avisos), sino no topo, pessoa e tarefa ligada no impedimento. `email_sent_at` fica reservado para o envio por e-mail. Aplicar a migration **antes** de publicar o frontend.
 - **Impedimentos — Fase 2** (migration `20261203000000_impedimentos_demanda.sql`, rollback em `supabase/rollbacks/`). O impedimento pode gerar uma demanda no backlog do projeto, atribuída a um membro, com link clicável nos dois sentidos; concluir a demanda resolve o impedimento sozinho. Aplicar a migration **antes** de publicar o frontend.
 - **Tempo apontado em minutos** (migration `20261201000000_minutos_apontados.sql`, rollback em `supabase/rollbacks/`). Colunas `actual_minutes` e `estimated_minutes`, conversão do que já existia (2,5 h → 150 min) e o gatilho que mantém minutos e horas iguais. Ordem do deploy: **aplicar a migration antes** de publicar o frontend novo; o site antigo continua funcionando com ela, porque o gatilho converte as horas que ele grava. Disparos do WhatsApp e dados do n8n seguem lendo e enviando horas; só o texto da mensagem passou a escrever "7h 30min".

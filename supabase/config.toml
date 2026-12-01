@@ -9,3 +9,5 @@ project_id = "yebysppnnwvudnjyydra"
     verify_jwt = false
   [functions.team-reports]
     verify_jwt = false
+  [functions.notifications-email]
+    verify_jwt = false
