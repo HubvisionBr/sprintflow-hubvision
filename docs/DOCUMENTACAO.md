@@ -185,15 +185,20 @@ O botão **Equipe** lista as pessoas que você enxerga: você e quem divide proj
 Uma sprint pode reunir **vários projetos** (sprint da equipe). Abrir **Sprints** fora de um projeto mostra todas as sprints que a pessoa enxerga:
 
 1. **Números do momento**: em andamento, planejadas, prazo vencido e sobreposições.
-2. Três blocos que **abrem e fecham** ao clicar no título:
+2. Blocos que **abrem e fecham** ao clicar no título:
    - **Projetos em mais de uma sprint ao mesmo tempo** (fechado): um item por projeto, com as sprints em etiquetas clicáveis. Conta só sprints em andamento ou planejadas.
-   - **Sprints com prazo vencido sem encerrar** (fechado): as que passaram do fim e não foram encerradas, com "venceu há N dias" e o botão **Encerrar**. Elas não entram nas sobreposições.
-   - **Linha do tempo** (aberto): sprints em andamento e planejadas, com marcas de mês e a linha de hoje; *Incluir vencidas* mostra também as vencidas. Passar o mouse mostra nome, datas e situação; clicar abre o detalhe.
+   - **Sprints antigas para revisar** (fechado): sprints não encerradas cujo prazo acabou há **mais de 3 meses** (o Admin muda o número no próprio bloco: 2, 3, 4, 6 ou 12 meses; fica em `app_settings.stale_sprint_months`). Cada linha mostra datas, "terminou há N meses", projetos e quantas tarefas foram concluídas. Marque uma ou várias (ou *Selecionar todas*) e escolha:
+     - **Encerrar** (recomendado): as concluídas ficam no histórico da sprint e as abertas voltam para o backlog do projeto. Pede o motivo.
+     - **Excluir**: só para sprints **sem tarefa concluída** (o botão fica bloqueado e explica por quê). Pede o motivo; nenhuma tarefa é apagada.
+     - **Manter**: a sprint sai da revisão e volta para a lista de prazo vencido.
+     Tudo ou nada (`review_old_sprints`): se uma sprint falhar, nenhuma muda. O motivo fica em Movimentações.
+   - **Sprints com prazo vencido sem encerrar** (fechado): as que passaram do fim há menos tempo (ou foram mantidas), com "venceu há N dias" e o botão **Encerrar**. Elas não entram nas sobreposições.
+   - **Linha do tempo** (aberto): sprints em andamento e planejadas, com marcas de mês e a linha de hoje; *Incluir vencidas* mostra também as vencidas recentes (as antigas ficam só no bloco de revisão). Passar o mouse mostra nome, datas e situação; clicar abre o detalhe.
 3. Abas **Abertas** e **Encerradas**, busca, e um cartão por sprint com datas, situação, projetos e progresso.
 4. **Nova sprint**: nome, objetivo, início, fim e os **projetos** (seleção múltipla; diário de atividades não entra). Ao escolher as datas, a janela avisa ao vivo: em vermelho, projeto que já está em outra sprint no mesmo período (só salva com *Entendi, salvar mesmo assim*); em azul, só as datas cruzando, sem projeto em comum. Sprints encerradas não contam.
 5. **Editar**: as mesmas informações. Tirar um projeto da sprint pede o motivo, e as tarefas abertas dele voltam para o backlog do projeto (registrado em Movimentações).
 6. **Ver projetos e tarefas**: por projeto, o progresso e as tarefas que fazem parte da sprint (status e responsável), com **Abrir quadro** daquele projeto. Projeto de que a pessoa não participa aparece só como "um projeto de que você não participa".
-7. **Encerrar** e **Excluir**. Excluir pede o motivo e devolve **todas** as tarefas ao backlog do projeto de cada uma — nenhuma tarefa é apagada.
+7. **Encerrar** e **Excluir**. Excluir pede o motivo e devolve **todas** as tarefas ao backlog do projeto de cada uma — nenhuma tarefa é apagada. Sprint com **tarefa concluída não pode ser excluída** (perderia o histórico de velocidade e troféus): encerre.
 
 O quadro (`/sprint-board`) continua por projeto: mostra só as tarefas do projeto aberto e, numa sprint da equipe, botões no topo trocam para o quadro de outro projeto da mesma sprint. Na tela de sprints de um projeto, a sprint da equipe aparece com o selo **Equipe · N projetos**. Ao encerrar, a sprint de destino precisa ter ao menos um projeto em comum; as tarefas abertas de projetos que não estão nela voltam para o backlog. A nova sprint criada no encerramento leva os mesmos projetos.
 
@@ -715,6 +720,8 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 ### Anexo — em andamento
 
 **Mudanças locais, ainda não commitadas na `main`:**
+
+- **Sprints antigas para revisar** (migration `20261209000000_sprints_antigas.sql`, rollback em `supabase/rollbacks/`). Tabela `app_settings` (linha única; todos leem, só Admin muda; `stale_sprint_months` começa em 3), colunas `sprints.review_kept_at`/`review_kept_by` (decisão de manter), `delete_sprint` passa a recusar sprint com tarefa concluída e função `review_old_sprints(_action, _sprint_ids, _justification)` para encerrar (`complete_sprint` + abertas ao backlog com o motivo), excluir ou manter várias de uma vez. Etapa 1A do Planning semanal. Sem a migration a tela de sprints continua abrindo, mas os botões do bloco de revisão falham: aplique a migration antes de publicar.
 
 - **Impedimentos — Fase 1** (migration `20261202000000_impedimentos.sql`, rollback em `supabase/rollbacks/`). Status `blocked` (*Impedida*), tabela `task_impediments`, funções de sinalizar e resolver, coluna nova no quadro e no Diário, seção no detalhe da tarefa, grupo em *Minhas tarefas*, contagem nas Métricas e linha 🚫 no texto do resumo diário (os números enviados ao n8n não mudam). Aplicar a migration **antes** de publicar o frontend. 
 - **Sprint da equipe** (migration `20261208000000_sprints_equipe.sql`, rollback em `supabase/rollbacks/`). Tabela `sprint_projects` (projetos de cada sprint; `sprints.project_id` vira o projeto principal), acesso pela sprint quando a pessoa participa de qualquer projeto dela (`can_access_sprint`), funções `create_team_sprint`, `set_sprint_projects` e `delete_sprint`, `complete_sprint` com vários projetos (agora `SECURITY DEFINER`, com checagem de acesso), regra de entrada na sprint pelo projeto e `portfolio_projects` contando por projeto. As edge functions `dev-tasks-sync` e `team-reports` buscam as sprints por `sprint_projects` e precisam ser republicadas depois da migration.

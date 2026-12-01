@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { differenceInCalendarMonths, format, subMonths } from "date-fns";
 import { parseLocalDate } from "@/lib/utils";
 
 /**
@@ -16,6 +17,8 @@ export type TeamSprint = {
   user_id: string;
   project_id: string | null;
   project_ids: string[];
+  /** Alguém decidiu manter esta sprint antiga aberta (sai da lista de revisão). */
+  review_kept_at?: string | null;
 };
 
 type SprintRow = Omit<TeamSprint, "project_ids"> & { sprint_projects?: { project_id: string }[] | null };
@@ -34,7 +37,10 @@ const COLUMNS = "id, title, goal, start_date, end_date, status, finished_at, use
 
 /** Todas as sprints que a pessoa enxerga (as dos projetos de que participa; Admin, todas). */
 export async function fetchTeamSprints() {
-  const { data, error } = await supabase.from("sprints").select(COLUMNS).order("start_date", { ascending: false });
+  const query = (cols: string) => supabase.from("sprints").select(cols).order("start_date", { ascending: false });
+  let { data, error } = await query(`${COLUMNS}, review_kept_at`);
+  // Banco sem a migration das sprints antigas: lê sem a coluna nova.
+  if (error && /review_kept_at/.test(error.message ?? "")) ({ data, error } = await query(COLUMNS));
   if (error) throw error;
   return ((data ?? []) as unknown as SprintRow[]).map(toTeamSprint);
 }
@@ -252,3 +258,66 @@ export const PHASE_BAR_CLASS: Record<ReturnType<typeof sprintPhase>, string> = {
   late: "bg-destructive/80",
   closed: "bg-muted-foreground/40",
 };
+
+// ------------------------------------------------------------
+// Sprints antigas para revisar
+// ------------------------------------------------------------
+
+export const DEFAULT_STALE_MONTHS = 3;
+
+/** Meses de prazo vencido para a sprint virar "antiga" (configuração do Admin). */
+export async function fetchStaleSprintMonths() {
+  const { data, error } = await supabase.from("app_settings").select("stale_sprint_months").maybeSingle();
+  if (error || !data) return DEFAULT_STALE_MONTHS;
+  return data.stale_sprint_months;
+}
+
+export async function updateStaleSprintMonths(months: number) {
+  const { error } = await supabase.from("app_settings").update({ stale_sprint_months: months }).eq("id", true);
+  if (error) throw error;
+}
+
+/** Último dia de fim de prazo que já conta como antigo (fim antes desta data). */
+export function staleCutoff(months: number, today = new Date()) {
+  return format(subMonths(today, months), "yyyy-MM-dd");
+}
+
+/** Sprint aberta com prazo vencido há mais de N meses e que ninguém decidiu manter. */
+export function isStaleSprint(s: TeamSprint, months: number, today = new Date()) {
+  return sprintPhase(s, today) === "late" && !s.review_kept_at && s.end_date < staleCutoff(months, today);
+}
+
+/** Separa as sprints com prazo vencido em recentes e antigas (para revisar). */
+export function splitLateSprints(openSprints: TeamSprint[], months: number, today = new Date()) {
+  const late = openSprints.filter((s) => sprintPhase(s, today) === "late");
+  const stale = late.filter((s) => isStaleSprint(s, months, today)).sort((a, b) => a.end_date.localeCompare(b.end_date));
+  const staleIds = new Set(stale.map((s) => s.id));
+  const recent = late.filter((s) => !staleIds.has(s.id)).sort((a, b) => b.end_date.localeCompare(a.end_date));
+  return { recent, stale };
+}
+
+/** "há 4 meses", "há 1 ano e 2 meses". */
+export function monthsAgoLabel(endDate: string, today = new Date()) {
+  const end = parseLocalDate(endDate);
+  if (!end) return "";
+  const m = Math.max(0, differenceInCalendarMonths(today, end));
+  const years = Math.floor(m / 12);
+  const rest = m % 12;
+  const mm = (n: number) => `${n} ${n === 1 ? "mês" : "meses"}`;
+  if (!years) return `há ${mm(m)}`;
+  const yy = `${years} ${years === 1 ? "ano" : "anos"}`;
+  return rest ? `há ${yy} e ${mm(rest)}` : `há ${yy}`;
+}
+
+export type OldSprintAction = "close" | "delete" | "keep";
+
+/** Encerra, exclui ou mantém várias sprints antigas de uma vez (tudo ou nada). */
+export async function reviewOldSprints(action: OldSprintAction, ids: string[], justification?: string) {
+  const { data, error } = await supabase.rpc("review_old_sprints", {
+    _action: action,
+    _sprint_ids: ids,
+    _justification: justification?.trim() || undefined,
+  });
+  if (error) throw error;
+  return data as { action: OldSprintAction; sprints: number; to_backlog: number };
+}

@@ -6,11 +6,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { CollapsibleSection } from "@/components/sprints/CollapsibleSection";
 import { SprintTimeline } from "@/components/sprints/SprintTimeline";
+import { OldSprintsReview } from "@/components/sprints/OldSprintsReview";
 import { cn, parseLocalDate } from "@/lib/utils";
 import {
   PHASE_LABEL,
   conflictsByProject,
   daysSinceEnd,
+  splitLateSprints,
   sprintPhase,
   type TeamSprint,
 } from "@/lib/team-sprints";
@@ -18,41 +20,53 @@ import {
 const shortDate = (d: string) => (parseLocalDate(d) ? format(parseLocalDate(d)!, "dd/MM") : d);
 
 /**
- * Topo da tela "Sprints da equipe": números do momento e três blocos que abrem e fecham
- * (sobreposições, sprints vencidas sem encerrar e a linha do tempo).
+ * Topo da tela "Sprints da equipe": números do momento e os blocos que abrem e fecham
+ * (sobreposições, sprints antigas para revisar, sprints vencidas sem encerrar e a linha do tempo).
  */
 export function TeamSprintsOverview({
   openSprints,
   nameOf,
+  counts,
+  staleMonths,
+  isAdmin,
   onOpen,
   onClose,
 }: {
   /** Sprints não encerradas. */
   openSprints: TeamSprint[];
   nameOf: Map<string, string>;
+  /** Tarefas concluídas / total de cada sprint aberta. */
+  counts: Map<string, { done: number; total: number }>;
+  /** Prazo vencido há mais destes meses = sprint antiga para revisar. */
+  staleMonths: number;
+  isAdmin: boolean;
   onOpen: (s: TeamSprint) => void;
   onClose: (s: TeamSprint) => void;
 }) {
   const [showLate, setShowLate] = useState(false);
 
   const byPhase = useMemo(() => {
-    const out = { running: [] as TeamSprint[], planned: [] as TeamSprint[], late: [] as TeamSprint[] };
+    const out = { running: [] as TeamSprint[], planned: [] as TeamSprint[] };
     for (const s of openSprints) {
       const p = sprintPhase(s);
-      if (p !== "closed") out[p].push(s);
+      if (p === "running" || p === "planned") out[p].push(s);
     }
-    out.late.sort((a, b) => b.end_date.localeCompare(a.end_date));
-    return out;
-  }, [openSprints]);
+    // Vencidas: as recentes ficam no bloco de sempre; as antigas, no bloco de revisão.
+    const { recent, stale } = splitLateSprints(openSprints, staleMonths);
+    return { ...out, late: recent, stale };
+  }, [openSprints, staleMonths]);
 
   const conflicts = useMemo(() => conflictsByProject(openSprints), [openSprints]);
   const conflictIds = useMemo(() => new Set(conflicts.flatMap((c) => c.sprints.map((s) => s.id))), [conflicts]);
-  const timelineSprints = showLate ? openSprints : [...byPhase.running, ...byPhase.planned];
+  // "Incluir vencidas" traz só as recentes: as antigas esticariam a linha do tempo por meses.
+  const timelineSprints = showLate
+    ? [...byPhase.running, ...byPhase.planned, ...byPhase.late]
+    : [...byPhase.running, ...byPhase.planned];
 
   const kpis = [
     { label: PHASE_LABEL.running, value: byPhase.running.length, icon: PlayCircle, cls: "text-primary" },
     { label: "Planejadas", value: byPhase.planned.length, icon: CalendarClock, cls: "text-info" },
-    { label: "Prazo vencido", value: byPhase.late.length, icon: Clock, cls: byPhase.late.length ? "text-warning" : "text-muted-foreground" },
+    { label: "Prazo vencido", value: byPhase.late.length + byPhase.stale.length, icon: Clock, cls: byPhase.late.length + byPhase.stale.length ? "text-warning" : "text-muted-foreground" },
     { label: "Sobreposições", value: conflicts.length, icon: AlertTriangle, cls: conflicts.length ? "text-destructive" : "text-muted-foreground" },
   ];
 
@@ -106,6 +120,17 @@ export function TeamSprintsOverview({
         </CollapsibleSection>
       )}
 
+      {byPhase.stale.length > 0 && (
+        <OldSprintsReview
+          sprints={byPhase.stale}
+          counts={counts}
+          months={staleMonths}
+          isAdmin={isAdmin}
+          nameOf={nameOf}
+          onOpen={onOpen}
+        />
+      )}
+
       {byPhase.late.length > 0 && (
         <CollapsibleSection
           icon={Clock}
@@ -138,7 +163,7 @@ export function TeamSprintsOverview({
       <CollapsibleSection
         icon={CalendarRange}
         title="Linha do tempo"
-        subtitle={showLate ? "Todas as sprints abertas" : "Sprints em andamento e planejadas"}
+        subtitle={showLate ? "Em andamento, planejadas e vencidas recentes" : "Sprints em andamento e planejadas"}
         count={timelineSprints.length}
         defaultOpen
         extra={

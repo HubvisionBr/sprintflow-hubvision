@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { datesOverlap, findOverlaps, sprintPhase, timelineBars, type TeamSprint } from "@/lib/team-sprints";
+import {
+  datesOverlap,
+  findOverlaps,
+  isStaleSprint,
+  monthsAgoLabel,
+  splitLateSprints,
+  sprintPhase,
+  timelineBars,
+  type TeamSprint,
+} from "@/lib/team-sprints";
 
 const sprint = (p: Partial<TeamSprint>): TeamSprint => ({
   id: "x",
@@ -86,5 +95,43 @@ describe("alertas da tela de sprints", () => {
   it("conta os dias desde o fim", () => {
     expect(daysSinceEnd({ end_date: "2026-11-21" }, today)).toBe(10);
     expect(daysSinceEnd({ end_date: "2026-12-05" }, today)).toBe(0);
+  });
+});
+
+describe("sprints antigas para revisar", () => {
+  const today = new Date(2026, 11, 1); // 01/12/2026
+  const late = (id: string, end: string, extra: Partial<TeamSprint> = {}) =>
+    sprint({ id, title: id, start_date: "2026-01-01", end_date: end, ...extra });
+
+  it("antiga = prazo vencido há mais de N meses", () => {
+    expect(isStaleSprint(late("a", "2026-08-08"), 3, today)).toBe(true);
+    expect(isStaleSprint(late("b", "2026-09-01"), 3, today)).toBe(false); // exatamente 3 meses: ainda não
+    expect(isStaleSprint(late("c", "2026-08-31"), 3, today)).toBe(true);
+    expect(isStaleSprint(late("d", "2026-08-08"), 6, today)).toBe(false);
+  });
+
+  it("encerrada ou mantida não entra na revisão", () => {
+    expect(isStaleSprint(late("a", "2026-08-08", { status: "completed" }), 3, today)).toBe(false);
+    expect(isStaleSprint(late("a", "2026-08-08", { review_kept_at: "2026-11-30T10:00:00Z" }), 3, today)).toBe(false);
+  });
+
+  it("separa vencidas recentes das antigas, sem repetir", () => {
+    const list = [
+      late("velha", "2026-05-10"),
+      late("recente", "2026-11-20"),
+      late("mantida", "2026-04-01", { review_kept_at: "2026-11-30T10:00:00Z" }),
+      sprint({ id: "andando", start_date: "2026-11-25", end_date: "2026-12-10" }),
+      late("mais-velha", "2026-02-01"),
+    ];
+    const { recent, stale } = splitLateSprints(list, 3, today);
+    expect(stale.map((s) => s.id)).toEqual(["mais-velha", "velha"]);
+    expect(recent.map((s) => s.id)).toEqual(["recente", "mantida"]);
+  });
+
+  it("texto de quanto tempo faz", () => {
+    expect(monthsAgoLabel("2026-08-08", today)).toBe("há 4 meses");
+    expect(monthsAgoLabel("2026-11-01", today)).toBe("há 1 mês");
+    expect(monthsAgoLabel("2025-10-01", today)).toBe("há 1 ano e 2 meses");
+    expect(monthsAgoLabel("2024-12-01", today)).toBe("há 2 anos");
   });
 });

@@ -538,6 +538,8 @@ export type Database = {
           goal: string | null
           id: string
           project_id: string | null
+          review_kept_at: string | null
+          review_kept_by: string | null
           start_date: string
           status: string
           title: string
@@ -553,6 +555,8 @@ export type Database = {
           goal?: string | null
           id?: string
           project_id?: string | null
+          review_kept_at?: string | null
+          review_kept_by?: string | null
           start_date: string
           status?: string
           title: string
@@ -568,6 +572,8 @@ export type Database = {
           goal?: string | null
           id?: string
           project_id?: string | null
+          review_kept_at?: string | null
+          review_kept_by?: string | null
           start_date?: string
           status?: string
           title?: string
@@ -648,6 +654,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      app_settings: {
+        Row: {
+          id: boolean
+          stale_sprint_months: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: boolean
+          stale_sprint_months?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          stale_sprint_months?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
       }
       notification_settings: {
         Row: {
@@ -915,6 +942,10 @@ export type Database = {
       delete_sprint: {
         Args: { _sprint_id: string; _justification?: string }
         Returns: number
+      }
+      review_old_sprints: {
+        Args: { _action: string; _sprint_ids: string[]; _justification?: string }
+        Returns: Json
       }
       move_task_to_sprint: {
         Args: { _item_id: string; _sprint_id: string | null; _justification?: string }

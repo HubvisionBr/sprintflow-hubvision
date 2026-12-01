@@ -24,11 +24,14 @@ import { SprintDetailDialog } from "@/components/sprints/SprintDetailDialog";
 import { DeleteSprintDialog } from "@/components/sprints/DeleteSprintDialog";
 import { CompleteSprintDialog, type SprintToClose } from "@/components/CompleteSprintDialog";
 import { TeamSprintsOverview } from "@/components/sprints/TeamSprintsOverview";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { cn, parseLocalDate } from "@/lib/utils";
 import {
   PHASE_CLASS,
   PHASE_LABEL,
+  DEFAULT_STALE_MONTHS,
   conflictsByProject,
+  fetchStaleSprintMonths,
   fetchTeamSprints,
   isSprintClosed,
   sprintPhase,
@@ -51,6 +54,13 @@ export default function TeamSprints() {
   const [closing, setClosing] = useState<SprintToClose | null>(null);
 
   const { data: sprints = [], isPending, isError } = useQuery({ queryKey: ["team-sprints"], queryFn: fetchTeamSprints });
+  const { data: isAdmin = false } = useIsAdmin();
+  const { data: staleMonths = DEFAULT_STALE_MONTHS } = useQuery({
+    queryKey: ["app-settings", "stale-months"],
+    queryFn: fetchStaleSprintMonths,
+    meta: { silent: true },
+    retry: false,
+  });
 
   const { data: projects = [] } = useQuery({
     queryKey: ["team-sprints-projects"],
@@ -125,6 +135,9 @@ export default function TeamSprints() {
         <TeamSprintsOverview
           openSprints={openSprints}
           nameOf={nameOf}
+          counts={progress}
+          staleMonths={staleMonths}
+          isAdmin={isAdmin}
           onOpen={setDetail}
           onClose={(s) =>
             setClosing({ id: s.id, title: s.title, project_id: s.project_id, start_date: s.start_date, end_date: s.end_date })

@@ -59,6 +59,7 @@ export function DeleteSprintDialog({
           </DialogTitle>
           <DialogDescription>
             As tarefas desta sprint voltam para o backlog do projeto de cada uma; nenhuma tarefa é apagada.
+            Sprint com tarefa concluída não pode ser excluída (perderia o histórico): encerre a sprint.
             {projectCount > 1 && ` Esta sprint é da equipe: some para os ${projectCount} projetos dela.`}
           </DialogDescription>
         </DialogHeader>
