@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { ClipboardPaste, FileText, FileUp, Mic, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ClipboardPaste, FileText, FileUp, RefreshCw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -40,14 +40,15 @@ import {
   saveTranscript,
 } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
+import { RecordingPanel } from "@/components/planning/RecordingPanel";
 
 const intFmt = new Intl.NumberFormat("pt-BR");
 
 /**
  * Etapa "Reunião": a transcrição da reunião do planning. Cola o texto ou sobe o arquivo do
- * Meet (.txt, .vtt, .docx). Só o Admin vê. A gravação longa (vídeo/áudio) chega na Etapa 2B.
+ * Meet (.txt, .vtt, .docx) ou sobe a gravação (vídeo/áudio) para a IA transcrever. Só o Admin vê.
  */
-export function TranscriptStep({ planningId }: { planningId: string }) {
+export function TranscriptStep({ planningId, onOpenAiSettings }: { planningId: string; onOpenAiSettings: () => void }) {
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -121,7 +122,7 @@ export function TranscriptStep({ planningId }: { planningId: string }) {
         <p className="text-sm text-muted-foreground">
           Traga a transcrição da reunião. Ela fica só com o Admin e é a base para a IA sugerir as atividades (próxima etapa).
         </p>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2">
           <OptionCard
             icon={ClipboardPaste}
             title="Colar o texto"
@@ -138,14 +139,8 @@ export function TranscriptStep({ planningId }: { planningId: string }) {
             onClick={() => fileRef.current?.click()}
             disabled={busy}
           />
-          <OptionCard
-            icon={Mic}
-            title="Gravação da reunião"
-            text="Vídeo do Meet ou áudio longo, transcrito pela IA. Chega na próxima entrega."
-            action="Em breve"
-            disabled
-          />
         </div>
+        <RecordingPanel planningId={planningId} onOpenAiSettings={onOpenAiSettings} />
         <PasteDialog open={pasteOpen} onOpenChange={setPasteOpen} value={pasted} onChange={setPasted} saving={save.isPending} onSave={() => save.mutate({ source: "paste", file_name: null, content: pasted })} />
       </div>
     );
@@ -154,6 +149,7 @@ export function TranscriptStep({ planningId }: { planningId: string }) {
   return (
     <div className="space-y-3">
       {fileInput}
+      <RecordingPanel planningId={planningId} onOpenAiSettings={onOpenAiSettings} />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
           <div className="rounded-lg bg-primary/10 p-2">

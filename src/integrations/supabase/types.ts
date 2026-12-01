@@ -808,6 +808,120 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_settings: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          key_hint: string | null
+          transcribe_base_url: string | null
+          transcribe_model: string
+          transcribe_provider: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          key_hint?: string | null
+          transcribe_base_url?: string | null
+          transcribe_model?: string
+          transcribe_provider?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          key_hint?: string | null
+          transcribe_base_url?: string | null
+          transcribe_model?: string
+          transcribe_provider?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      planning_recordings: {
+        Row: {
+          chunk_count: number | null
+          created_at: string
+          created_by: string | null
+          duration_seconds: number | null
+          error: string | null
+          file_name: string
+          file_size: number
+          finished_at: string | null
+          id: string
+          planning_id: string
+          status: string
+        }
+        Insert: {
+          chunk_count?: number | null
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          error?: string | null
+          file_name: string
+          file_size?: number
+          finished_at?: string | null
+          id?: string
+          planning_id: string
+          status?: string
+        }
+        Update: {
+          chunk_count?: number | null
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          error?: string | null
+          file_name?: string
+          file_size?: number
+          finished_at?: string | null
+          id?: string
+          planning_id?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      planning_audio_chunks: {
+        Row: {
+          attempts: number
+          duration_seconds: number
+          error: string | null
+          idx: number
+          recording_id: string
+          start_seconds: number
+          status: string
+          storage_path: string
+          text: string | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          duration_seconds: number
+          error?: string | null
+          idx: number
+          recording_id: string
+          start_seconds: number
+          status?: string
+          storage_path: string
+          text?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          duration_seconds?: number
+          error?: string | null
+          idx?: number
+          recording_id?: string
+          start_seconds?: number
+          status?: string
+          storage_path?: string
+          text?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       app_settings: {
         Row: {
           id: boolean
@@ -1095,6 +1209,10 @@ export type Database = {
       delete_sprint: {
         Args: { _sprint_id: string; _justification?: string }
         Returns: number
+      }
+      set_ai_transcribe_key: {
+        Args: { _key: string }
+        Returns: string
       }
       my_week: {
         Args: Record<PropertyKey, never>

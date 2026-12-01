@@ -1,0 +1,185 @@
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+
+/** Configuração da IA (só Admin). A chave nunca vem para a tela: só key_hint ("••••1234"). */
+export type AiSettings = Tables<"ai_settings">;
+export type Recording = Tables<"planning_recordings">;
+export type AudioChunk = Tables<"planning_audio_chunks">;
+
+export type AiProvider = "openai" | "google" | "openai_compatible";
+
+export const AI_PROVIDERS: { value: AiProvider; label: string; models: { id: string; hint: string }[] }[] = [
+  {
+    value: "openai",
+    label: "OpenAI",
+    models: [
+      { id: "whisper-1", hint: "com o horário de cada fala (recomendado)" },
+      { id: "gpt-4o-mini-transcribe", hint: "mais barato, sem horário por fala" },
+      { id: "gpt-4o-transcribe", hint: "mais preciso, sem horário por fala" },
+    ],
+  },
+  {
+    value: "google",
+    label: "Google (Gemini)",
+    models: [{ id: "gemini-2.5-flash", hint: "rápido e barato" }],
+  },
+  {
+    value: "openai_compatible",
+    label: "Compatível com OpenAI",
+    models: [{ id: "whisper-large-v3", hint: "ex.: Groq" }],
+  },
+];
+
+export async function fetchAiSettings() {
+  const { data, error } = await supabase.from("ai_settings").select("*").maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function saveAiSettings(patch: Partial<Pick<AiSettings, "enabled" | "transcribe_provider" | "transcribe_model" | "transcribe_base_url">>) {
+  const { error } = await supabase.from("ai_settings").update(patch).eq("id", true);
+  if (error) throw error;
+}
+
+/** Grava a chave no cofre (texto vazio apaga). Devolve o final dela. */
+export async function saveAiKey(key: string) {
+  const { data, error } = await supabase.rpc("set_ai_transcribe_key", { _key: key });
+  if (error) throw error;
+  return (data as string | null) ?? null;
+}
+
+async function callTranscribe(mode: "test" | "run") {
+  const { data, error } = await supabase.functions.invoke("planning-transcribe", { body: { mode } });
+  if (error) {
+    // A função responde { error } com a explicação; o supabase-js põe o corpo em error.context.
+    const ctx = (error as { context?: Response }).context;
+    const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
+    throw new Error(body?.error ?? error.message);
+  }
+  return data as { status: string; processed?: number };
+}
+
+export const testAiConnection = () => callTranscribe("test");
+export const transcribeNow = () => callTranscribe("run");
+
+// ------------------------------------------------------------
+// Gravação e pedaços
+// ------------------------------------------------------------
+
+export async function fetchLatestRecording(planningId: string) {
+  const { data, error } = await supabase
+    .from("planning_recordings")
+    .select("*")
+    .eq("planning_id", planningId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchChunks(recordingId: string) {
+  const { data, error } = await supabase
+    .from("planning_audio_chunks")
+    .select("recording_id, idx, start_seconds, duration_seconds, status, attempts, error, updated_at")
+    .eq("recording_id", recordingId)
+    .order("idx");
+  if (error) throw error;
+  return (data ?? []) as Omit<AudioChunk, "text" | "storage_path">[];
+}
+
+export async function createRecording(planningId: string, file: File) {
+  const { data, error } = await supabase
+    .from("planning_recordings")
+    .insert({ planning_id: planningId, file_name: file.name, file_size: file.size })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export const chunkPath = (planningId: string, recordingId: string, idx: number) =>
+  `${planningId}/${recordingId}/${String(idx).padStart(3, "0")}.ogg`;
+
+/** Sobe um pedaço e põe na fila (refazer o mesmo pedaço substitui). */
+export async function uploadChunk(
+  planningId: string,
+  recordingId: string,
+  c: { idx: number; startSeconds: number; durationSeconds: number; blob: Blob }
+) {
+  const path = chunkPath(planningId, recordingId, c.idx);
+  for (let attempt = 1; ; attempt++) {
+    const { error } = await supabase.storage.from("planning-audio").upload(path, c.blob, { contentType: "audio/ogg", upsert: true });
+    if (!error) break;
+    if (attempt >= 3) throw new Error(`Falha ao enviar o pedaço ${c.idx + 1}: ${error.message}`);
+    await new Promise((r) => setTimeout(r, 1500 * attempt));
+  }
+  const { error } = await supabase.from("planning_audio_chunks").upsert(
+    {
+      recording_id: recordingId,
+      idx: c.idx,
+      start_seconds: c.startSeconds,
+      duration_seconds: c.durationSeconds,
+      storage_path: path,
+      status: "uploaded",
+      attempts: 0,
+      error: null,
+      text: null,
+    },
+    { onConflict: "recording_id,idx" }
+  );
+  if (error) throw error;
+}
+
+/** Tudo enviado: a gravação entra na fila de transcrição. */
+export async function queueRecording(recordingId: string, info: { chunks: number; durationSeconds: number }) {
+  const { error } = await supabase
+    .from("planning_recordings")
+    .update({ status: "queued", chunk_count: info.chunks, duration_seconds: info.durationSeconds, error: null })
+    .eq("id", recordingId);
+  if (error) throw error;
+}
+
+/** Tenta de novo os pedaços que deram erro. */
+export async function retryFailedChunks(recordingId: string) {
+  const { error } = await supabase
+    .from("planning_audio_chunks")
+    .update({ status: "uploaded", attempts: 0, error: null })
+    .eq("recording_id", recordingId)
+    .eq("status", "error");
+  if (error) throw error;
+  const { error: e2 } = await supabase.from("planning_recordings").update({ status: "queued", error: null }).eq("id", recordingId);
+  if (e2) throw e2;
+}
+
+/** Cancela/apaga a gravação: tira os arquivos que ainda existem e a fila. */
+export async function deleteRecording(planningId: string, recordingId: string) {
+  const { data: files } = await supabase.storage.from("planning-audio").list(`${planningId}/${recordingId}`, { limit: 1000 });
+  if (files?.length) {
+    await supabase.storage.from("planning-audio").remove(files.map((f) => `${planningId}/${recordingId}/${f.name}`));
+  }
+  const { error } = await supabase.from("planning_recordings").delete().eq("id", recordingId);
+  if (error) throw error;
+}
+
+/** Resumo da fila: quantos prontos, esperando, com erro. */
+export function chunkSummary(chunks: Pick<AudioChunk, "status" | "attempts">[]) {
+  let done = 0;
+  let waiting = 0;
+  let failed = 0;
+  for (const c of chunks) {
+    if (c.status === "done") done++;
+    else if (c.status === "error" && c.attempts >= 3) failed++;
+    else waiting++;
+  }
+  return { done, waiting, failed, total: chunks.length };
+}
+
+/** "1h 05min" a partir de segundos. */
+export function durationLabel(seconds: number) {
+  const m = Math.round(seconds / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h}h ${String(r).padStart(2, "0")}min` : `${h}h`;
+}

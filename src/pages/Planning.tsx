@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, CheckCircle2, ClipboardList, History, Mic, Trash2, Users } from "lucide-react";
+import { CalendarCheck, CheckCircle2, ClipboardList, History, Mic, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -30,6 +30,7 @@ import { FinalizePlanningDialog } from "@/components/planning/FinalizePlanningDi
 import { PlanningHistory } from "@/components/planning/PlanningHistory";
 import { TranscriptStep } from "@/components/planning/TranscriptStep";
 import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
+import { AiSettingsDialog } from "@/components/planning/AiSettingsDialog";
 import type { PlanningData, PlanningProject } from "@/components/planning/planning-context";
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -112,6 +113,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
   const [editing, setEditing] = useState<{ draft: PlanningDraft | null; assignee?: string | null } | null>(null);
   const [finalizing, setFinalizing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
 
   const { data: drafts = [] } = useQuery({ queryKey: ["planning-drafts", planning.id], queryFn: () => fetchDrafts(planning.id) });
   const { data: adjustments = [] } = useQuery({
@@ -219,6 +221,9 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" size="icon" onClick={() => setAiOpen(true)} title="Configuração da IA" aria-label="Configuração da IA">
+              <Sparkles className="h-4 w-4" />
+            </Button>
             <PlanningPdfButton planning={planning} label="PDF da ata" />
             <Button variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="mr-1.5 h-4 w-4" /> Excluir planning
@@ -287,7 +292,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
           </TabsTrigger>
         </TabsList>
         <TabsContent value="reuniao" className="mt-4">
-          <TranscriptStep planningId={planning.id} />
+          <TranscriptStep planningId={planning.id} onOpenAiSettings={() => setAiOpen(true)} />
         </TabsContent>
         <TabsContent value="atividades" className="mt-4">
           <DraftsStep data={data} onEdit={(d) => setEditing({ draft: d })} onNew={() => setEditing({ draft: null })} />
@@ -308,6 +313,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
         onOpenChange={(v) => !v && setEditing(null)}
       />
       <FinalizePlanningDialog data={data} open={finalizing} onOpenChange={setFinalizing} />
+      <AiSettingsDialog open={aiOpen} onOpenChange={setAiOpen} />
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
