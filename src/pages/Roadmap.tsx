@@ -19,6 +19,7 @@ import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal
 import { uploadTaskAttachment } from "@/lib/attachments";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { useMoveToSprint } from "@/hooks/useMoveToSprint";
+import { fetchProjectSprints } from "@/lib/team-sprints";
 import { ProjectKpis } from "@/components/roadmap/ProjectKpis";
 import { SprintTimeline } from "@/components/roadmap/SprintTimeline";
 import { VelocityChart } from "@/components/roadmap/VelocityChart";
@@ -55,12 +56,9 @@ export default function Roadmap() {
   const { data: sprints = [] } = useQuery({
     queryKey: ["sprints-all", projectId],
     queryFn: async () => {
-      const { data } = await supabase
-        .from("sprints")
-        .select("id, title, start_date, end_date, finished_at, status, user_id")
-        .eq("project_id", projectId!)
-        .order("start_date", { ascending: true, nullsFirst: false });
-      return (data ?? []) as (SprintLite & { user_id: string })[];
+      // Sprints de que o projeto participa (inclusive as da equipe, com outros projetos).
+      const data = await fetchProjectSprints(projectId!);
+      return [...data].reverse() as unknown as (SprintLite & { user_id: string })[];
     },
     enabled: !!projectId,
   });

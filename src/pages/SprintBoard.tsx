@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/components/DatePicker";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -168,16 +169,36 @@ export default function SprintBoard() {
   }, [projectMembers, projectOwnerProfile]);
 
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ["roadmap_items", sprintId],
+    queryKey: ["roadmap_items", sprintId, projectId],
     queryFn: async () => {
       const { data } = await supabase
         .from("roadmap_items")
         .select("*")
         .eq("sprint_id", sprintId!)
+        // Sprint da equipe: o quadro mostra só as tarefas do projeto aberto.
+        .eq("project_id", projectId!)
         .order("created_at", { ascending: false });
       return data || [];
     },
+    enabled: !!sprintId && !!projectId,
+  });
+
+  // Outros projetos desta sprint (sprint da equipe): botões para trocar de quadro.
+  const { data: sprintProjects = [] } = useQuery({
+    queryKey: ["sprint-projects", sprintId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sprint_projects")
+        .select("project_id, projects(id, name)")
+        .eq("sprint_id", sprintId!);
+      if (error) throw error;
+      return ((data ?? []) as unknown as { project_id: string; projects: { id: string; name: string } | null }[])
+        .map((r) => ({ id: r.project_id, name: r.projects?.name ?? "Outro projeto" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
     enabled: !!sprintId,
+    retry: false,
+    meta: { silent: true },
   });
 
   // Link direto para uma tarefa (?task=<id>, usado por "Minhas tarefas"): abre o detalhe
@@ -284,7 +305,7 @@ export default function SprintBoard() {
       return { imageFailed };
     },
     onSuccess: ({ imageFailed }) => {
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       setDialogOpen(false);
@@ -313,17 +334,17 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: (_data, variables) => {
-      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId], (items) =>
+      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) =>
         items?.map((item) => item.id === variables.id ? { ...item, status: variables.status } : item) ?? []
       );
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
 
       // Última tarefa foi para "Concluído": a sprint zerou.
       if (variables.status === "done") {
-        const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId]) ?? [];
+        const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId]) ?? [];
         if (list.length > 0 && list.every((item) => item.status === "done")) {
           fireConfetti();
           toast.success("Sprint zerada! Todas as tarefas concluídas.");
@@ -340,10 +361,10 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: (_data, id) => {
-      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId], (items) =>
+      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) =>
         items?.filter((item) => item.id !== id) ?? items ?? []
       );
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       toast.success("Tarefa excluída!");
     },
@@ -604,6 +625,28 @@ export default function SprintBoard() {
           }
         />
 
+        {sprintProjects.length > 1 && (
+          <nav aria-label="Projetos desta sprint" className="-mt-1 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-medium text-muted-foreground">Sprint da equipe ·</span>
+            {sprintProjects.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => navigate(`/sprint-board?project=${p.id}&sprint=${sprintId}`)}
+                aria-current={p.id === projectId ? "page" : undefined}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  p.id === projectId
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                )}
+              >
+                {p.name}
+              </button>
+            ))}
+          </nav>
+        )}
+
         <div className="flex-1 min-h-0">
           {!isLoading && items.length > 0 ? (
             <KanbanBoard
@@ -714,10 +757,10 @@ export default function SprintBoard() {
         profiles={profiles}
         canEdit={selectedCanEdit}
         canComplete={selectedCanComplete}
-        queryKey={["roadmap_items", sprintId]}
+        queryKey={["roadmap_items", sprintId, projectId]}
         onUpdated={() => {
           // Re-sync selectedTask from cache after mutations
-          const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId]);
+          const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId]);
           const fresh = list?.find((i) => i.id === selectedTask?.id);
           if (fresh) setSelectedTask(fresh);
           // Tarefa de fora da sprint (ex.: demanda no backlog): busca de novo no banco.

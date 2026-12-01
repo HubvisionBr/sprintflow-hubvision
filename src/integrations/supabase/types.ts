@@ -495,6 +495,39 @@ export type Database = {
           },
         ]
       }
+      sprint_projects: {
+        Row: {
+          created_at: string
+          project_id: string
+          sprint_id: string
+        }
+        Insert: {
+          created_at?: string
+          project_id: string
+          sprint_id: string
+        }
+        Update: {
+          created_at?: string
+          project_id?: string
+          sprint_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sprint_projects_sprint_id_fkey"
+            columns: ["sprint_id"]
+            isOneToOne: false
+            referencedRelation: "sprints"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sprint_projects_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sprints: {
         Row: {
           start_snapshot: Json | null
@@ -870,6 +903,18 @@ export type Database = {
           _linked_task_id?: string
         }
         Returns: Database["public"]["Tables"]["task_impediments"]["Row"]
+      }
+      create_team_sprint: {
+        Args: { _title: string; _goal: string | null; _start_date: string; _end_date: string; _project_ids: string[] }
+        Returns: string
+      }
+      set_sprint_projects: {
+        Args: { _sprint_id: string; _project_ids: string[]; _justification?: string }
+        Returns: number
+      }
+      delete_sprint: {
+        Args: { _sprint_id: string; _justification?: string }
+        Returns: number
       }
       move_task_to_sprint: {
         Args: { _item_id: string; _sprint_id: string | null; _justification?: string }

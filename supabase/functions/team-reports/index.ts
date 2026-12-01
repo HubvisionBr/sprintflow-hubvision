@@ -302,11 +302,19 @@ async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date)
           .select("id, project_id, sprint_id, status, created_at, updated_at")
           .in("project_id", ids)
           .limit(20000),
+        // Uma linha por projeto da sprint: a sprint da equipe conta em cada projeto dela.
         admin
-          .from("sprints")
-          .select("id, project_id, start_date, end_date, status")
+          .from("sprint_projects")
+          .select("project_id, sprints!inner(id, start_date, end_date, status)")
           .in("project_id", ids)
-          .neq("status", "completed"),
+          .neq("sprints.status", "completed")
+          .then((r) => ({
+            ...r,
+            data: (r.data ?? []).map((row) => ({
+              project_id: row.project_id as string,
+              ...(row as unknown as { sprints: Record<string, unknown> }).sprints,
+            })),
+          })),
       ])
     : [{ data: [], error: null }, { data: [], error: null }];
   if (itemsErr) throw itemsErr;

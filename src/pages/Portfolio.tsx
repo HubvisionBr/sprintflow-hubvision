@@ -298,11 +298,15 @@ export default function Portfolio() {
     queryFn: async () => {
       if (!visibleProjectIds.length) return [];
       const { data, error } = await supabase
-        .from("sprints")
-        .select("id, title")
+        .from("sprint_projects")
+        .select("sprints(id, title)")
         .in("project_id", visibleProjectIds);
       if (error) throw error;
-      return (data ?? []) as { id: string; title: string }[];
+      const unique = new Map<string, { id: string; title: string }>();
+      for (const r of (data ?? []) as unknown as { sprints: { id: string; title: string } | null }[]) {
+        if (r.sprints) unique.set(r.sprints.id, r.sprints);
+      }
+      return [...unique.values()];
     },
     enabled: visibleProjectIds.length > 0,
     placeholderData: keepPreviousData,

@@ -9,7 +9,9 @@ import { CompleteSprintDialog, type SprintToClose } from "@/components/CompleteS
 import { SprintTrophies } from "@/components/SprintTrophies";
 import { useProject } from "@/hooks/useProject";
 import { useGoBack } from "@/hooks/useGoBack";
-import { ProjectPicker } from "@/components/ProjectPicker";
+import { DeleteSprintDialog } from "@/components/sprints/DeleteSprintDialog";
+import { fetchProjectSprints } from "@/lib/team-sprints";
+import TeamSprints from "@/pages/TeamSprints";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -54,6 +56,7 @@ import {
   Search,
   CheckCircle2,
   Trophy,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, differenceInCalendarDays } from "date-fns";
@@ -72,6 +75,8 @@ type SprintRow = {
   status: string | null;
   user_id: string;
   project_id: string;
+  /** Projetos da sprint (a sprint da equipe pode ter vários). */
+  sprint_projects?: { project_id: string }[] | null;
 };
 
 type TaskRow = { id: string; sprint_id: string | null; status: string };
@@ -82,6 +87,7 @@ export default function Sprints() {
   const goBack = useGoBack("/sprints");
   const [trophySprint, setTrophySprint] = useState<{ id: string; title: string } | null>(null);
   const [closingSprint, setClosingSprint] = useState<SprintToClose | null>(null);
+  const [deletingSprint, setDeletingSprint] = useState<SprintRow | null>(null);
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get("project");
 
@@ -95,14 +101,8 @@ export default function Sprints() {
 
   const { data: sprints = [], isLoading } = useQuery({
     queryKey: ["sprints", projectId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("sprints")
-        .select("*")
-        .eq("project_id", projectId!)
-        .order("start_date", { ascending: false });
-      return (data ?? []) as SprintRow[];
-    },
+    // Inclui as sprints da equipe de que o projeto participa.
+    queryFn: async () => (await fetchProjectSprints(projectId!)) as unknown as SprintRow[],
     enabled: !!projectId,
   });
 
@@ -156,7 +156,7 @@ export default function Sprints() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, ...data }: Partial<SprintRow> & { id: string }) => {
+    mutationFn: async ({ id, ...data }: Pick<SprintRow, "id" | "title" | "goal" | "start_date" | "end_date">) => {
       const { error } = await supabase.from("sprints").update(data).eq("id", id);
       if (error) throw error;
     },
@@ -168,29 +168,8 @@ export default function Sprints() {
     onError: (e) => notifyError(e),
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("sprints").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["sprints"] });
-      toast.success("Sprint excluída!");
-    },
-    onError: (e) => notifyError(e),
-  });
-
-  if (!projectId) {
-    return (
-      <AppLayout>
-        <ProjectPicker
-          title="Sprints"
-          description="Escolha o projeto para ver as sprints dele."
-          to="/sprints"
-        />
-      </AppLayout>
-    );
-  }
+  // Fora de um projeto: a tela das sprints da equipe (todas as sprints, vários projetos).
+  if (!projectId) return <TeamSprints />;
 
   const filterSearch = (s: SprintRow) =>
     !search.trim() || s.title.toLowerCase().includes(search.toLowerCase());
@@ -223,6 +202,20 @@ export default function Sprints() {
     );
   };
 
+  // Sprint da equipe: mostra que outros projetos também estão nela.
+  const teamBadge = (sprint: SprintRow) => {
+    const n = sprint.sprint_projects?.length ?? 1;
+    if (n <= 1) return null;
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+        title="Sprint da equipe: gerencie os projetos em Sprints da equipe"
+      >
+        <Users className="h-3 w-3" /> Equipe · {n} projetos
+      </span>
+    );
+  };
+
   const renderActiveCard = (sprint: SprintRow) => {
     const { total, done, pct } = progressFor(sprint.id);
     return (
@@ -237,6 +230,7 @@ export default function Sprints() {
                 <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
                   Ativa
                 </span>
+                {teamBadge(sprint)}
                 {daysBadge(sprint.end_date)}
               </div>
               <CardTitle
@@ -271,7 +265,7 @@ export default function Sprints() {
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
-                      onSelect={() => deleteMutation.mutate(sprint.id)}
+                      onSelect={() => setDeletingSprint(sprint)}
                     >
                       <Trash2 className="mr-2 h-4 w-4" /> Excluir
                     </DropdownMenuItem>
@@ -395,6 +389,9 @@ export default function Sprints() {
                 </Select>
               </div>
 
+              <Button variant="outline" className="h-10" onClick={() => navigate("/sprints")}>
+                <Users className="mr-2 h-4 w-4" /> Sprints da equipe
+              </Button>
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogTrigger asChild>
                   <Button>
@@ -593,6 +590,12 @@ export default function Sprints() {
           </DialogContent>
         </Dialog>
       </div>
+
+      <DeleteSprintDialog
+        sprint={deletingSprint}
+        projectCount={deletingSprint?.sprint_projects?.length ?? 1}
+        onOpenChange={(v) => !v && setDeletingSprint(null)}
+      />
     </AppLayout>
   );
 }

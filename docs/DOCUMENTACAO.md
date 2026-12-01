@@ -180,6 +180,23 @@ Menu: Projetos · Visão geral · Métricas *(local)* · Sprints · Roadmap · A
 
 O botão **Equipe** lista as pessoas que você enxerga: você e quem divide projeto com você.
 
+#### Sprints da equipe (`/sprints`, fora de um projeto)
+
+Uma sprint pode reunir **vários projetos** (sprint da equipe). Abrir **Sprints** fora de um projeto mostra todas as sprints que a pessoa enxerga:
+
+1. **Números do momento**: em andamento, planejadas, prazo vencido e sobreposições.
+2. Três blocos que **abrem e fecham** ao clicar no título:
+   - **Projetos em mais de uma sprint ao mesmo tempo** (fechado): um item por projeto, com as sprints em etiquetas clicáveis. Conta só sprints em andamento ou planejadas.
+   - **Sprints com prazo vencido sem encerrar** (fechado): as que passaram do fim e não foram encerradas, com "venceu há N dias" e o botão **Encerrar**. Elas não entram nas sobreposições.
+   - **Linha do tempo** (aberto): sprints em andamento e planejadas, com marcas de mês e a linha de hoje; *Incluir vencidas* mostra também as vencidas. Passar o mouse mostra nome, datas e situação; clicar abre o detalhe.
+3. Abas **Abertas** e **Encerradas**, busca, e um cartão por sprint com datas, situação, projetos e progresso.
+4. **Nova sprint**: nome, objetivo, início, fim e os **projetos** (seleção múltipla; diário de atividades não entra). Ao escolher as datas, a janela avisa ao vivo: em vermelho, projeto que já está em outra sprint no mesmo período (só salva com *Entendi, salvar mesmo assim*); em azul, só as datas cruzando, sem projeto em comum. Sprints encerradas não contam.
+5. **Editar**: as mesmas informações. Tirar um projeto da sprint pede o motivo, e as tarefas abertas dele voltam para o backlog do projeto (registrado em Movimentações).
+6. **Ver projetos e tarefas**: por projeto, o progresso e as tarefas que fazem parte da sprint (status e responsável), com **Abrir quadro** daquele projeto. Projeto de que a pessoa não participa aparece só como "um projeto de que você não participa".
+7. **Encerrar** e **Excluir**. Excluir pede o motivo e devolve **todas** as tarefas ao backlog do projeto de cada uma — nenhuma tarefa é apagada.
+
+O quadro (`/sprint-board`) continua por projeto: mostra só as tarefas do projeto aberto e, numa sprint da equipe, botões no topo trocam para o quadro de outro projeto da mesma sprint. Na tela de sprints de um projeto, a sprint da equipe aparece com o selo **Equipe · N projetos**. Ao encerrar, a sprint de destino precisa ter ao menos um projeto em comum; as tarefas abertas de projetos que não estão nela voltam para o backlog. A nova sprint criada no encerramento leva os mesmos projetos.
+
 #### Sprints (`/sprints`)
 
 1. A tela separa **Sprints ativas** e **Sprints concluídas**, com busca e filtro *Todas / Ativas / Concluídas*.
@@ -528,7 +545,7 @@ erDiagram
 | Acesso | `profiles`, `user_roles` |
 | Avisos | `notifications` |
 | Projetos | `projects`, `project_members` |
-| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `task_impediments`, `task_events`, `sprint_items` |
+| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `task_impediments`, `task_events`, `sprint_projects`, `sprint_items` |
 | Relatórios *(local)* | `report_settings`, `report_runs` |
 | E-mail | `email_send_log`, `email_send_state`, `email_unsubscribe_tokens`, `suppressed_emails` |
 
@@ -700,6 +717,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 **Mudanças locais, ainda não commitadas na `main`:**
 
 - **Impedimentos — Fase 1** (migration `20261202000000_impedimentos.sql`, rollback em `supabase/rollbacks/`). Status `blocked` (*Impedida*), tabela `task_impediments`, funções de sinalizar e resolver, coluna nova no quadro e no Diário, seção no detalhe da tarefa, grupo em *Minhas tarefas*, contagem nas Métricas e linha 🚫 no texto do resumo diário (os números enviados ao n8n não mudam). Aplicar a migration **antes** de publicar o frontend. 
+- **Sprint da equipe** (migration `20261208000000_sprints_equipe.sql`, rollback em `supabase/rollbacks/`). Tabela `sprint_projects` (projetos de cada sprint; `sprints.project_id` vira o projeto principal), acesso pela sprint quando a pessoa participa de qualquer projeto dela (`can_access_sprint`), funções `create_team_sprint`, `set_sprint_projects` e `delete_sprint`, `complete_sprint` com vários projetos (agora `SECURITY DEFINER`, com checagem de acesso), regra de entrada na sprint pelo projeto e `portfolio_projects` contando por projeto. As edge functions `dev-tasks-sync` e `team-reports` buscam as sprints por `sprint_projects` e precisam ser republicadas depois da migration.
 - **Movimentações** (migration `20261207000000_movimentacoes.sql`, rollback em `supabase/rollbacks/`). Tabela `task_events` (sem chave estrangeira para a tarefa, de propósito), gatilhos `task_events_trg`, `task_impediment_events_trg` e `roadmap_item_sprint_move_guard_trg`, função `move_task_to_sprint` (a justificativa vai em `sprintflow.reason` só durante a transação) e `complete_sprint` com justificativa automática. O histórico antigo de criação e coluna foi copiado. Fase 1 do cadastro de sprints; a Fase 2 é a sprint da equipe com vários projetos.
 - **E-mail dos avisos** (migrations `20261205000000_email_avisos.sql` e `20261206000000_email_avisos_n8n.sql`, edge function `notifications-email`, fluxo `n8n/sprintflow-avisos-email.workflow.json`, rollback em `supabase/rollbacks/`). O envio é pelo n8n (`notification_settings.webhook_url` e `webhook_secret`, header `x-sprintflow-secret`). Tabela `notification_settings` (linha única, só Admin; e-mail começa desligado), colunas `email_status`/`email_error` nos avisos, segredo `notifications_email_cron_secret` no vault e o agendamento `notifications-email`. A função precisa ser publicada no Supabase.
 - **Avisos e impedimento com pessoa/tarefa** (migration `20261204000000_avisos_impedimentos.sql`, rollback em `supabase/rollbacks/`). Tabela `notifications` (só o dono lê e marca como lido; o app não cria avisos), sino no topo, pessoa e tarefa ligada no impedimento. `email_sent_at` fica reservado para o envio por e-mail. Aplicar a migration **antes** de publicar o frontend.

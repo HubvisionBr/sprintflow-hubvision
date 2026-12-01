@@ -18,6 +18,7 @@ import { taskKey } from "@/lib/task-key";
 import { taskLink } from "@/lib/notifications";
 import { EVENTS_PAGE_SIZE, EVENT_TYPES, fetchTaskEvents, type EventFilters, type TaskEvent } from "@/lib/task-events";
 import { cn } from "@/lib/utils";
+import { fetchProjectSprints } from "@/lib/team-sprints";
 
 const ALL = "__all__";
 
@@ -67,15 +68,7 @@ export default function Movements() {
 
   const { data: sprints = [] } = useQuery({
     queryKey: ["movements-sprints", projectId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sprints")
-        .select("id, title, start_date")
-        .eq("project_id", projectId)
-        .order("start_date", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
+    queryFn: () => fetchProjectSprints(projectId),
     enabled: projectId !== ALL,
   });
 

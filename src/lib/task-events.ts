@@ -123,13 +123,14 @@ export async function moveTaskToSprint(itemId: string, sprintId: string | null, 
 
 /** Sprints abertas de um projeto (destinos possíveis de uma tarefa). */
 export async function fetchOpenSprints(projectId: string) {
+  // Inclui as sprints da equipe de que o projeto participa.
   const { data, error } = await supabase
     .from("sprints")
-    .select("id, title, start_date, end_date, status, finished_at")
-    .eq("project_id", projectId)
+    .select("id, title, start_date, end_date, status, finished_at, sprint_projects!inner(project_id)")
+    .eq("sprint_projects.project_id", projectId)
     .neq("status", "completed")
     .is("finished_at", null)
     .order("start_date", { ascending: true });
   if (error) throw error;
-  return data ?? [];
+  return (data ?? []) as unknown as { id: string; title: string; start_date: string; end_date: string; status: string; finished_at: string | null }[];
 }

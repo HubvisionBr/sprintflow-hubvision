@@ -154,13 +154,14 @@ Deno.serve(async (req) => {
   }
   const resolvedProject = projectMatches[0];
 
-  // Resolve sprint (opcional) pelo nome, dentro do projeto resolvido.
+  // Resolve sprint (opcional) pelo nome, entre as sprints de que o projeto participa
+  // (inclusive as da equipe, com vários projetos).
   let resolvedSprint: { id: string; title: string } | null = null;
   if (sprint) {
     const { data: sprintMatches, error: sprintErr } = await admin
       .from("sprints")
-      .select("id, title")
-      .eq("project_id", resolvedProject.id)
+      .select("id, title, sprint_projects!inner(project_id)")
+      .eq("sprint_projects.project_id", resolvedProject.id)
       .ilike("title", sprint);
     if (sprintErr) return json({ error: "Erro ao buscar a sprint." }, 500);
     if (!sprintMatches || sprintMatches.length === 0) {
