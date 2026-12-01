@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
 import { uploadTaskAttachment } from "@/lib/attachments";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
+import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import { ProjectKpis } from "@/components/roadmap/ProjectKpis";
 import { SprintTimeline } from "@/components/roadmap/SprintTimeline";
 import { VelocityChart } from "@/components/roadmap/VelocityChart";
@@ -47,6 +48,7 @@ export default function Roadmap() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Tables<"roadmap_items"> | null>(null);
+  const sprintMove = useMoveToSprint();
 
   const { data: project } = useProject(projectId);
 
@@ -283,6 +285,10 @@ export default function Roadmap() {
             items={backlogItems}
             onCreate={() => setCreateOpen(true)}
             onOpenTask={(t) => setSelectedTask(items.find((i) => i.id === t.id) ?? null)}
+            onPlan={(t) => {
+              const full = items.find((i) => i.id === t.id);
+              if (full) sprintMove.startMove(full);
+            }}
           />
           <UpcomingMilestones
             sprints={sprints as SprintLite[]}
@@ -304,6 +310,8 @@ export default function Roadmap() {
         }))}
 
       />
+
+      {sprintMove.dialog}
 
       <TaskDetailModal
         task={items.find((i) => i.id === selectedTask?.id) ?? selectedTask}

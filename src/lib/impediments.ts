@@ -195,6 +195,7 @@ export const IMPEDIMENT_QUERY_PREFIXES = [
   ["unblocked-by-demand"],
   ["block-task-options"],
   ["notifications"],
+  ["task-events"],
 ] as const;
 
 /** Motivo para o cartão: "Dependo de outra pessoa (Ana)" quando há pessoa citada. */

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/DatePicker";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import {
   Dialog,
@@ -423,18 +424,18 @@ export default function Sprints() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                       <div className="space-y-2">
                         <Label>Início</Label>
-                        <Input
-                          type="date"
+                        <DatePicker
                           value={newSprint.start_date}
-                          onChange={(e) => setNewSprint({ ...newSprint, start_date: e.target.value })}
+                          onChange={(v) => setNewSprint({ ...newSprint, start_date: v })}
+                          placeholder="Data de início"
                         />
                       </div>
                       <div className="space-y-2">
                         <Label>Fim</Label>
-                        <Input
-                          type="date"
+                        <DatePicker
                           value={newSprint.end_date}
-                          onChange={(e) => setNewSprint({ ...newSprint, end_date: e.target.value })}
+                          onChange={(v) => setNewSprint({ ...newSprint, end_date: v })}
+                          placeholder="Data de fim"
                         />
                       </div>
                     </div>
@@ -554,18 +555,18 @@ export default function Sprints() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                   <div className="space-y-2">
                     <Label>Início</Label>
-                    <Input
-                      type="date"
+                    <DatePicker
                       value={editing.start_date || ""}
-                      onChange={(e) => setEditing({ ...editing, start_date: e.target.value })}
+                      onChange={(v) => setEditing({ ...editing, start_date: v })}
+                      placeholder="Data de início"
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Fim</Label>
-                    <Input
-                      type="date"
+                    <DatePicker
                       value={editing.end_date || ""}
-                      onChange={(e) => setEditing({ ...editing, end_date: e.target.value })}
+                      onChange={(v) => setEditing({ ...editing, end_date: v })}
+                      placeholder="Data de fim"
                     />
                   </div>
                 </div>

@@ -40,6 +40,7 @@ Regras de acesso:
 | Sprints | `/sprints?project=…` | ✅ | ✅ se for membro |
 | Quadro da sprint | `/sprint-board?project=…&sprint=…` | ✅ | ✅ se for membro |
 | Roadmap | `/roadmap?project=…` | ✅ | ✅ se for membro |
+| Movimentações | `/movimentacoes` | ✅ todos os projetos | ✅ só os seus |
 | Automação IA | `/automacao-ia` | ✅ | ✅ |
 | Usuários | `/admin` | ✅ | — |
 
@@ -144,7 +145,9 @@ Regras que valem para todos:
 - **Tempo apontado é sempre em minutos.** O campo aceita minutos (`90`) e, por conveniência, `1h30`, `2h` ou `1:30`. Mostra a conversão ao lado ("= 1h 30min"), tem atalhos de 15, 30, 60, 90 e 120 min e avisa quando o número é tão baixo (menos de 5) que parece ter sido digitado em horas. Somas aparecem como "45 min" ou "2h 30min". Tempo de relógio (há 3h, tempo de ciclo, dias restantes, horário de envio) continua em horas e dias.
 - **Dependência trava o início.** Uma tarefa pode depender de outra do mesmo projeto. Enquanto a outra não estiver concluída, ela não sai de *A fazer*. O banco também recusa dependência de si mesma, de outro projeto ou em círculo.
 - **Quem pode concluir.** Pela tela, só concluem uma tarefa o criador, o responsável, o dono do projeto, o dono da sprint ou um Admin. Essa regra está só na tela, não no banco.
-- **Histórico automático.** Toda criação e toda troca de status ficam registradas em `roadmap_item_activity`, com quem fez e quando. É daí que saem o histórico da tarefa, a chama do dia, os troféus e as métricas.
+- **Histórico automático.** Toda criação e toda troca de status ficam registradas em `roadmap_item_activity`, com quem fez e quando. É daí que saem a chama do dia, os troféus e as métricas.
+- **Movimentações.** Tudo o que muda numa tarefa fica em `task_events`: criação, coluna, sprint, responsável, prioridade, prazo, título, descrição, tempo gasto/estimado, projeto, impedimentos e exclusão — com quem fez, quando, de → para e a justificativa. O registro só cresce (ninguém edita nem apaga) e continua existindo depois que a tarefa é excluída. Aparece no **Histórico** de cada tarefa e na tela **Movimentações** (`/movimentacoes`), com filtros por projeto, sprint, pessoa, tipo e período; clicar leva à tarefa.
+- **Trocar de sprint pede justificativa.** *Mover para outra sprint* (menu do cartão no quadro e *Ações* no detalhe) e *Planejar na sprint* (backlog do Roadmap e *Ações* no detalhe) abrem a janela com o destino e a justificativa. É obrigatória ao sair de uma sprint (para outra ou para o backlog) e, do backlog, quando a sprint de destino já começou; planejar numa sprint que ainda não começou é livre. O banco recusa a troca sem justificativa, e só aceita sprint aberta do mesmo projeto. O *Encerrar sprint* escreve a justificativa sozinho; o endpoint de IA aparece como "Sistema / IA".
 - **Tarefa sem sprint é backlog do projeto.** Ela aparece no Roadmap, em *Backlog do projeto*. Excluir uma sprint não apaga as tarefas: elas voltam para o backlog do projeto.
 - **Tipos de tarefa:** `BE`, `FE`, `DB` e `N8N`. **Prioridades:** Baixa, Média, Alta, Crítica. **Dificuldades:** Fácil, Médio, Difícil.
 
@@ -525,7 +528,7 @@ erDiagram
 | Acesso | `profiles`, `user_roles` |
 | Avisos | `notifications` |
 | Projetos | `projects`, `project_members` |
-| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `task_impediments`, `sprint_items` |
+| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `task_impediments`, `task_events`, `sprint_items` |
 | Relatórios *(local)* | `report_settings`, `report_runs` |
 | E-mail | `email_send_log`, `email_send_state`, `email_unsubscribe_tokens`, `suppressed_emails` |
 
@@ -697,6 +700,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 **Mudanças locais, ainda não commitadas na `main`:**
 
 - **Impedimentos — Fase 1** (migration `20261202000000_impedimentos.sql`, rollback em `supabase/rollbacks/`). Status `blocked` (*Impedida*), tabela `task_impediments`, funções de sinalizar e resolver, coluna nova no quadro e no Diário, seção no detalhe da tarefa, grupo em *Minhas tarefas*, contagem nas Métricas e linha 🚫 no texto do resumo diário (os números enviados ao n8n não mudam). Aplicar a migration **antes** de publicar o frontend. 
+- **Movimentações** (migration `20261207000000_movimentacoes.sql`, rollback em `supabase/rollbacks/`). Tabela `task_events` (sem chave estrangeira para a tarefa, de propósito), gatilhos `task_events_trg`, `task_impediment_events_trg` e `roadmap_item_sprint_move_guard_trg`, função `move_task_to_sprint` (a justificativa vai em `sprintflow.reason` só durante a transação) e `complete_sprint` com justificativa automática. O histórico antigo de criação e coluna foi copiado. Fase 1 do cadastro de sprints; a Fase 2 é a sprint da equipe com vários projetos.
 - **E-mail dos avisos** (migrations `20261205000000_email_avisos.sql` e `20261206000000_email_avisos_n8n.sql`, edge function `notifications-email`, fluxo `n8n/sprintflow-avisos-email.workflow.json`, rollback em `supabase/rollbacks/`). O envio é pelo n8n (`notification_settings.webhook_url` e `webhook_secret`, header `x-sprintflow-secret`). Tabela `notification_settings` (linha única, só Admin; e-mail começa desligado), colunas `email_status`/`email_error` nos avisos, segredo `notifications_email_cron_secret` no vault e o agendamento `notifications-email`. A função precisa ser publicada no Supabase.
 - **Avisos e impedimento com pessoa/tarefa** (migration `20261204000000_avisos_impedimentos.sql`, rollback em `supabase/rollbacks/`). Tabela `notifications` (só o dono lê e marca como lido; o app não cria avisos), sino no topo, pessoa e tarefa ligada no impedimento. `email_sent_at` fica reservado para o envio por e-mail. Aplicar a migration **antes** de publicar o frontend.
 - **Impedimentos — Fase 2** (migration `20261203000000_impedimentos_demanda.sql`, rollback em `supabase/rollbacks/`). O impedimento pode gerar uma demanda no backlog do projeto, atribuída a um membro, com link clicável nos dois sentidos; concluir a demanda resolve o impedimento sozinho. Aplicar a migration **antes** de publicar o frontend.

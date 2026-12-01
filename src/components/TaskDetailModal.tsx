@@ -57,6 +57,7 @@ import {
   GitBranch,
   RotateCcw,
   Timer,
+  ArrowRightLeft,
 } from "lucide-react";
 import { branchName, taskKey } from "@/lib/task-key";
 import { workedMinutes } from "@/lib/work-time";
@@ -77,6 +78,7 @@ import { TaskActivityLog } from "./TaskActivityLog";
 import { TaskComments } from "./TaskComments";
 import { DemandUnblocks, TaskImpediments } from "./TaskImpediments";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
+import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import { fetchImpedimentHistory, fetchLinkedTasks, fetchUnblockedByDemand } from "@/lib/impediments";
 import { TaskAttachments } from "./TaskAttachments";
 import { CompleteTaskDialog } from "./CompleteTaskDialog";
@@ -86,6 +88,7 @@ interface Task {
   id: string;
   title: string;
   project_id?: string | null;
+  sprint_id?: string | null;
   description: string | null;
   status: string;
   priority: string;
@@ -349,6 +352,7 @@ export function TaskDetailModal({
     onSuccess: () => {
       qc.invalidateQueries({ queryKey });
       qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
+      qc.invalidateQueries({ queryKey: ["task-events"] });
       qc.invalidateQueries({ queryKey: ["done-today"] });
       onUpdated?.();
       toast.success("Salvo", { duration: 1500 });
@@ -374,6 +378,12 @@ export function TaskDetailModal({
     queryKey: ["unblocked-by-demand", task?.id],
     queryFn: () => fetchUnblockedByDemand(task!.id),
     enabled: !!task?.id && open,
+  });
+  const sprintMove = useMoveToSprint({
+    onMoved: () => {
+      qc.invalidateQueries({ queryKey });
+      onUpdated?.();
+    },
   });
   const impediments = useImpedimentActions({
     members: profiles.map((p) => ({ id: p.id, label: profileMap.get(p.id) ?? p.email ?? "Sem nome" })),
@@ -601,6 +611,12 @@ export function TaskDetailModal({
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Ações</DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                    {task.project_id && task.status !== "done" && (
+                      <DropdownMenuItem disabled={!canEdit} onClick={() => sprintMove.startMove(task)}>
+                        <ArrowRightLeft className="mr-2 h-4 w-4" />
+                        {task.sprint_id ? "Mover para outra sprint" : "Planejar na sprint"}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
                       disabled={!canEdit}
@@ -863,6 +879,7 @@ export function TaskDetailModal({
       </Dialog>
 
       {impediments.dialogs}
+      {sprintMove.dialog}
 
       <CompleteTaskDialog
         open={completeDialogOpen}

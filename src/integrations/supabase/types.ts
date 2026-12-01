@@ -691,6 +691,60 @@ export type Database = {
         }
         Relationships: []
       }
+      task_events: {
+        Row: {
+          created_at: string
+          event_type: string
+          from_label: string | null
+          from_value: string | null
+          id: string
+          justification: string | null
+          project_id: string | null
+          roadmap_item_id: string
+          source: string
+          sprint_id: string | null
+          task_number: number | null
+          task_title: string | null
+          to_label: string | null
+          to_value: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          event_type: string
+          from_label?: string | null
+          from_value?: string | null
+          id?: string
+          justification?: string | null
+          project_id?: string | null
+          roadmap_item_id: string
+          source?: string
+          sprint_id?: string | null
+          task_number?: number | null
+          task_title?: string | null
+          to_label?: string | null
+          to_value?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          from_label?: string | null
+          from_value?: string | null
+          id?: string
+          justification?: string | null
+          project_id?: string | null
+          roadmap_item_id?: string
+          source?: string
+          sprint_id?: string | null
+          task_number?: number | null
+          task_title?: string | null
+          to_label?: string | null
+          to_value?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       task_impediments: {
         Row: {
           blocking_user_id: string | null
@@ -816,6 +870,10 @@ export type Database = {
           _linked_task_id?: string
         }
         Returns: Database["public"]["Tables"]["task_impediments"]["Row"]
+      }
+      move_task_to_sprint: {
+        Args: { _item_id: string; _sprint_id: string | null; _justification?: string }
+        Returns: undefined
       }
       create_impediment_demand: {
         Args: { _item_id: string; _assignee_id: string; _title?: string }

@@ -19,6 +19,7 @@ import {
   Bot,
   Activity,
   ListChecks,
+  History,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,7 @@ const navItems: NavItem[] = [
   { to: "/metricas", label: "Métricas", icon: Activity, contextual: false, match: ["/metricas"] },
   { to: "/sprints", label: "Sprints", icon: Zap, contextual: true, match: ["/sprints", "/sprint-board"] },
   { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true, match: ["/roadmap"] },
+  { to: "/movimentacoes", label: "Movimentações", icon: History, contextual: false, match: ["/movimentacoes"] },
   { to: "/automacao-ia", label: "Automação IA", icon: Bot, contextual: false, match: ["/automacao-ia"] },
 ];
 

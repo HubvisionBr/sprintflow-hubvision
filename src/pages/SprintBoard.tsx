@@ -31,6 +31,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/DatePicker";
 import {
   Select,
   SelectContent,
@@ -51,12 +52,14 @@ import {
   Ban,
   Unlock,
   ClipboardList,
+  ArrowRightLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
+import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import {
   blockedForLabel,
   fetchLinkedTasks,
@@ -231,6 +234,10 @@ export default function SprintBoard() {
     if (data) setSelectedTask(data);
   };
 
+  const sprintMove = useMoveToSprint({
+    // A tarefa saiu desta sprint: fecha o detalhe se estava aberto nela.
+    onMoved: (id) => setSelectedTask((cur) => (cur?.id === id ? null : cur)),
+  });
   const impediments = useImpedimentActions({
     members: profiles.map((p) => ({ id: p.id, label: profileMap.get(p.id) ?? p.email ?? "Sem nome" })),
   });
@@ -539,6 +546,11 @@ export default function SprintBoard() {
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
+              {item.status !== "done" && (
+                <DropdownMenuItem onClick={() => sprintMove.startMove(item)}>
+                  <ArrowRightLeft className="mr-2 h-4 w-4" /> Mover para outra sprint
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setSelectedTask(item)}>
                 <Pencil className="mr-2 h-4 w-4" /> Abrir e editar
               </DropdownMenuItem>
@@ -716,6 +728,7 @@ export default function SprintBoard() {
       />
 
       {impediments.dialogs}
+      {sprintMove.dialog}
 
       {/* Exige minutos gastos ao concluir a tarefa */}
       <CompleteTaskDialog
@@ -736,7 +749,7 @@ export default function SprintBoard() {
       <Dialog open={!!editingSprint} onOpenChange={(open) => !open && setEditingSprint(null)}>
         <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Editar Sprint</DialogTitle>
+            <DialogTitle>Editar sprint</DialogTitle>
           </DialogHeader>
           {editingSprint && (
             <div className="space-y-4 py-4">
@@ -758,18 +771,18 @@ export default function SprintBoard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Início</Label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={editingSprint.start_date || ""}
-                    onChange={(e) => setEditingSprint({ ...editingSprint, start_date: e.target.value })}
+                    onChange={(v) => setEditingSprint({ ...editingSprint, start_date: v })}
+                    placeholder="Data de início"
                   />
                 </div>
                 <div className="space-y-2">
                   <Label>Fim</Label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={editingSprint.end_date || ""}
-                    onChange={(e) => setEditingSprint({ ...editingSprint, end_date: e.target.value })}
+                    onChange={(v) => setEditingSprint({ ...editingSprint, end_date: v })}
+                    placeholder="Data de fim"
                   />
                 </div>
               </div>

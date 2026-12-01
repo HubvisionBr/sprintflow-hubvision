@@ -26,6 +26,7 @@ const pageLoaders = {
   ActivityLog: () => import("./pages/ActivityLog"),
   Metrics: () => import("./pages/Metrics"),
   MyTasks: () => import("./pages/MyTasks"),
+  Movements: () => import("./pages/Movements"),
   NotFound: () => import("./pages/NotFound"),
 };
 
@@ -42,6 +43,7 @@ const DevTasksSync = lazy(pageLoaders.DevTasksSync);
 const ActivityLog = lazy(pageLoaders.ActivityLog);
 const Metrics = lazy(pageLoaders.Metrics);
 const MyTasks = lazy(pageLoaders.MyTasks);
+const Movements = lazy(pageLoaders.Movements);
 const NotFound = lazy(pageLoaders.NotFound);
 
 // Depois que a primeira tela aparece, baixa as demais em segundo plano.
@@ -120,6 +122,7 @@ const App = () => {
                 <Route path="/log" element={<ProtectedRoute><ActivityLog /></ProtectedRoute>} />
                 <Route path="/minhas-tarefas" element={<ProtectedRoute><MyTasks /></ProtectedRoute>} />
                 <Route path="/metricas" element={<ProtectedRoute><Metrics /></ProtectedRoute>} />
+                <Route path="/movimentacoes" element={<ProtectedRoute><Movements /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

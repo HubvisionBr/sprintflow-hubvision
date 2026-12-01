@@ -46,12 +46,12 @@ export function buildNotificationEmail(input: {
 
   const html = `<!doctype html>
 <html lang="pt-BR">
-<body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:'Hanken Grotesk',Arial,Helvetica,sans-serif;color:#18181b;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:24px 12px;">
     <tr><td align="center">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;border:1px solid #e4e4e7;">
         <tr><td style="padding:24px 28px 8px;font-size:20px;font-weight:bold;">
-          Sprint<span style="color:#ea580c;">Flow</span>
+          Sprint<span style="color:#d23d14;">Flow</span>
         </td></tr>
         <tr><td style="padding:8px 28px 0;font-size:15px;color:#52525b;">${escapeHtml(hello)}</td></tr>
         <tr><td style="padding:12px 28px 0;font-size:17px;font-weight:bold;line-height:1.4;">${escapeHtml(input.title)}</td></tr>
@@ -61,7 +61,7 @@ export function buildNotificationEmail(input: {
             : ""
         }
         <tr><td style="padding:24px 28px;">
-          <a href="${escapeHtml(input.link)}" style="display:inline-block;background:#ea580c;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 20px;border-radius:8px;">Abrir no SprintFlow</a>
+          <a href="${escapeHtml(input.link)}" style="display:inline-block;background:#d23d14;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 20px;border-radius:8px;">Abrir no SprintFlow</a>
         </td></tr>
         <tr><td style="padding:0 28px 24px;font-size:12px;color:#a1a1aa;">
           Você recebeu este e-mail porque tem um aviso novo no SprintFlow.
