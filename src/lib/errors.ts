@@ -30,19 +30,30 @@ const MESSAGE_PATTERNS: { test: RegExp; message: string }[] = [
   { test: /rate limit|too many requests/i, message: "Muitas tentativas. Aguarde alguns instantes." },
 ];
 
+/** Códigos que nossas funções do banco usam com mensagem pronta para a pessoa. */
+const DB_RULE_CODES = new Set(["23514", "42501", "P0001", "P0002", "22023"]);
+/** Sinais de mensagem técnica do Postgres (essas nunca vão para a tela). */
+const TECHNICAL_DB_TEXT =
+  /[{}]|::|relation |column |function |constraint|violates|null value|syntax error|duplicate key|permission denied|row-level|pgrst/i;
+
 export function getErrorMessage(error: unknown, fallback = "Algo deu errado. Tente novamente."): string {
   if (!error) return fallback;
 
   const anyErr = error as { code?: string; message?: string; error_description?: string; details?: string };
   const code = typeof anyErr?.code === "string" ? anyErr.code : undefined;
-  if (code && CODE_MESSAGES[code]) return CODE_MESSAGES[code];
-
   const raw =
     (typeof error === "string" ? error : undefined) ??
     anyErr?.message ??
     anyErr?.error_description ??
     anyErr?.details ??
     "";
+
+  // Regras do banco escritas por nós (RAISE EXCEPTION em português) já explicam o problema:
+  // mostra a frase original. Mensagem técnica do Postgres continua trocada pela genérica.
+  if (code && DB_RULE_CODES.has(code) && raw && raw.length <= 220 && !TECHNICAL_DB_TEXT.test(raw)) {
+    return raw;
+  }
+  if (code && CODE_MESSAGES[code]) return CODE_MESSAGES[code];
 
   for (const { test, message } of MESSAGE_PATTERNS) {
     if (test.test(raw)) return message;

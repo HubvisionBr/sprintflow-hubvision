@@ -28,6 +28,7 @@ const pageLoaders = {
   MyTasks: () => import("./pages/MyTasks"),
   Movements: () => import("./pages/Movements"),
   NotFound: () => import("./pages/NotFound"),
+  Planning: () => import("./pages/Planning"),
 };
 
 const ForgotPassword = lazy(pageLoaders.ForgotPassword);
@@ -45,6 +46,7 @@ const Metrics = lazy(pageLoaders.Metrics);
 const MyTasks = lazy(pageLoaders.MyTasks);
 const Movements = lazy(pageLoaders.Movements);
 const NotFound = lazy(pageLoaders.NotFound);
+const Planning = lazy(pageLoaders.Planning);
 
 // Depois que a primeira tela aparece, baixa as demais em segundo plano.
 // Assim, trocar de página não precisa esperar o código dela chegar.
@@ -123,6 +125,7 @@ const App = () => {
                 <Route path="/minhas-tarefas" element={<ProtectedRoute><MyTasks /></ProtectedRoute>} />
                 <Route path="/metricas" element={<ProtectedRoute><Metrics /></ProtectedRoute>} />
                 <Route path="/movimentacoes" element={<ProtectedRoute><Movements /></ProtectedRoute>} />
+                <Route path="/planning" element={<ProtectedRoute><Planning /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

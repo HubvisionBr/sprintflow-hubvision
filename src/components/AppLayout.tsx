@@ -20,6 +20,7 @@ import {
   Activity,
   ListChecks,
   History,
+  CalendarCheck,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -47,6 +48,7 @@ const navItems: NavItem[] = [
 ];
 
 const adminItem: NavItem = { to: "/admin", label: "Usuários", icon: Shield, contextual: false, match: ["/admin"] };
+const planningItem: NavItem = { to: "/planning", label: "Planning", icon: CalendarCheck, contextual: false, match: ["/planning"] };
 
 // Ícones flutuantes, sem caixa nem fundo. Com o mouse em qualquer ponto da coluna (grupo
 // "rail") todos os nomes aparecem ao lado, menores e em tom apagado; o item sob o ponteiro
@@ -102,7 +104,7 @@ export function AppLayout({
   const buildHref = (item: NavItem) =>
     item.contextual && projectId ? `${item.to}?project=${projectId}` : item.to;
 
-  const items = isAdmin ? [...navItems, adminItem] : navItems;
+  const items = isAdmin ? [navItems[0], planningItem, ...navItems.slice(1), adminItem] : navItems;
   const isActive = (item: NavItem) =>
     item.match.some((m) => location.pathname === m || location.pathname.startsWith(`${m}/`));
 

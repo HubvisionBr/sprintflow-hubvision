@@ -1,0 +1,342 @@
+import { addDays, format, startOfWeek } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+import { parseLocalDate } from "@/lib/utils";
+import { weeklyCapacityMinutes, DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
+
+/**
+ * Planning semanal: o Admin monta as atividades da semana (rascunhos), decide as pendências
+ * da semana anterior, confere a carga de cada pessoa e finaliza. Finalizar cria a sprint da
+ * semana, as tarefas e avisa as pessoas (tudo no banco, em finalize_planning).
+ */
+export type Planning = Tables<"weekly_plannings">;
+export type PlanningDraft = Tables<"planning_drafts">;
+export type CapacityAdjustment = Tables<"planning_capacity">;
+export type DraftKind = "new" | "existing" | "carryover";
+
+export const PLANNING_STATUS_LABEL: Record<string, string> = {
+  preparing: "Em preparação",
+  active: "Em andamento",
+  closed: "Fechada",
+};
+
+export const PLANNING_STATUS_CLASS: Record<string, string> = {
+  preparing: "bg-info/10 text-info border-info/30",
+  active: "bg-primary/10 text-primary border-primary/30",
+  closed: "bg-muted text-muted-foreground border-border",
+};
+
+export const DRAFT_KIND_LABEL: Record<DraftKind, string> = {
+  new: "Nova",
+  existing: "Do backlog",
+  carryover: "Semana anterior",
+};
+
+// ------------------------------------------------------------
+// Semanas
+// ------------------------------------------------------------
+
+const iso = (d: Date) => format(d, "yyyy-MM-dd");
+
+/** Segunda-feira da semana de uma data. */
+export function mondayOf(d: Date) {
+  return startOfWeek(d, { weekStartsOn: 1 });
+}
+
+/** "07/12 a 11/12" */
+export function weekLabel(weekStart: string) {
+  const start = parseLocalDate(weekStart);
+  if (!start) return weekStart;
+  return `${format(start, "dd/MM")} a ${format(addDays(start, 4), "dd/MM")}`;
+}
+
+/** Semanas que dá para planejar: esta e as próximas. */
+export function upcomingWeeks(today = new Date(), count = 4) {
+  const first = mondayOf(today);
+  return Array.from({ length: count }, (_, i) => {
+    const start = addDays(first, i * 7);
+    return {
+      start: iso(start),
+      label: weekLabel(iso(start)),
+      hint: i === 0 ? "Esta semana" : i === 1 ? "Próxima semana" : `Daqui a ${i} semanas`,
+    };
+  });
+}
+
+/** Segunda a sexta da semana, com a data de cada dia. */
+export function workWeekDays(weekStart: string) {
+  const start = parseLocalDate(weekStart)!;
+  const names = ["Seg", "Ter", "Qua", "Qui", "Sex"];
+  return names.map((name, i) => ({ iso: i + 1, name, date: format(addDays(start, i), "dd/MM") }));
+}
+
+// ------------------------------------------------------------
+// Leitura e escrita
+// ------------------------------------------------------------
+
+export async function fetchPlannings() {
+  const { data, error } = await supabase.from("weekly_plannings").select("*").order("week_start", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchDrafts(planningId: string) {
+  const { data, error } = await supabase
+    .from("planning_drafts")
+    .select("*")
+    .eq("planning_id", planningId)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchCapacityAdjustments(planningId: string) {
+  const { data, error } = await supabase.from("planning_capacity").select("*").eq("planning_id", planningId);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function startPlanning(weekStart: string, daysOff: number[]) {
+  const { data, error } = await supabase.rpc("start_planning", { _week_start: weekStart, _days_off: daysOff });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function updatePlanning(id: string, patch: { days_off?: number[]; notes?: string | null }) {
+  const { error } = await supabase.from("weekly_plannings").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deletePlanning(id: string) {
+  const { error } = await supabase.from("weekly_plannings").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function syncCarryover(planningId: string) {
+  const { data, error } = await supabase.rpc("sync_planning_carryover", { _planning_id: planningId });
+  if (error) throw error;
+  return (data as number) ?? 0;
+}
+
+export type FinalizeResult = {
+  sprint_id: string;
+  created: number;
+  pulled: number;
+  carried: number;
+  to_backlog: number;
+  people: number;
+};
+
+export async function finalizePlanning(planningId: string) {
+  const { data, error } = await supabase.rpc("finalize_planning", { _planning_id: planningId });
+  if (error) throw error;
+  return data as unknown as FinalizeResult;
+}
+
+export type DraftInput = {
+  title: string;
+  description: string | null;
+  project_id: string | null;
+  assignee_id: string | null;
+  estimated_minutes: number | null;
+  priority: string;
+  task_type: string | null;
+};
+
+export async function createDraft(planningId: string, input: DraftInput) {
+  const { error } = await supabase.from("planning_drafts").insert({ planning_id: planningId, kind: "new", ...input });
+  if (error) throw error;
+}
+
+export async function updateDraft(id: string, patch: Partial<DraftInput> & { decision?: string }) {
+  const { error } = await supabase.from("planning_drafts").update(patch).eq("id", id);
+  if (error) throw error;
+}
+
+export async function updateDrafts(ids: string[], patch: { decision: string }) {
+  if (!ids.length) return;
+  const { error } = await supabase.from("planning_drafts").update(patch).in("id", ids);
+  if (error) throw error;
+}
+
+export async function deleteDraft(id: string) {
+  const { error } = await supabase.from("planning_drafts").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export type BacklogTask = Pick<
+  Tables<"roadmap_items">,
+  "id" | "title" | "description" | "project_id" | "assignee_id" | "estimated_minutes" | "priority" | "task_type" | "task_number" | "status"
+>;
+
+/** Tarefas abertas no backlog do projeto (sem sprint), para puxar para a semana. */
+export async function fetchProjectBacklog(projectId: string) {
+  const { data, error } = await supabase
+    .from("roadmap_items")
+    .select("id, title, description, project_id, assignee_id, estimated_minutes, priority, task_type, task_number, status")
+    .eq("project_id", projectId)
+    .is("sprint_id", null)
+    .neq("status", "done")
+    .order("task_number", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as BacklogTask[];
+}
+
+export async function addBacklogTasks(planningId: string, tasks: BacklogTask[]) {
+  if (!tasks.length) return;
+  const rows = tasks.map((t) => ({
+    planning_id: planningId,
+    kind: "existing",
+    task_id: t.id,
+    title: t.title,
+    description: t.description,
+    project_id: t.project_id,
+    assignee_id: t.assignee_id,
+    estimated_minutes: t.estimated_minutes,
+    priority: ["low", "medium", "high", "critical"].includes(t.priority) ? t.priority : "medium",
+    task_type: t.task_type,
+  }));
+  const { error } = await supabase.from("planning_drafts").insert(rows);
+  if (error) throw error;
+}
+
+/** Horas de alguém só nesta semana; null volta para a jornada do perfil. */
+export async function setCapacityAdjustment(planningId: string, userId: string, minutes: number | null) {
+  if (minutes == null) {
+    const { error } = await supabase.from("planning_capacity").delete().eq("planning_id", planningId).eq("user_id", userId);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase
+    .from("planning_capacity")
+    .upsert({ planning_id: planningId, user_id: userId, available_minutes: minutes }, { onConflict: "planning_id,user_id" });
+  if (error) throw error;
+}
+
+/** Tarefas da sprint de cada planning, para o histórico (% concluído, não planejadas). */
+export async function fetchPlanningStats(sprintIds: string[]) {
+  const map = new Map<string, { total: number; done: number; unplanned: number }>();
+  if (!sprintIds.length) return map;
+  const { data, error } = await supabase
+    .from("roadmap_items")
+    .select("sprint_id, status, added_after_sprint_start")
+    .in("sprint_id", sprintIds);
+  if (error) throw error;
+  for (const t of data ?? []) {
+    const e = map.get(t.sprint_id!) ?? { total: 0, done: 0, unplanned: 0 };
+    e.total++;
+    if (t.status === "done") e.done++;
+    if (t.added_after_sprint_start) e.unplanned++;
+    map.set(t.sprint_id!, e);
+  }
+  return map;
+}
+
+// ------------------------------------------------------------
+// Regras da tela (sem banco: testáveis)
+// ------------------------------------------------------------
+
+/** O rascunho entra na semana? (pendência mandada para o backlog não entra) */
+export const isIncluded = (d: Pick<PlanningDraft, "decision">) => d.decision !== "backlog";
+
+/** O que falta para o rascunho poder virar tarefa. Vazio = pronto. */
+export function draftIssues(
+  d: Pick<PlanningDraft, "title" | "project_id" | "assignee_id" | "decision">,
+  membersByProject: Map<string, Set<string>>
+) {
+  if (!isIncluded(d)) return [];
+  const issues: string[] = [];
+  if (d.title.trim().length < 2) issues.push("Sem título");
+  if (!d.project_id) issues.push("Sem projeto");
+  if (!d.assignee_id) issues.push("Sem responsável");
+  else if (d.project_id && !membersByProject.get(d.project_id)?.has(d.assignee_id)) issues.push("Responsável fora do projeto");
+  return issues;
+}
+
+export type PersonLoad = {
+  userId: string;
+  count: number;
+  /** Minutos estimados das atividades da pessoa. */
+  minutes: number;
+  /** Atividades sem tempo estimado (não entram na soma). */
+  withoutEstimate: number;
+  /** Minutos disponíveis na semana. */
+  available: number;
+  /** Veio de um ajuste só desta semana. */
+  adjusted: boolean;
+  pct: number;
+  tone: LoadTone;
+};
+
+export type LoadTone = "ok" | "warn" | "over" | "empty";
+
+/** Verde até 80%, amarelo até 100%, vermelho acima. */
+export function loadTone(minutes: number, available: number): LoadTone {
+  if (available <= 0) return minutes > 0 ? "over" : "empty";
+  const pct = minutes / available;
+  if (pct > 1) return "over";
+  if (pct > 0.8) return "warn";
+  return "ok";
+}
+
+/** Horas da pessoa na semana: ajuste desta semana, ou jornada do perfil menos feriados. */
+export function availableMinutes(
+  userId: string,
+  capacities: Map<string, WorkCapacity>,
+  daysOff: number[],
+  adjustments: Map<string, number>
+) {
+  const adj = adjustments.get(userId);
+  if (adj != null) return { minutes: adj, adjusted: true };
+  return { minutes: weeklyCapacityMinutes(capacities.get(userId) ?? DEFAULT_CAPACITY, daysOff), adjusted: false };
+}
+
+/** Carga de cada pessoa com atividade na semana (mais quem foi pedido em `people`). */
+export function computeLoads(
+  drafts: Pick<PlanningDraft, "assignee_id" | "estimated_minutes" | "decision">[],
+  capacities: Map<string, WorkCapacity>,
+  daysOff: number[],
+  adjustments: Map<string, number>,
+  people: string[] = []
+) {
+  const by = new Map<string, { count: number; minutes: number; withoutEstimate: number }>();
+  for (const id of people) by.set(id, { count: 0, minutes: 0, withoutEstimate: 0 });
+  for (const d of drafts) {
+    if (!isIncluded(d) || !d.assignee_id) continue;
+    const e = by.get(d.assignee_id) ?? { count: 0, minutes: 0, withoutEstimate: 0 };
+    e.count++;
+    if (d.estimated_minutes != null) e.minutes += d.estimated_minutes;
+    else e.withoutEstimate++;
+    by.set(d.assignee_id, e);
+  }
+  const loads: PersonLoad[] = [];
+  for (const [userId, e] of by) {
+    const { minutes: available, adjusted } = availableMinutes(userId, capacities, daysOff, adjustments);
+    loads.push({
+      userId,
+      ...e,
+      available,
+      adjusted,
+      pct: available > 0 ? Math.round((e.minutes / available) * 100) : e.minutes > 0 ? 999 : 0,
+      tone: loadTone(e.minutes, available),
+    });
+  }
+  return loads;
+}
+
+export const LOAD_BAR_CLASS: Record<LoadTone, string> = {
+  ok: "bg-success",
+  warn: "bg-warning",
+  over: "bg-destructive",
+  empty: "bg-muted-foreground/30",
+};
+
+export const LOAD_TEXT_CLASS: Record<LoadTone, string> = {
+  ok: "text-success",
+  warn: "text-warning",
+  over: "text-destructive",
+  empty: "text-muted-foreground",
+};
+
+/** Chaves de cache do planning. */
+export const PLANNING_QUERY_KEYS = [["plannings"], ["planning-drafts"], ["planning-capacity"], ["planning-stats"]];

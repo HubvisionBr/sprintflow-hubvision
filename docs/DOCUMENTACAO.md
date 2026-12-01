@@ -43,6 +43,7 @@ Regras de acesso:
 | Movimentações | `/movimentacoes` | ✅ todos os projetos | ✅ só os seus |
 | Automação IA | `/automacao-ia` | ✅ | ✅ |
 | Usuários | `/admin` | ✅ | — |
+| Planning semanal | `/planning` | ✅ | — |
 
 Fora do menu: `/login`, `/forgot-password`, `/reset-password`. A rota `/project/:projectId` existe, mas só mostra "Em construção".
 
@@ -363,6 +364,19 @@ Na sua própria linha não há ações, só a etiqueta *Você*.
 ```sql
 select public.bootstrap_admin_by_email('pessoa@hubvision.com.br');
 ```
+
+#### Planning semanal (`/planning`) *(local)*
+
+Ritual de toda semana (segunda a sexta), só para o Admin. Aparece no menu logo depois de *Projetos*.
+
+1. **Iniciar planning**: escolha a semana (esta e as três seguintes; o padrão é a próxima, ou a atual se hoje for segunda) e marque feriados ou dias sem trabalho. Só um planning em preparação por vez e um por semana.
+2. No topo ficam a semana, o **objetivo da semana** (vira o objetivo da sprint), os feriados (dá para mudar) e os botões **Excluir planning** (some só com os rascunhos; nenhuma tarefa é mexida) e **Finalizar planning**. Tudo fica salvo enquanto você monta.
+3. **Atividades**: *Nova atividade* (título, descrição, projeto, responsável, tempo estimado em minutos, prioridade e tipo) e *Puxar do backlog* (escolhe o projeto e marca as tarefas abertas sem sprint). O responsável só pode ser **quem participa do projeto**. Atividade sem título, projeto ou responsável fica em amarelo, como *a definir*; *Só a definir* filtra essas.
+4. **Semana anterior**: as tarefas não concluídas da sprint do planning anterior, por pessoa, com o status de agora. Cada uma vai para **Esta semana** (padrão) ou **Backlog**; dá para mudar todas de uma vez e editar responsável, tempo e prioridade das que ficam.
+5. **Revisão por pessoa**: uma coluna por pessoa com a barra **"18h de 32h"** — verde até 80%, amarela até 100%, vermelha acima. As horas são a jornada de *Usuários* menos os feriados; o botão *Horas* muda só para esta semana (férias, folga). Atividades sem tempo estimado não entram na soma (a coluna avisa). Uma coluna separada junta as atividades sem responsável, e o topo lista quem ficou sem atividade (clicar cria uma atividade para a pessoa).
+6. **Finalizar planning**: mostra o resumo (novas, puxadas do backlog, pendências que vêm, pendências que voltam ao backlog, total de horas), bloqueia se houver atividade a definir, avisa quem passou das horas e quais projetos ainda têm sprint própria aberta na semana (as tarefas delas ficam onde estão). Ao confirmar, de uma vez só: cria a sprint **"Semana 07/12 a 11/12"** (sprint da equipe com todos os projetos envolvidos), cria as tarefas novas em *A fazer*, puxa as do backlog, **fecha a semana anterior** (as pendências escolhidas vêm para a nova semana e o resto volta para o backlog), registra tudo em Movimentações e manda para cada pessoa o aviso **"Sua semana: N tarefas, ~Xh"** no sino e por e-mail.
+7. **Não planejada**: na sprint de um planning, toda tarefa que entrar depois de finalizar ganha o selo de *entrou depois* (inclusive as que vêm da Automação IA). Pendência puxada da semana anterior não conta.
+8. **Histórico de plannings**: cada semana finalizada com situação (*Em andamento* / *Fechada*), % concluído e quantas tarefas não planejadas; *Ver sprint* abre o detalhe.
 
 #### 2. Métricas e relatórios automáticos *(local)*
 
@@ -721,6 +735,9 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 ### Anexo — em andamento
 
 **Mudanças locais, ainda não commitadas na `main`:**
+
+- **Planning semanal** (migration `20261211000000_planning_semanal.sql`, rollback em `supabase/rollbacks/`). Tabelas `weekly_plannings` (uma por semana; `preparing` → `active` → `closed`), `planning_drafts` (`new`, `existing`, `carryover` com `decision` include/backlog) e `planning_capacity` (horas só desta semana), todas só Admin; rascunho só muda com o planning em preparação. Funções `start_planning`, `sync_planning_carryover` e `finalize_planning` (tudo ou nada: `create_team_sprint`, `complete_sprint` da semana anterior, tarefas com justificativa em `sprintflow.reason`, avisos). `track_roadmap_item` passa a marcar `added_after_sprint_start` nas sprints de planning pelo `finalized_at`. Aviso novo `planning_week` (o e-mail usa o fluxo de sempre, sem republicar nada). Tela `/planning` (Etapa 1C).
+- **Mensagens de erro**: as frases das regras do banco (códigos 23514, 42501, P0001, P0002, 22023) aparecem como foram escritas, em vez de "Algum valor informado não é válido". Mensagens técnicas do Postgres continuam escondidas (`src/lib/errors.ts`).
 
 - **Jornada das pessoas** (migration `20261210000000_jornada_pessoas.sql`, rollback em `supabase/rollbacks/`). Colunas `profiles.work_minutes_per_day` (padrão 480) e `profiles.work_days` (ISO, 1 = segunda; padrão seg a sex) e função `set_work_capacity` (só Admin). A pessoa continua mudando só apelido e foto. O total da semana é calculado (`weeklyCapacityMinutes` em `src/lib/work-capacity.ts`), descontando feriados/folgas quando o Planning informar. Etapa 1B do Planning semanal.
 

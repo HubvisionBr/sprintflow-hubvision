@@ -661,6 +661,126 @@ export type Database = {
           },
         ]
       }
+      weekly_plannings: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          created_by: string | null
+          days_off: number[]
+          finalized_at: string | null
+          finalized_by: string | null
+          id: string
+          notes: string | null
+          previous_planning_id: string | null
+          sprint_id: string | null
+          status: string
+          week_end: string
+          week_start: string
+        }
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          days_off?: number[]
+          finalized_at?: string | null
+          finalized_by?: string | null
+          id?: string
+          notes?: string | null
+          previous_planning_id?: string | null
+          sprint_id?: string | null
+          status?: string
+          week_end: string
+          week_start: string
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          days_off?: number[]
+          finalized_at?: string | null
+          finalized_by?: string | null
+          id?: string
+          notes?: string | null
+          previous_planning_id?: string | null
+          sprint_id?: string | null
+          status?: string
+          week_end?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
+      planning_drafts: {
+        Row: {
+          assignee_id: string | null
+          created_at: string
+          decision: string
+          description: string | null
+          estimated_minutes: number | null
+          id: string
+          kind: string
+          planning_id: string
+          priority: string
+          project_id: string | null
+          task_id: string | null
+          task_type: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assignee_id?: string | null
+          created_at?: string
+          decision?: string
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          kind?: string
+          planning_id: string
+          priority?: string
+          project_id?: string | null
+          task_id?: string | null
+          task_type?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          assignee_id?: string | null
+          created_at?: string
+          decision?: string
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          kind?: string
+          planning_id?: string
+          priority?: string
+          project_id?: string | null
+          task_id?: string | null
+          task_type?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_capacity: {
+        Row: {
+          available_minutes: number
+          note: string | null
+          planning_id: string
+          user_id: string
+        }
+        Insert: {
+          available_minutes: number
+          note?: string | null
+          planning_id: string
+          user_id: string
+        }
+        Update: {
+          available_minutes?: number
+          note?: string | null
+          planning_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       app_settings: {
         Row: {
           id: boolean
@@ -948,6 +1068,18 @@ export type Database = {
       delete_sprint: {
         Args: { _sprint_id: string; _justification?: string }
         Returns: number
+      }
+      start_planning: {
+        Args: { _week_start: string; _days_off?: number[] }
+        Returns: string
+      }
+      sync_planning_carryover: {
+        Args: { _planning_id: string }
+        Returns: number
+      }
+      finalize_planning: {
+        Args: { _planning_id: string }
+        Returns: Json
       }
       review_old_sprints: {
         Args: { _action: string; _sprint_ids: string[]; _justification?: string }
