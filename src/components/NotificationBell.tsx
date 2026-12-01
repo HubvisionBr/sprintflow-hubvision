@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Bell, CheckCheck, ClipboardList, Link2, Unlock, type LucideIcon } from "lucide-react";
+import { Ban, Bell, CalendarCheck, CheckCheck, ClipboardList, Link2, Unlock, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,6 +22,7 @@ const typeIcon: Record<string, { icon: LucideIcon; className: string }> = {
   demand_assigned: { icon: ClipboardList, className: "bg-primary/10 text-primary" },
   linked_task: { icon: Link2, className: "bg-warning/15 text-warning" },
   impediment_resolved: { icon: Unlock, className: "bg-success/15 text-success" },
+  planning_week: { icon: CalendarCheck, className: "bg-info/10 text-info" },
 };
 
 /** Sino do topo: avisos da pessoa, com contagem dos não lidos. Clicar leva à tarefa. */
@@ -58,7 +59,12 @@ export function NotificationBell() {
         await markNotificationRead(n.id);
         refresh();
       }
-      const link = n.roadmap_item_id ? await taskLink(n.roadmap_item_id) : null;
+      // Aviso do planning ("Sua semana") leva para Minha semana.
+      const link = n.roadmap_item_id
+        ? await taskLink(n.roadmap_item_id)
+        : n.type === "planning_week"
+          ? "/minhas-tarefas?aba=semana"
+          : null;
       if (link) navigate(link);
       else if (n.roadmap_item_id) notifyError(new Error("Essa tarefa não existe mais."));
     } catch (e) {

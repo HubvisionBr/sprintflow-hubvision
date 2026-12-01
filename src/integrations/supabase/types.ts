@@ -1069,6 +1069,18 @@ export type Database = {
         Args: { _sprint_id: string; _justification?: string }
         Returns: number
       }
+      my_week: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      closed_week_of_sprint: {
+        Args: { _sprint_id: string }
+        Returns: string
+      }
+      admin_adjust_closed_task: {
+        Args: { _task_id: string; _status: string | null; _actual_minutes: number | null; _justification: string }
+        Returns: undefined
+      }
       start_planning: {
         Args: { _week_start: string; _days_off?: number[] }
         Returns: string

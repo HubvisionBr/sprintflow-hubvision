@@ -181,6 +181,12 @@ Menu: Projetos · Visão geral · Métricas *(local)* · Sprints · Roadmap · A
 
 O botão **Equipe** lista as pessoas que você enxerga: você e quem divide projeto com você.
 
+#### Minha semana (`/minhas-tarefas?aba=semana`)
+
+Em **Minhas tarefas**, a aba **Minha semana** mostra o plano da semana feito no Planning (só leitura): a semana, o objetivo, os dias sem trabalho, quantas tarefas você concluiu, o tempo estimado contra as suas horas disponíveis (barra verde, amarela ou vermelha), o tempo gasto nas concluídas e quantas entraram **sem estar planejadas** (selo *Não planejada*). Clicar numa tarefa abre o quadro. O aviso *Sua semana* do sino leva direto para essa aba. Sem planning em andamento, a aba avisa.
+
+**Semana fechada.** Quando o planning seguinte é finalizado, a semana anterior fecha: status, tempo gasto, estimativa e sprint das tarefas dela não mudam mais (excluir também não). O detalhe da tarefa mostra *Semana fechada (30/11 a 04/12)*. Só o **Admin** corrige, pelo botão **Ajustar semana fechada** (status, tempo gasto e motivo obrigatório), e o ajuste fica em Movimentações com o motivo. A Automação IA não é barrada.
+
 #### Sprints da equipe (`/sprints`, fora de um projeto)
 
 Uma sprint pode reunir **vários projetos** (sprint da equipe). Abrir **Sprints** fora de um projeto mostra todas as sprints que a pessoa enxerga:
@@ -735,6 +741,8 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 ### Anexo — em andamento
 
 **Mudanças locais, ainda não commitadas na `main`:**
+
+- **Minha semana e semana fechada** (migration `20261212000000_minha_semana_trava.sql`, rollback em `supabase/rollbacks/`). Funções `my_week()` (planning em andamento e horas da pessoa logada, sem abrir as tabelas do planning), `closed_week_of_sprint()` e `admin_adjust_closed_task()` (só Admin, motivo obrigatório). Gatilho `roadmap_item_closed_week_guard_trg` (BEFORE UPDATE/DELETE, roda antes dos outros pela ordem alfabética) trava status, tempos e sprint das tarefas de semana fechada para quem não é Admin; Admin precisa de justificativa (`sprintflow.reason`); sem usuário logado passa. `track_task_events` passa a guardar a justificativa também nas mudanças de status, tempo gasto e estimativa. Etapa 1D do Planning semanal.
 
 - **Planning semanal** (migration `20261211000000_planning_semanal.sql`, rollback em `supabase/rollbacks/`). Tabelas `weekly_plannings` (uma por semana; `preparing` → `active` → `closed`), `planning_drafts` (`new`, `existing`, `carryover` com `decision` include/backlog) e `planning_capacity` (horas só desta semana), todas só Admin; rascunho só muda com o planning em preparação. Funções `start_planning`, `sync_planning_carryover` e `finalize_planning` (tudo ou nada: `create_team_sprint`, `complete_sprint` da semana anterior, tarefas com justificativa em `sprintflow.reason`, avisos). `track_roadmap_item` passa a marcar `added_after_sprint_start` nas sprints de planning pelo `finalized_at`. Aviso novo `planning_week` (o e-mail usa o fluxo de sempre, sem republicar nada). Tela `/planning` (Etapa 1C).
 - **Mensagens de erro**: as frases das regras do banco (códigos 23514, 42501, P0001, P0002, 22023) aparecem como foram escritas, em vez de "Algum valor informado não é válido". Mensagens técnicas do Postgres continuam escondidas (`src/lib/errors.ts`).

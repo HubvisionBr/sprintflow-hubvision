@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, isBefore, parseISO, startOfDay, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -10,6 +10,8 @@ import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MyWeek } from "@/components/MyWeek";
 import { cn } from "@/lib/utils";
 import { priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays, taskKey } from "@/lib/task-key";
@@ -51,6 +53,8 @@ const priorityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, 
 export default function MyTasks() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("aba") === "semana" ? "semana" : "comigo";
 
   const { data, isPending, isError } = useQuery({
     queryKey: ["my-tasks", user?.id],
@@ -141,47 +145,61 @@ export default function MyTasks() {
           }
         />
 
-        {isError ? (
-          <Card className="p-6 text-center text-sm text-destructive">Não foi possível carregar suas tarefas.</Card>
-        ) : isPending ? (
-          <div className="space-y-4" aria-busy="true" aria-label="Carregando tarefas">
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-48 rounded-xl" />
-          </div>
-        ) : (
-          <div className="space-y-6">
-            <Group
-              title="Atrasadas"
-              icon={AlertTriangle}
-              tone="danger"
-              tasks={groups.overdue}
-              lookup={data!.lookup}
-              onOpen={open}
-              hideWhenEmpty
-            />
-            <Group
-              title="Impedidas"
-              icon={Ban}
-              tone="danger"
-              tasks={groups.blocked}
-              lookup={data!.lookup}
-              onOpen={open}
-              hideWhenEmpty
-            />
-            <Group title="Em andamento" icon={PlayCircle} tasks={groups.doing} lookup={data!.lookup} onOpen={open} empty="Nada em andamento agora." />
-            <Group title="A fazer" icon={ListTodo} tasks={groups.todo} lookup={data!.lookup} onOpen={open} empty="Nenhuma tarefa esperando você." />
-            <Group
-              title="Concluídas nos últimos 7 dias"
-              icon={CheckCircle2}
-              tone="success"
-              tasks={groups.done}
-              lookup={data!.lookup}
-              onOpen={open}
-              hideWhenEmpty
-              muted
-            />
-          </div>
-        )}
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setSearchParams(v === "semana" ? { aba: "semana" } : {}, { replace: true })}
+        >
+          <TabsList>
+            <TabsTrigger value="comigo">Tudo comigo</TabsTrigger>
+            <TabsTrigger value="semana">Minha semana</TabsTrigger>
+          </TabsList>
+          <TabsContent value="semana" className="mt-4">
+            <MyWeek />
+          </TabsContent>
+          <TabsContent value="comigo" className="mt-4">
+            {isError ? (
+              <Card className="p-6 text-center text-sm text-destructive">Não foi possível carregar suas tarefas.</Card>
+            ) : isPending ? (
+              <div className="space-y-4" aria-busy="true" aria-label="Carregando tarefas">
+                <Skeleton className="h-32 rounded-xl" />
+                <Skeleton className="h-48 rounded-xl" />
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <Group
+                  title="Atrasadas"
+                  icon={AlertTriangle}
+                  tone="danger"
+                  tasks={groups.overdue}
+                  lookup={data!.lookup}
+                  onOpen={open}
+                  hideWhenEmpty
+                />
+                <Group
+                  title="Impedidas"
+                  icon={Ban}
+                  tone="danger"
+                  tasks={groups.blocked}
+                  lookup={data!.lookup}
+                  onOpen={open}
+                  hideWhenEmpty
+                />
+                <Group title="Em andamento" icon={PlayCircle} tasks={groups.doing} lookup={data!.lookup} onOpen={open} empty="Nada em andamento agora." />
+                <Group title="A fazer" icon={ListTodo} tasks={groups.todo} lookup={data!.lookup} onOpen={open} empty="Nenhuma tarefa esperando você." />
+                <Group
+                  title="Concluídas nos últimos 7 dias"
+                  icon={CheckCircle2}
+                  tone="success"
+                  tasks={groups.done}
+                  lookup={data!.lookup}
+                  onOpen={open}
+                  hideWhenEmpty
+                  muted
+                />
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     </AppLayout>
   );

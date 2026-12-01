@@ -77,6 +77,7 @@ import {
 import { TaskActivityLog } from "./TaskActivityLog";
 import { TaskComments } from "./TaskComments";
 import { DemandUnblocks, TaskImpediments } from "./TaskImpediments";
+import { ClosedWeekNotice } from "./ClosedWeekNotice";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
 import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import { fetchImpedimentHistory, fetchLinkedTasks, fetchUnblockedByDemand } from "@/lib/impediments";
@@ -651,6 +652,13 @@ export function TaskDetailModal({
 
           {/* ---------- Body ---------- */}
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
+            <ClosedWeekNotice
+              task={task}
+              onAdjusted={() => {
+                qc.invalidateQueries({ queryKey });
+                onUpdated?.();
+              }}
+            />
             {/* 1. Descrição */}
             <SectionCard
               icon={AlignLeft}
