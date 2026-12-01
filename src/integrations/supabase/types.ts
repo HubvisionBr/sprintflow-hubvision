@@ -109,6 +109,8 @@ export type Database = {
           email: string | null
           id: string
           is_active: boolean
+          work_days: number[]
+          work_minutes_per_day: number
         }
         Insert: {
           avatar_url?: string | null
@@ -117,6 +119,8 @@ export type Database = {
           email?: string | null
           id: string
           is_active?: boolean
+          work_days?: number[]
+          work_minutes_per_day?: number
         }
         Update: {
           avatar_url?: string | null
@@ -125,6 +129,8 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean
+          work_days?: number[]
+          work_minutes_per_day?: number
         }
         Relationships: []
       }
@@ -1043,6 +1049,10 @@ export type Database = {
           msg_id: number
           read_ct: number
         }[]
+      }
+      set_work_capacity: {
+        Args: { _user_id: string; _minutes_per_day: number; _work_days: number[] }
+        Returns: undefined
       }
       search_profiles: {
         Args: { _search: string }

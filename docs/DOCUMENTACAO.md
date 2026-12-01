@@ -349,9 +349,10 @@ Menu: tudo do Membro, mais **Usuários**. O Admin vê e edita todos os projetos,
 
 #### 1. Usuários (`/admin`)
 
-A tabela lista todas as contas com e-mail, perfil, status e data de criação. Em cada linha:
+A tabela lista todas as contas com e-mail, perfil, status, jornada e data de criação. Em cada linha:
 
 - **Perfil** — *Administrador* ou *Usuário*;
+- **Jornada** — horas disponíveis da pessoa, usadas na carga da semana do Planning: mostra o total da semana (ex.: **40h por semana**) e, embaixo, "8h/dia · seg a sex". Clicar abre a janela **Jornada**: horas por dia (atalhos 4h, 6h, 8h ou digitar — número sozinho é hora: "7,5" ou "7h30"), dias de trabalho (seg a dom) e o total da semana calculado na hora. Padrão de quem já existia: 8h, segunda a sexta. Vale também na sua própria linha;
 - **Ativar / desativar** — desativar bloqueia o login na hora;
 - **Excluir** — apaga a conta, depois de confirmar.
 
@@ -720,6 +721,8 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 ### Anexo — em andamento
 
 **Mudanças locais, ainda não commitadas na `main`:**
+
+- **Jornada das pessoas** (migration `20261210000000_jornada_pessoas.sql`, rollback em `supabase/rollbacks/`). Colunas `profiles.work_minutes_per_day` (padrão 480) e `profiles.work_days` (ISO, 1 = segunda; padrão seg a sex) e função `set_work_capacity` (só Admin). A pessoa continua mudando só apelido e foto. O total da semana é calculado (`weeklyCapacityMinutes` em `src/lib/work-capacity.ts`), descontando feriados/folgas quando o Planning informar. Etapa 1B do Planning semanal.
 
 - **Sprints antigas para revisar** (migration `20261209000000_sprints_antigas.sql`, rollback em `supabase/rollbacks/`). Tabela `app_settings` (linha única; todos leem, só Admin muda; `stale_sprint_months` começa em 3), colunas `sprints.review_kept_at`/`review_kept_by` (decisão de manter), `delete_sprint` passa a recusar sprint com tarefa concluída e função `review_old_sprints(_action, _sprint_ids, _justification)` para encerrar (`complete_sprint` + abertas ao backlog com o motivo), excluir ou manter várias de uma vez. Etapa 1A do Planning semanal. Sem a migration a tela de sprints continua abrindo, mas os botões do bloco de revisão falham: aplique a migration antes de publicar.
 

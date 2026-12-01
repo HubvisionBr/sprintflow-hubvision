@@ -18,7 +18,9 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Trash2, UserX, UserCheck } from "lucide-react";
+import { Pencil, Trash2, UserX, UserCheck } from "lucide-react";
+import { WorkCapacityDialog } from "@/components/WorkCapacityDialog";
+import { fetchCapacities, formatMinutesShort, type WorkCapacity } from "@/lib/work-capacity";
 import { toast } from "sonner";
 import { Navigate } from "react-router-dom";
 import { notifyError } from "@/lib/errors";
@@ -51,6 +53,16 @@ export default function AdminPanel() {
     },
     enabled: !!isAdmin,
   });
+
+  // Jornada de cada pessoa (banco sem a migration: a coluna mostra "—").
+  const { data: capacities, isError: capacityMissing } = useQuery({
+    queryKey: ["work-capacities"],
+    queryFn: fetchCapacities,
+    enabled: !!isAdmin,
+    meta: { silent: true },
+    retry: false,
+  });
+  const [editingCapacity, setEditingCapacity] = useState<{ id: string; label: string; capacity?: WorkCapacity } | null>(null);
 
   const deleteMutation = useMutation({
     mutationFn: async (userId: string) => {
@@ -120,6 +132,7 @@ export default function AdminPanel() {
                   <TableHead>Email</TableHead>
                   <TableHead>Perfil</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead>Jornada</TableHead>
                   <TableHead>Criado em</TableHead>
                   <TableHead className="text-right">Ações</TableHead>
                 </TableRow>
@@ -153,6 +166,28 @@ export default function AdminPanel() {
                         <Badge variant={u.is_active ? "default" : "destructive"}>
                           {u.is_active ? "Ativo" : "Inativo"}
                         </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {(() => {
+                          const c = capacities?.get(u.id);
+                          if (capacityMissing || !c) return <span className="text-muted-foreground">—</span>;
+                          const short = formatMinutesShort(c);
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setEditingCapacity({ id: u.id, label: u.email, capacity: c })}
+                              className="group flex items-center gap-2 whitespace-nowrap rounded-md text-left text-sm"
+                              title="Mudar jornada"
+                            >
+                              <span>
+                                <span className="font-medium tabular-nums">{short.weekly}</span>
+                                <span className="text-muted-foreground"> por semana</span>
+                                <span className="block text-xs text-muted-foreground">{short.detail}</span>
+                              </span>
+                              <Pencil className="h-3.5 w-3.5 text-muted-foreground opacity-60 transition-opacity group-hover:text-primary group-hover:opacity-100" />
+                            </button>
+                          );
+                        })()}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
                         {new Date(u.created_at).toLocaleDateString("pt-BR")}
@@ -214,6 +249,7 @@ export default function AdminPanel() {
           </div>
         )}
       </div>
+      <WorkCapacityDialog person={editingCapacity} onOpenChange={(v) => !v && setEditingCapacity(null)} />
     </AppLayout>
   );
 }
