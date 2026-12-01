@@ -760,6 +760,33 @@ export type Database = {
         }
         Relationships: []
       }
+      planning_transcripts: {
+        Row: {
+          content: string
+          created_by: string | null
+          file_name: string | null
+          planning_id: string
+          source: string
+          updated_at: string
+        }
+        Insert: {
+          content: string
+          created_by?: string | null
+          file_name?: string | null
+          planning_id: string
+          source: string
+          updated_at?: string
+        }
+        Update: {
+          content?: string
+          created_by?: string | null
+          file_name?: string | null
+          planning_id?: string
+          source?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       planning_capacity: {
         Row: {
           available_minutes: number

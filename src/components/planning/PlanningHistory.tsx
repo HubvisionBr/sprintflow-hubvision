@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SprintDetailDialog } from "@/components/sprints/SprintDetailDialog";
+import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
 import {
   PLANNING_STATUS_CLASS,
   PLANNING_STATUS_LABEL,
@@ -77,7 +78,8 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
                     <TableCell className={cn("text-right tabular-nums", s.unplanned > 0 ? "text-warning" : "text-muted-foreground")}>
                       {s.unplanned}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="whitespace-nowrap text-right">
+                      <PlanningPdfButton planning={p} size="sm" variant="ghost" label="Ata" />
                       {p.sprint_id && (
                         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => openSprint(p.sprint_id!)}>
                           Ver sprint

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, CheckCircle2, ClipboardList, History, Trash2, Users } from "lucide-react";
+import { CalendarCheck, CheckCircle2, ClipboardList, History, Mic, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -28,6 +28,8 @@ import { ReviewStep } from "@/components/planning/ReviewStep";
 import { DraftDialog } from "@/components/planning/DraftDialog";
 import { FinalizePlanningDialog } from "@/components/planning/FinalizePlanningDialog";
 import { PlanningHistory } from "@/components/planning/PlanningHistory";
+import { TranscriptStep } from "@/components/planning/TranscriptStep";
+import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
 import type { PlanningData, PlanningProject } from "@/components/planning/planning-context";
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -106,7 +108,7 @@ export default function Planning() {
 /** O planning em preparação: cabeçalho da semana e as três etapas. */
 function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; plannings: PlanningRow[] }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState("atividades");
+  const [tab, setTab] = useState("reuniao");
   const [editing, setEditing] = useState<{ draft: PlanningDraft | null; assignee?: string | null } | null>(null);
   const [finalizing, setFinalizing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -217,6 +219,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <PlanningPdfButton planning={planning} label="PDF da ata" />
             <Button variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="mr-1.5 h-4 w-4" /> Excluir planning
             </Button>
@@ -267,6 +270,9 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-auto w-full flex-wrap justify-start sm:w-auto">
+          <TabsTrigger value="reuniao" className="gap-1.5">
+            <Mic className="h-4 w-4" /> Reunião
+          </TabsTrigger>
           <TabsTrigger value="atividades" className="gap-1.5">
             <ClipboardList className="h-4 w-4" /> Atividades
             <StepCount n={own.length} />
@@ -280,6 +286,9 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
             {pending > 0 && <StepCount n={pending} warn />}
           </TabsTrigger>
         </TabsList>
+        <TabsContent value="reuniao" className="mt-4">
+          <TranscriptStep planningId={planning.id} />
+        </TabsContent>
         <TabsContent value="atividades" className="mt-4">
           <DraftsStep data={data} onEdit={(d) => setEditing({ draft: d })} onNew={() => setEditing({ draft: null })} />
         </TabsContent>
