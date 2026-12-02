@@ -125,6 +125,8 @@ export type FinalizeResult = {
   carried: number;
   to_backlog: number;
   people: number;
+  /** Entradas em projetos (responsável que não era da equipe). */
+  joined?: number;
 };
 
 export async function finalizePlanning(planningId: string) {
@@ -239,18 +241,45 @@ export async function fetchPlanningStats(sprintIds: string[]) {
 /** O rascunho entra na semana? (pendência mandada para o backlog não entra) */
 export const isIncluded = (d: Pick<PlanningDraft, "decision">) => d.decision !== "backlog";
 
-/** O que falta para o rascunho poder virar tarefa. Vazio = pronto. */
+/**
+ * O que falta para o rascunho poder virar tarefa. Vazio = pronto.
+ * Responsável fora do projeto NÃO é problema: ele entra no projeto ao finalizar.
+ */
 export function draftIssues(
   d: Pick<PlanningDraft, "title" | "project_id" | "assignee_id" | "decision">,
-  membersByProject: Map<string, Set<string>>
+  _membersByProject?: Map<string, Set<string>>
 ) {
   if (!isIncluded(d)) return [];
   const issues: string[] = [];
   if (d.title.trim().length < 2) issues.push("Sem título");
   if (!d.project_id) issues.push("Sem projeto");
   if (!d.assignee_id) issues.push("Sem responsável");
-  else if (d.project_id && !membersByProject.get(d.project_id)?.has(d.assignee_id)) issues.push("Responsável fora do projeto");
   return issues;
+}
+
+/** O responsável ainda não participa do projeto (vai entrar ao finalizar)? */
+export function joinsProject(
+  d: Pick<PlanningDraft, "project_id" | "assignee_id" | "decision">,
+  membersByProject: Map<string, Set<string>>
+) {
+  return isIncluded(d) && !!d.project_id && !!d.assignee_id && !membersByProject.get(d.project_id)?.has(d.assignee_id);
+}
+
+/** Quem entra em qual projeto ao finalizar (sem repetir pessoa + projeto). */
+export function projectJoins(
+  drafts: Pick<PlanningDraft, "project_id" | "assignee_id" | "decision">[],
+  membersByProject: Map<string, Set<string>>
+) {
+  const seen = new Set<string>();
+  const out: { userId: string; projectId: string }[] = [];
+  for (const d of drafts) {
+    if (!joinsProject(d, membersByProject)) continue;
+    const key = `${d.assignee_id}|${d.project_id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ userId: d.assignee_id!, projectId: d.project_id! });
+  }
+  return out;
 }
 
 export type PersonLoad = {

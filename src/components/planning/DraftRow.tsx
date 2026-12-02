@@ -1,8 +1,8 @@
-import { AlertCircle, Pencil, Trash2 } from "lucide-react";
+import { AlertCircle, Pencil, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { profileLabel } from "@/hooks/useProfiles";
-import { DRAFT_KIND_LABEL, draftIssues, type DraftKind, type PlanningDraft } from "@/lib/planning";
+import { DRAFT_KIND_LABEL, draftIssues, joinsProject, type DraftKind, type PlanningDraft } from "@/lib/planning";
 import { priorityColors, priorityLabels } from "@/lib/task-constants";
 import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/work-time";
@@ -23,7 +23,8 @@ export function DraftRow({
   onEdit: (d: PlanningDraft) => void;
   onDelete?: (d: PlanningDraft) => void;
 }) {
-  const issues = draftIssues(draft, data.membersByProject);
+  const issues = draftIssues(draft);
+  const joins = joinsProject(draft, data.membersByProject);
   const person = draft.assignee_id ? data.profileIndex.get(draft.assignee_id) : null;
   const project = draft.project_id ? data.projectName.get(draft.project_id) : null;
 
@@ -61,6 +62,11 @@ export function DraftRow({
           <span aria-hidden>·</span>
           <span className="tabular-nums">{draft.estimated_minutes != null ? formatMinutes(draft.estimated_minutes) : "sem tempo"}</span>
         </span>
+        {joins && (
+          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info">
+            <UserPlus className="h-3 w-3" /> {compact ? "Entra" : `${profileLabel(person)} entra`} no projeto {project} ao finalizar
+          </span>
+        )}
         {issues.length > 0 && (
           <span className="mt-1.5 flex flex-wrap gap-1">
             {issues.map((i) => (

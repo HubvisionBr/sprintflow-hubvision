@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLoads, draftIssues, loadTone, upcomingWeeks, weekLabel, workWeekDays } from "@/lib/planning";
+import { computeLoads, draftIssues, joinsProject, loadTone, projectJoins, upcomingWeeks, weekLabel, workWeekDays } from "@/lib/planning";
 import { getErrorMessage } from "@/lib/errors";
 
 const caps = new Map([
@@ -43,7 +43,14 @@ describe("o que falta no rascunho", () => {
     expect(draftIssues({ ...base, title: " " }, members)).toContain("Sem título");
     expect(draftIssues({ ...base, project_id: null }, members)).toContain("Sem projeto");
     expect(draftIssues({ ...base, assignee_id: null }, members)).toContain("Sem responsável");
-    expect(draftIssues({ ...base, assignee_id: "bob" }, members)).toEqual(["Responsável fora do projeto"]);
+    // Fora do projeto não é problema: entra no projeto ao finalizar.
+    expect(draftIssues({ ...base, assignee_id: "bob" }, members)).toEqual([]);
+    expect(joinsProject({ ...base, assignee_id: "bob" }, members)).toBe(true);
+    expect(joinsProject(base, members)).toBe(false);
+    expect(joinsProject({ ...base, assignee_id: "bob", decision: "backlog" }, members)).toBe(false);
+    expect(
+      projectJoins([{ ...base, assignee_id: "bob" }, { ...base, assignee_id: "bob" }, { ...base, assignee_id: "ana" }], members)
+    ).toEqual([{ userId: "bob", projectId: "p1" }]);
   });
 
   it("pendência que volta ao backlog não precisa de nada", () => {

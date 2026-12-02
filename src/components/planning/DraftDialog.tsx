@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MinutesInput } from "@/components/MinutesInput";
 import { profileLabel } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
@@ -64,14 +64,14 @@ export function DraftDialog({
     setTaskType(draft?.task_type ?? NONE);
   }, [open, draft, defaultAssignee]);
 
-  // Responsável: só quem participa do projeto escolhido.
-  const members = useMemo(() => {
-    if (projectId === NONE) return [];
-    const ids = [...(data.membersByProject.get(projectId) ?? [])];
-    return ids
-      .map((id) => data.profileIndex.get(id))
-      .filter((p): p is NonNullable<typeof p> => !!p && (p as { is_active?: boolean }).is_active !== false)
+  // Responsável: qualquer pessoa ativa da plataforma. Quem é do projeto aparece primeiro;
+  // quem não é entra na equipe do projeto ao finalizar o planning.
+  const { members, others } = useMemo(() => {
+    const inProject = projectId !== NONE ? data.membersByProject.get(projectId) ?? new Set<string>() : new Set<string>();
+    const people = [...data.profileIndex.values()]
+      .filter((p) => (p as { is_active?: boolean }).is_active !== false)
       .sort((a, b) => profileLabel(a).localeCompare(profileLabel(b), "pt-BR"));
+    return { members: people.filter((p) => inProject.has(p.id)), others: people.filter((p) => !inProject.has(p.id)) };
   }, [projectId, data.membersByProject, data.profileIndex]);
 
   const assigneeOutside = assigneeId !== NONE && projectId !== NONE && !members.some((m) => m.id === assigneeId);
@@ -173,31 +173,41 @@ export function DraftDialog({
 
             <div className="space-y-1.5">
               <Label>Responsável</Label>
-              <Select value={assigneeId} onValueChange={setAssigneeId} disabled={projectId === NONE}>
+              <Select value={assigneeId} onValueChange={setAssigneeId}>
                 <SelectTrigger>
-                  <SelectValue placeholder={projectId === NONE ? "Escolha o projeto antes" : "A definir"} />
+                  <SelectValue placeholder="A definir" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>A definir</SelectItem>
-                  {members.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {profileLabel(p)}
-                    </SelectItem>
-                  ))}
-                  {assigneeOutside && (
-                    <SelectItem value={assigneeId} disabled>
-                      {profileLabel(data.profileIndex.get(assigneeId))} (fora do projeto)
-                    </SelectItem>
+                  {members.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel className="text-xs text-muted-foreground">Do projeto</SelectLabel>
+                      {members.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {profileLabel(p)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )}
+                  {others.length > 0 && (
+                    <SelectGroup>
+                      <SelectLabel className="text-xs text-muted-foreground">
+                        {projectId === NONE ? "Pessoas" : "Outras pessoas · entram no projeto ao finalizar"}
+                      </SelectLabel>
+                      {others.map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {profileLabel(p)}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
                   )}
                 </SelectContent>
               </Select>
-              {projectId === NONE ? (
-                <p className="text-xs text-muted-foreground">Mostra só quem participa do projeto.</p>
-              ) : assigneeOutside ? (
-                <p className="text-xs text-destructive">Essa pessoa não participa do projeto. Adicione na equipe ou troque.</p>
-              ) : members.length === 0 ? (
-                <p className="text-xs text-warning">O projeto não tem ninguém na equipe.</p>
-              ) : null}
+              {assigneeOutside && (
+                <p className="text-xs text-info">
+                  {profileLabel(data.profileIndex.get(assigneeId))} não participa de {projectLabel}: entra no projeto ao finalizar o planning.
+                </p>
+              )}
             </div>
           </div>
 

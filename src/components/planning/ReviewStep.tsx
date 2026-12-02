@@ -50,17 +50,13 @@ export function ReviewStep({
   );
   const unassigned = included.filter((d) => !d.assignee_id);
 
-  // Quem participa de algum projeto e ficou sem nada na semana.
+  // Pessoas ativas da plataforma que ficaram sem nada na semana.
   const idle = useMemo(() => {
     const busy = new Set(loads.map((l) => l.userId));
-    const ids = new Set<string>();
-    for (const p of data.plannableProjects) for (const id of data.membersByProject.get(p.id) ?? []) ids.add(id);
-    return [...ids]
-      .filter((id) => !busy.has(id))
-      .map((id) => data.profileIndex.get(id))
-      .filter((p): p is NonNullable<typeof p> => !!p && (p as { is_active?: boolean }).is_active !== false)
+    return [...data.profileIndex.values()]
+      .filter((p) => !busy.has(p.id) && (p as { is_active?: boolean }).is_active !== false)
       .sort((a, b) => profileLabel(a).localeCompare(profileLabel(b), "pt-BR"));
-  }, [loads, data.plannableProjects, data.membersByProject, data.profileIndex]);
+  }, [loads, data.profileIndex]);
 
   if (!included.length) {
     return (

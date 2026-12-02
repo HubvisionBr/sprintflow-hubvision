@@ -19,6 +19,7 @@ import {
   draftIssues,
   finalizePlanning,
   isIncluded,
+  projectJoins,
   weekLabel,
 } from "@/lib/planning";
 import { SPRINT_QUERY_KEYS, datesOverlap, fetchTeamSprints, isSprintClosed } from "@/lib/team-sprints";
@@ -50,6 +51,7 @@ export function FinalizePlanningDialog({
       carried: inc.filter((d) => d.kind === "carryover").length,
       toBacklog: drafts.filter((d) => d.kind === "carryover" && !isIncluded(d)).length,
       pending: pending.length,
+      joins: projectJoins(inc, data.membersByProject),
       projects,
       people: loads.length,
       over: loads.filter((l) => l.tone === "over"),
@@ -81,7 +83,7 @@ export function FinalizePlanningDialog({
       toast.success(
         `Planning finalizado: ${total} ${total === 1 ? "tarefa" : "tarefas"} na semana ${weekLabel(planning.week_start)}. ${r.people} ${
           r.people === 1 ? "pessoa avisada" : "pessoas avisadas"
-        }.`
+        }${r.joined ? `, ${r.joined} ${r.joined === 1 ? "entrada" : "entradas"} em projetos` : ""}.`
       );
       onOpenChange(false);
     },
@@ -137,6 +139,21 @@ export function FinalizePlanningDialog({
             <p className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Nenhuma atividade para a semana.
             </p>
+          )}
+          {summary.joins.length > 0 && (
+            <div className="flex items-start gap-2 rounded-md border border-info/30 bg-info/5 px-3 py-2 text-sm text-info">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <p>Entram em projetos de que ainda não participam:</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+                  {summary.joins.map((j) => (
+                    <li key={`${j.userId}-${j.projectId}`}>
+                      {profileLabel(data.profileIndex.get(j.userId))} → {data.projectName.get(j.projectId) ?? "Projeto"}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           )}
           {summary.over.length > 0 && (
             <p className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-sm text-warning">
