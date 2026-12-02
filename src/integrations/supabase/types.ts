@@ -711,6 +711,12 @@ export type Database = {
       }
       planning_drafts: {
         Row: {
+          ai_evidence: string | null
+          ai_job_id: string | null
+          ai_note: string | null
+          ai_timestamp: string | null
+          review_status: string | null
+          source: string
           assignee_id: string | null
           created_at: string
           decision: string
@@ -727,6 +733,12 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          ai_evidence?: string | null
+          ai_job_id?: string | null
+          ai_note?: string | null
+          ai_timestamp?: string | null
+          review_status?: string | null
+          source?: string
           assignee_id?: string | null
           created_at?: string
           decision?: string
@@ -743,6 +755,12 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          ai_evidence?: string | null
+          ai_job_id?: string | null
+          ai_note?: string | null
+          ai_timestamp?: string | null
+          review_status?: string | null
+          source?: string
           assignee_id?: string | null
           created_at?: string
           decision?: string
@@ -813,6 +831,10 @@ export type Database = {
           enabled: boolean
           id: boolean
           key_hint: string | null
+          plan_base_url: string | null
+          plan_key_hint: string | null
+          plan_model: string
+          plan_provider: string
           transcribe_base_url: string | null
           transcribe_model: string
           transcribe_provider: string
@@ -823,6 +845,10 @@ export type Database = {
           enabled?: boolean
           id?: boolean
           key_hint?: string | null
+          plan_base_url?: string | null
+          plan_key_hint?: string | null
+          plan_model?: string
+          plan_provider?: string
           transcribe_base_url?: string | null
           transcribe_model?: string
           transcribe_provider?: string
@@ -833,6 +859,10 @@ export type Database = {
           enabled?: boolean
           id?: boolean
           key_hint?: string | null
+          plan_base_url?: string | null
+          plan_key_hint?: string | null
+          plan_model?: string
+          plan_provider?: string
           transcribe_base_url?: string | null
           transcribe_model?: string
           transcribe_provider?: string
@@ -918,6 +948,90 @@ export type Database = {
           status?: string
           storage_path?: string
           text?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_ai_jobs: {
+        Row: {
+          attempts: number
+          blocks_total: number
+          created_at: string
+          created_by: string | null
+          error: string | null
+          finished_at: string | null
+          id: string
+          model: string | null
+          planning_id: string
+          provider: string | null
+          replaced: number | null
+          status: string
+          suggestions: number | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          blocks_total?: number
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          model?: string | null
+          planning_id: string
+          provider?: string | null
+          replaced?: number | null
+          status?: string
+          suggestions?: number | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          blocks_total?: number
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          model?: string | null
+          planning_id?: string
+          provider?: string | null
+          replaced?: number | null
+          status?: string
+          suggestions?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_ai_blocks: {
+        Row: {
+          attempts: number
+          content: string
+          error: string | null
+          idx: number
+          job_id: string
+          result: Json | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          content: string
+          error?: string | null
+          idx: number
+          job_id: string
+          result?: Json | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          content?: string
+          error?: string | null
+          idx?: number
+          job_id?: string
+          result?: Json | null
+          status?: string
           updated_at?: string
         }
         Relationships: []
@@ -1211,6 +1325,10 @@ export type Database = {
         Returns: number
       }
       set_ai_transcribe_key: {
+        Args: { _key: string }
+        Returns: string
+      }
+      set_ai_plan_key: {
         Args: { _key: string }
         Returns: string
       }

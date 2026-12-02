@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -91,10 +91,12 @@ export function DraftDialog({
         task_type: taskType === NONE ? null : taskType,
       };
       if (!draft) return createDraft(data.planning.id, input);
+      // Salvar uma sugestão da IA conta como revisada.
+      const reviewed = draft.source === "ai" ? { review_status: "confirmed" } : {};
       if (fixed) {
-        return updateDraft(draft.id, { assignee_id: input.assignee_id, estimated_minutes: input.estimated_minutes, priority });
+        return updateDraft(draft.id, { assignee_id: input.assignee_id, estimated_minutes: input.estimated_minutes, priority, ...reviewed });
       }
-      return updateDraft(draft.id, input);
+      return updateDraft(draft.id, { ...input, ...reviewed });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["planning-drafts"] });
@@ -120,6 +122,21 @@ export function DraftDialog({
               </span>
             )}
           </DialogTitle>
+          {draft?.source === "ai" && (draft.ai_evidence || draft.ai_note) && (
+            <div className="space-y-1 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs">
+              <p className="flex items-center gap-1.5 font-medium text-primary">
+                <Sparkles className="h-3.5 w-3.5" /> Sugerida pela IA
+                {draft.review_status === "pending" ? " · a revisar (salvar confirma)" : " · revisada"}
+              </p>
+              {draft.ai_evidence && (
+                <p className="text-foreground">
+                  {draft.ai_timestamp && <span className="mr-1 font-mono text-muted-foreground">[{draft.ai_timestamp}]</span>}
+                  "{draft.ai_evidence}"
+                </p>
+              )}
+              {draft.ai_note && <p className="text-warning">{draft.ai_note}</p>}
+            </div>
+          )}
           <DialogDescription>
             {fixed
               ? "Tarefa que já existe: dá para mudar o responsável, o tempo e a prioridade."

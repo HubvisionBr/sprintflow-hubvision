@@ -150,7 +150,7 @@ export async function createDraft(planningId: string, input: DraftInput) {
   if (error) throw error;
 }
 
-export async function updateDraft(id: string, patch: Partial<DraftInput> & { decision?: string }) {
+export async function updateDraft(id: string, patch: Partial<DraftInput> & { decision?: string; review_status?: string }) {
   const { error } = await supabase.from("planning_drafts").update(patch).eq("id", id);
   if (error) throw error;
 }
@@ -246,11 +246,12 @@ export const isIncluded = (d: Pick<PlanningDraft, "decision">) => d.decision !==
  * Responsável fora do projeto NÃO é problema: ele entra no projeto ao finalizar.
  */
 export function draftIssues(
-  d: Pick<PlanningDraft, "title" | "project_id" | "assignee_id" | "decision">,
+  d: Pick<PlanningDraft, "title" | "project_id" | "assignee_id" | "decision"> & Partial<Pick<PlanningDraft, "source" | "review_status">>,
   _membersByProject?: Map<string, Set<string>>
 ) {
   if (!isIncluded(d)) return [];
   const issues: string[] = [];
+  if (d.source === "ai" && d.review_status === "pending") issues.push("A revisar");
   if (d.title.trim().length < 2) issues.push("Sem título");
   if (!d.project_id) issues.push("Sem projeto");
   if (!d.assignee_id) issues.push("Sem responsável");

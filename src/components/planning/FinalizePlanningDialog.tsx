@@ -130,7 +130,7 @@ export function FinalizePlanningDialog({
             <p className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                {summary.pending} {summary.pending === 1 ? "atividade está" : "atividades estão"} sem título, projeto ou responsável. Complete antes de
+                {summary.pending} {summary.pending === 1 ? "atividade está" : "atividades estão"} sem título, projeto ou responsável, ou são sugestões da IA ainda a revisar. Resolva antes de
                 finalizar.
               </span>
             </p>

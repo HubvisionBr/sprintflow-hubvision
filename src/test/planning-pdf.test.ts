@@ -13,7 +13,7 @@ const planning = {
 const d = (id: string, p: Partial<PlanningDraft>): PlanningDraft => ({
   id, planning_id: "pl", kind: "new", task_id: null, title: "Atividade", description: null, project_id: "p1",
   assignee_id: "ana", estimated_minutes: 120, priority: "medium", task_type: null, decision: "include",
-  created_at: id, updated_at: "", ...p,
+  created_at: id, updated_at: "", source: "manual", review_status: null, ai_evidence: null, ai_timestamp: null, ai_note: null, ai_job_id: null, ...p,
 });
 const drafts = [
   d("1", { title: "Ajustar tela de login do HoraPoint “com aspas” — e travessão 🚀", estimated_minutes: 480 }),

@@ -16,7 +16,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { notifyError } from "@/lib/errors";
-import { AI_PROVIDERS, fetchAiSettings, saveAiKey, saveAiSettings, testAiConnection, type AiProvider } from "@/lib/recording";
+import { AI_PROVIDERS, fetchAiSettings, saveAiKey, saveAiSettings, testAiConnection, type AiProvider, type AiSettings } from "@/lib/recording";
+import { DEFAULT_PLAN_MODEL, PLAN_PROVIDERS, saveAiPlanKey, type PlanProvider } from "@/lib/planning-ai";
 import { cn } from "@/lib/utils";
 
 /**
@@ -126,6 +127,7 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
               />
             </div>
 
+            <p className="text-sm font-semibold">1. Transcrição <span className="font-normal text-muted-foreground">(áudio → texto)</span></p>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>Fornecedor</Label>
@@ -214,6 +216,8 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
                 )}
               </div>
             </div>
+
+            <PlanSection settings={settings} onSaved={refresh} />
           </div>
         )}
 
@@ -227,5 +231,154 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Parte 2: a IA que lê a transcrição e monta as atividades. */
+function PlanSection({ settings, onSaved }: { settings: AiSettings; onSaved: () => void }) {
+  const [provider, setProvider] = useState<PlanProvider>("same");
+  const [model, setModel] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [key, setKey] = useState("");
+
+  useEffect(() => {
+    setProvider((settings.plan_provider as PlanProvider) ?? "same");
+    setModel(settings.plan_model ?? "");
+    setBaseUrl(settings.plan_base_url ?? "");
+  }, [settings.plan_provider, settings.plan_model, settings.plan_base_url]);
+
+  // Qual fornecedor vai valer de fato ("o mesmo" = o da transcrição).
+  const effective = (provider === "same" ? settings.transcribe_provider : provider) as Exclude<PlanProvider, "same">;
+  const effectiveLabel = PLAN_PROVIDERS.find((p) => p.value === effective)?.label ?? effective;
+  const suggestions = PLAN_PROVIDERS.find((p) => p.value === effective)?.models ?? [];
+  const defaultModel = DEFAULT_PLAN_MODEL[effective] ?? "";
+  const keySource = settings.plan_key_hint
+    ? `chave própria ${settings.plan_key_hint}`
+    : effective === settings.transcribe_provider && settings.key_hint
+      ? `a mesma chave da transcrição (${settings.key_hint})`
+      : "falta a chave";
+  const baseUrlInvalid = provider === "openai_compatible" && !/^https:\/\/\S+$/i.test(baseUrl.trim());
+  const changed =
+    provider !== settings.plan_provider ||
+    model.trim() !== (settings.plan_model ?? "") ||
+    (provider === "openai_compatible" ? baseUrl.trim() : null) !== (settings.plan_base_url ?? null);
+
+  const save = useMutation({
+    mutationFn: () =>
+      saveAiSettings({
+        plan_provider: provider,
+        plan_model: model.trim(),
+        plan_base_url: provider === "openai_compatible" ? baseUrl.trim() : null,
+      } as Partial<AiSettings>),
+    onSuccess: () => {
+      onSaved();
+      toast.success("Configuração salva.");
+    },
+    onError: (e) => notifyError(e),
+  });
+  const saveKey = useMutation({
+    mutationFn: (k: string) => saveAiPlanKey(k),
+    onSuccess: (hint) => {
+      onSaved();
+      setKey("");
+      toast.success(hint ? "Chave guardada no cofre." : "Chave própria removida.");
+    },
+    onError: (e) => notifyError(e),
+  });
+
+  return (
+    <div className="space-y-3 border-t pt-4">
+      <p className="text-sm font-semibold">
+        2. Montar as atividades <span className="font-normal text-muted-foreground">(texto → sugestões)</span>
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label>Fornecedor</Label>
+          <Select
+            value={provider}
+            onValueChange={(v) => {
+              setProvider(v as PlanProvider);
+              setModel("");
+            }}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PLAN_PROVIDERS.map((p) => (
+                <SelectItem key={p.value} value={p.value}>
+                  {p.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ai-plan-model">Modelo</Label>
+          <Input
+            id="ai-plan-model"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            placeholder={defaultModel ? `Padrão: ${defaultModel}` : "Nome do modelo"}
+          />
+        </div>
+      </div>
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {suggestions.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setModel(m.id)}
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-xs transition-colors",
+                (model || defaultModel) === m.id ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:border-primary/50"
+              )}
+            >
+              {m.id} <span className="opacity-70">· {m.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {provider === "openai_compatible" && (
+        <div className="space-y-1.5">
+          <Label htmlFor="ai-plan-url">Endereço da API</Label>
+          <Input id="ai-plan-url" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.groq.com/openai/v1" />
+          {baseUrlInvalid && <p className="text-xs text-destructive">Use um endereço que começa com https://</p>}
+        </div>
+      )}
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+        Vai usar: <strong className="text-foreground">{effectiveLabel}</strong> · {model.trim() || defaultModel || "escolha o modelo"} · {keySource}.
+      </p>
+      <div className="flex justify-end">
+        <Button variant="outline" size="sm" disabled={!changed || baseUrlInvalid || save.isPending} onClick={() => save.mutate()}>
+          {save.isPending ? "Salvando..." : "Salvar"}
+        </Button>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="ai-plan-key" className="flex flex-wrap items-center gap-1.5">
+          <KeyRound className="h-3.5 w-3.5" /> Chave própria
+          <span className="font-normal text-muted-foreground">(só se for outro fornecedor ou outra conta)</span>
+        </Label>
+        <div className="flex gap-2">
+          <Input
+            id="ai-plan-key"
+            type="password"
+            autoComplete="off"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder={settings.plan_key_hint ? `Guardada: ${settings.plan_key_hint}` : "Cole a chave aqui"}
+          />
+          <Button onClick={() => saveKey.mutate(key)} disabled={key.trim().length < 8 || saveKey.isPending}>
+            Salvar
+          </Button>
+        </div>
+        {settings.plan_key_hint && (
+          <button type="button" className="text-xs text-destructive hover:underline" onClick={() => saveKey.mutate("")} disabled={saveKey.isPending}>
+            Remover chave própria
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

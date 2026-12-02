@@ -41,6 +41,7 @@ import {
 } from "@/lib/transcript";
 import { cn } from "@/lib/utils";
 import { RecordingPanel } from "@/components/planning/RecordingPanel";
+import { AiSuggestPanel } from "@/components/planning/AiSuggestPanel";
 
 const intFmt = new Intl.NumberFormat("pt-BR");
 
@@ -48,7 +49,15 @@ const intFmt = new Intl.NumberFormat("pt-BR");
  * Etapa "Reunião": a transcrição da reunião do planning. Cola o texto ou sobe o arquivo do
  * Meet (.txt, .vtt, .docx) ou sobe a gravação (vídeo/áudio) para a IA transcrever. Só o Admin vê.
  */
-export function TranscriptStep({ planningId, onOpenAiSettings }: { planningId: string; onOpenAiSettings: () => void }) {
+export function TranscriptStep({
+  planningId,
+  onOpenAiSettings,
+  onGoToActivities,
+}: {
+  planningId: string;
+  onOpenAiSettings: () => void;
+  onGoToActivities: () => void;
+}) {
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -149,6 +158,7 @@ export function TranscriptStep({ planningId, onOpenAiSettings }: { planningId: s
   return (
     <div className="space-y-3">
       {fileInput}
+      <AiSuggestPanel planningId={planningId} onOpenAiSettings={onOpenAiSettings} onGoToActivities={onGoToActivities} />
       <RecordingPanel planningId={planningId} onOpenAiSettings={onOpenAiSettings} />
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">

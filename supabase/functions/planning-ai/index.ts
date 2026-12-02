@@ -1,0 +1,382 @@
+import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import Anthropic from "npm:@anthropic-ai/sdk@^0.136.0";
+import {
+  ACTIVITY_SCHEMA,
+  DEFAULT_PLAN_MODEL,
+  SYSTEM_PROMPT,
+  blockPrompt,
+  dedupeByTitle,
+  fold,
+  mergePrompt,
+  parseJsonLoose,
+  readActivities,
+  splitBlocks,
+  toDraft,
+  type Activity,
+  type Person,
+  type PromptContext,
+  type Provider,
+} from "./logic.ts";
+
+/**
+ * A IA lê a transcrição da reunião do planning e sugere as atividades da semana.
+ *
+ *   start → Admin clicou em "Gerar atividades com IA": corta a transcrição em blocos
+ *           (~30 min de conversa), cria o pedido e já começa a ler.
+ *   cron  → pg_cron a cada minuto continua a fila (um bloco por vez).
+ *   run   → Admin: "continuar agora".
+ *   Quando todos os blocos ficam prontos: junta, tira repetidas, casa projeto e pessoa e
+ *   grava as sugestões ("a revisar"), trocando as sugestões anteriores ainda não revisadas.
+ *
+ * Fornecedor e modelo vêm de ai_settings (parte "Montar as atividades"); a chave, do cofre.
+ * `verify_jwt = false` em supabase/config.toml: a autenticação é feita aqui dentro.
+ */
+
+// Só começa uma chamada nova à IA nos primeiros 30 s: cada chamada pode levar até ~110 s
+// e a função é cortada em ~150 s. O resto fica para o próximo minuto (pg_cron).
+const START_WINDOW_MS = 30_000;
+const MAX_MERGE_CANDIDATES = 150;
+const OPENAI_URL = "https://api.openai.com/v1";
+const GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta";
+// Modelos Claude com recusa resolvida no servidor (fallbacks: "default").
+const CLAUDE_WITH_FALLBACK = ["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"];
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+type PlanConfig = { provider: Provider; model: string; baseUrl: string | null; apiKey: string };
+
+// ------------------------------------------------------------
+// Configuração
+// ------------------------------------------------------------
+
+async function loadConfig(admin: SupabaseClient): Promise<{ enabled: boolean; cfg: PlanConfig | null; problem: string | null }> {
+  const { data: s, error } = await admin.from("ai_settings").select("*").maybeSingle();
+  if (error || !s) throw new Error("Configuração da IA não encontrada (falta a migration 20261216000000?).");
+  const same = s.plan_provider === "same";
+  const provider = (same ? s.transcribe_provider : s.plan_provider) as Provider;
+  const model = (s.plan_model as string)?.trim() || DEFAULT_PLAN_MODEL[provider];
+  const baseUrl = same ? s.transcribe_base_url : s.plan_base_url;
+  const { data: ownKey } = await admin.rpc("ai_plan_key");
+  let apiKey = (ownKey as string | null) ?? null;
+  if (!apiKey && provider === s.transcribe_provider) {
+    const { data: tKey } = await admin.rpc("ai_transcribe_key");
+    apiKey = (tKey as string | null) ?? null;
+  }
+  let problem: string | null = null;
+  if (!model) problem = "Escolha o modelo em Configuração da IA › Montar as atividades.";
+  else if (!apiKey) problem = "Salve a chave da IA que monta as atividades.";
+  else if (provider === "openai_compatible" && !/^https:\/\//i.test(baseUrl ?? "")) problem = "Informe o endereço da API do fornecedor.";
+  return { enabled: !!s.enabled, cfg: problem ? null : { provider, model, baseUrl, apiKey: apiKey! }, problem };
+}
+
+// ------------------------------------------------------------
+// Chamada à IA (uma pergunta, resposta em JSON)
+// ------------------------------------------------------------
+
+async function failure(res: Response, who: string) {
+  const detail = (await res.text().catch(() => "")).slice(0, 300);
+  if (res.status === 401 || res.status === 403) return new Error(`${who} recusou a chave (${res.status}).`);
+  if (res.status === 429) return new Error(`${who} pediu para esperar (limite de uso ou sem crédito).`);
+  return new Error(`${who} respondeu ${res.status}${detail ? `: ${detail}` : ""}`);
+}
+
+async function askJson(cfg: PlanConfig, user: string): Promise<unknown> {
+  if (cfg.provider === "anthropic") {
+    const client = new Anthropic({ apiKey: cfg.apiKey, timeout: 110_000, maxRetries: 1 });
+    const params = {
+      model: cfg.model,
+      max_tokens: 16000,
+      system: SYSTEM_PROMPT,
+      messages: [{ role: "user" as const, content: user }],
+      output_config: { format: { type: "json_schema" as const, schema: ACTIVITY_SCHEMA } },
+    };
+    try {
+      // Com os modelos que aceitam, uma recusa é refeita no servidor por outro modelo.
+      const msg = CLAUDE_WITH_FALLBACK.includes(cfg.model)
+        ? await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } as never)
+        : await client.messages.create(params as never);
+      const m = msg as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
+      if (m.stop_reason === "refusal") throw new Error("O Claude recusou este trecho da reunião.");
+      if (m.stop_reason === "max_tokens") throw new Error("A resposta do Claude ficou grande demais para este trecho.");
+      const text = m.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
+      return parseJsonLoose(text);
+    } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+        throw new Error("O Claude recusou a chave. Confira a chave da IA.");
+      }
+      if (e instanceof Anthropic.RateLimitError) throw new Error("O Claude pediu para esperar (limite de uso).");
+      if (e instanceof Anthropic.APIError) throw new Error(`O Claude respondeu ${e.status}: ${e.message.slice(0, 200)}`);
+      throw e;
+    }
+  }
+
+  if (cfg.provider === "google") {
+    const res = await fetch(`${GOOGLE_URL}/models/${encodeURIComponent(cfg.model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+      }),
+      signal: AbortSignal.timeout(110_000),
+    });
+    if (!res.ok) throw await failure(res, "O Google");
+    const data = await res.json();
+    const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+    return parseJsonLoose(text);
+  }
+
+  // OpenAI e compatíveis: chat/completions. Na OpenAI, com o esquema; nos outros, só "JSON".
+  const base = cfg.provider === "openai" ? OPENAI_URL : (cfg.baseUrl ?? "").replace(/\/+$/, "");
+  const res = await fetch(`${base}/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${cfg.apiKey}` },
+    body: JSON.stringify({
+      model: cfg.model,
+      temperature: 0.2,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: user },
+      ],
+      response_format:
+        cfg.provider === "openai"
+          ? { type: "json_schema", json_schema: { name: "atividades", strict: true, schema: ACTIVITY_SCHEMA } }
+          : { type: "json_object" },
+    }),
+    signal: AbortSignal.timeout(110_000),
+  });
+  if (!res.ok) throw await failure(res, cfg.provider === "openai" ? "A OpenAI" : "O fornecedor");
+  const data = await res.json();
+  return parseJsonLoose(String(data?.choices?.[0]?.message?.content ?? ""));
+}
+
+// ------------------------------------------------------------
+// Contexto do planning (projetos, pessoas, o que já está no planning)
+// ------------------------------------------------------------
+
+async function loadContext(admin: SupabaseClient, planningId: string) {
+  const [{ data: p }, { data: projects }, { data: profiles }, { data: drafts }] = await Promise.all([
+    admin.from("weekly_plannings").select("id, week_start, notes, status").eq("id", planningId).maybeSingle(),
+    admin.from("projects").select("id, name, project_type, status"),
+    admin.from("profiles").select("id, display_name, email, is_active"),
+    admin.from("planning_drafts").select("title, source, review_status, decision").eq("planning_id", planningId),
+  ]);
+  if (!p) throw new Error("Planning não encontrado.");
+  const start = new Date(`${p.week_start}T12:00:00Z`);
+  const end = new Date(start.getTime() + 4 * 86_400_000);
+  const dm = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  const people: Person[] = (profiles ?? [])
+    .filter((x) => x.is_active !== false)
+    .map((x) => ({ id: x.id, name: (x.display_name || x.email || "").trim(), email: x.email }))
+    .filter((x) => x.name);
+  const ctx: PromptContext = {
+    weekLabel: `${dm(start)} a ${dm(end)}`,
+    notes: p.notes,
+    projects: (projects ?? []).filter((x) => x.project_type !== "log" && (x.status ?? "active") === "active").map((x) => ({ id: x.id, name: x.name })),
+    people,
+    // Fica de fora o que vai ser trocado (sugestões da IA ainda a revisar).
+    existingTitles: (drafts ?? [])
+      .filter((d) => d.decision !== "backlog" && !(d.source === "ai" && d.review_status === "pending"))
+      .map((d) => d.title)
+      .slice(0, 200),
+  };
+  return { planning: p, ctx };
+}
+
+// ------------------------------------------------------------
+// Fila
+// ------------------------------------------------------------
+
+async function processBlock(admin: SupabaseClient, cfg: PlanConfig, block: { job_id: string; idx: number; content: string; attempts: number }) {
+  const { data: job } = await admin.from("planning_ai_jobs").select("planning_id, blocks_total").eq("id", block.job_id).maybeSingle();
+  if (!job) return;
+  try {
+    const { ctx } = await loadContext(admin, job.planning_id);
+    const activities = readActivities(await askJson(cfg, blockPrompt(ctx, block.content, block.idx, job.blocks_total)));
+    await admin
+      .from("planning_ai_blocks")
+      .update({ status: "done", result: activities, error: null, updated_at: new Date().toISOString() })
+      .eq("job_id", block.job_id)
+      .eq("idx", block.idx);
+  } catch (e) {
+    const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+    console.error("planning-ai block", block.job_id, block.idx, message);
+    await admin
+      .from("planning_ai_blocks")
+      .update({ status: "error", error: message, updated_at: new Date().toISOString() })
+      .eq("job_id", block.job_id)
+      .eq("idx", block.idx);
+    if (block.attempts >= 3) {
+      await admin
+        .from("planning_ai_jobs")
+        .update({ status: "error", error: `A parte ${block.idx + 1} da reunião falhou 3 vezes: ${message}`, finished_at: new Date().toISOString() })
+        .eq("id", block.job_id);
+    }
+  }
+}
+
+/** Todos os blocos prontos → junta, casa nomes e grava as sugestões. */
+async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) {
+  // Marca "juntando" só se ninguém pegou antes (evita gravar duas vezes).
+  const { data: claimed } = await admin
+    .from("planning_ai_jobs")
+    .update({ status: "merging", updated_at: new Date().toISOString(), attempts: 1 })
+    .eq("id", jobId)
+    .eq("status", "queued")
+    .select("id, planning_id")
+    .maybeSingle();
+  if (!claimed) return;
+  try {
+    const { data: blocks } = await admin.from("planning_ai_blocks").select("result").eq("job_id", jobId).order("idx");
+    const candidates = (blocks ?? []).flatMap((b) => (Array.isArray(b.result) ? (b.result as Activity[]) : []));
+    const { planning, ctx } = await loadContext(admin, claimed.planning_id);
+    if (planning.status !== "preparing") throw new Error("O planning já foi finalizado: as sugestões não foram gravadas.");
+
+    let merged: Activity[] = dedupeByTitle(candidates);
+    if (candidates.length > 1 && candidates.length <= MAX_MERGE_CANDIDATES) {
+      try {
+        const out = readActivities(await askJson(cfg, mergePrompt(ctx, candidates)));
+        if (out.length) merged = dedupeByTitle(out);
+      } catch (e) {
+        console.error("planning-ai merge (usando a junção simples)", e);
+      }
+    }
+
+    // Não repete o que já está no planning (manual, confirmado ou pendência).
+    const taken = new Set(ctx.existingTitles.map(fold));
+    const rows = merged
+      .filter((a) => !taken.has(fold(a.titulo)))
+      .map((a) => ({
+        ...toDraft(a, ctx),
+        planning_id: claimed.planning_id,
+        kind: "new",
+        source: "ai",
+        review_status: "pending",
+        ai_job_id: jobId,
+      }));
+
+    // Troca só as sugestões da IA ainda não revisadas.
+    const { count: replaced } = await admin
+      .from("planning_drafts")
+      .delete({ count: "exact" })
+      .eq("planning_id", claimed.planning_id)
+      .eq("source", "ai")
+      .eq("review_status", "pending");
+    if (rows.length) {
+      const { error } = await admin.from("planning_drafts").insert(rows);
+      if (error) throw error;
+    }
+    await admin
+      .from("planning_ai_jobs")
+      .update({ status: "done", suggestions: rows.length, replaced: replaced ?? 0, finished_at: new Date().toISOString(), error: null })
+      .eq("id", jobId);
+  } catch (e) {
+    const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+    console.error("planning-ai finish", jobId, message);
+    await admin.from("planning_ai_jobs").update({ status: "error", error: message, finished_at: new Date().toISOString() }).eq("id", jobId);
+  }
+}
+
+async function runQueue(admin: SupabaseClient, cfg: PlanConfig) {
+  const started = Date.now();
+  let processed = 0;
+  while (Date.now() - started < START_WINDOW_MS) {
+    const { data, error } = await admin.rpc("claim_ai_block");
+    if (error) throw error;
+    const block = (data as { job_id: string; idx: number; content: string; attempts: number }[] | null)?.[0];
+    if (!block) break;
+    await processBlock(admin, cfg, block);
+    processed++;
+  }
+  // Pedidos com todos os blocos prontos (ou "juntando" que travou) → finalizar.
+  const { data: jobs } = await admin.from("planning_ai_jobs").select("id, status, updated_at").in("status", ["queued", "merging"]);
+  for (const j of jobs ?? []) {
+    if (Date.now() - started > START_WINDOW_MS) break;
+    if (j.status === "merging") {
+      if (Date.now() - new Date(j.updated_at).getTime() < 3 * 60_000) continue;
+      await admin.from("planning_ai_jobs").update({ status: "queued" }).eq("id", j.id).eq("status", "merging");
+    }
+    const { data: blocks } = await admin.from("planning_ai_blocks").select("status").eq("job_id", j.id);
+    if ((blocks ?? []).length && (blocks ?? []).every((b) => b.status === "done")) await finishJob(admin, cfg, j.id);
+  }
+  return { processed };
+}
+
+// ------------------------------------------------------------
+// Entrada
+// ------------------------------------------------------------
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  let body: { mode?: string; planning_id?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "JSON inválido no corpo da requisição." }, 400);
+  }
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+  if (body.mode === "cron") {
+    const secret = req.headers.get("x-cron-secret");
+    const { data: ok } = secret ? await admin.rpc("verify_planning_ai_cron_secret", { _secret: secret }) : { data: false };
+    if (!ok) return json({ error: "Não autorizado." }, 401);
+    try {
+      const { enabled, cfg } = await loadConfig(admin);
+      if (!enabled || !cfg) return json({ status: "skipped" });
+      return json(await runQueue(admin, cfg));
+    } catch (e) {
+      console.error("planning-ai cron", e);
+      return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    }
+  }
+
+  if (body.mode !== "start" && body.mode !== "run") return json({ error: 'Use "mode": "cron", "start" ou "run".' }, 400);
+  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "Não autorizado." }, 401);
+  const { data: userData, error: userErr } = await admin.auth.getUser(token);
+  if (userErr || !userData.user) return json({ error: "Não autorizado." }, 401);
+  const { data: isAdmin } = await admin.rpc("has_role", { _user_id: userData.user.id, _role: "admin" });
+  if (!isAdmin) return json({ error: "Apenas administradores." }, 403);
+
+  try {
+    const { enabled, cfg, problem } = await loadConfig(admin);
+    if (!enabled) return json({ error: "A IA está desligada. Ligue em Configuração da IA." }, 400);
+    if (!cfg) return json({ error: problem }, 400);
+
+    if (body.mode === "start") {
+      if (!body.planning_id) return json({ error: "Informe o planning." }, 400);
+      const { data: p } = await admin.from("weekly_plannings").select("status").eq("id", body.planning_id).maybeSingle();
+      if (!p || p.status !== "preparing") return json({ error: "Só dá para gerar atividades num planning em preparação." }, 400);
+      const { data: t } = await admin.from("planning_transcripts").select("content").eq("planning_id", body.planning_id).maybeSingle();
+      if (!t?.content?.trim()) return json({ error: "Este planning ainda não tem transcrição." }, 400);
+      const blocks = splitBlocks(t.content);
+      // Um pedido por vez: o anterior (se ainda rodando) é cancelado.
+      await admin
+        .from("planning_ai_jobs")
+        .update({ status: "error", error: "Substituído por um pedido novo.", finished_at: new Date().toISOString() })
+        .eq("planning_id", body.planning_id)
+        .in("status", ["queued", "merging"]);
+      const { data: job, error: jobErr } = await admin
+        .from("planning_ai_jobs")
+        .insert({ planning_id: body.planning_id, blocks_total: blocks.length, provider: cfg.provider, model: cfg.model, created_by: userData.user.id })
+        .select("id")
+        .single();
+      if (jobErr) throw jobErr;
+      const { error: bErr } = await admin.from("planning_ai_blocks").insert(blocks.map((content, idx) => ({ job_id: job.id, idx, content })));
+      if (bErr) throw bErr;
+      // A leitura começa no próximo minuto (pg_cron), sem prender a tela.
+      return json({ status: "ok", job_id: job.id, blocks: blocks.length });
+    }
+
+    return json({ status: "ok", ...(await runQueue(admin, cfg)) });
+  } catch (e) {
+    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  }
+});

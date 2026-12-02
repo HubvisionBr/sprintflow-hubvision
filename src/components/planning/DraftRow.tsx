@@ -1,4 +1,4 @@
-import { AlertCircle, Pencil, Trash2, UserPlus } from "lucide-react";
+import { AlertCircle, Check, Pencil, Sparkles, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UserAvatar } from "@/components/UserAvatar";
 import { profileLabel } from "@/hooks/useProfiles";
@@ -15,6 +15,7 @@ export function DraftRow({
   compact,
   onEdit,
   onDelete,
+  onConfirm,
 }: {
   draft: PlanningDraft;
   data: PlanningData;
@@ -22,6 +23,8 @@ export function DraftRow({
   compact?: boolean;
   onEdit: (d: PlanningDraft) => void;
   onDelete?: (d: PlanningDraft) => void;
+  /** Confirmar sugestão da IA (aparece só nas que estão a revisar). */
+  onConfirm?: (d: PlanningDraft) => void;
 }) {
   const issues = draftIssues(draft);
   const joins = joinsProject(draft, data.membersByProject);
@@ -38,6 +41,16 @@ export function DraftRow({
       <button type="button" onClick={() => onEdit(draft)} className="min-w-0 flex-1 text-left">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium group-hover:text-primary">{draft.title || "Sem título"}</span>
+          {draft.source === "ai" && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[11px] font-medium",
+                draft.review_status === "pending" ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-muted text-muted-foreground"
+              )}
+            >
+              <Sparkles className="h-3 w-3" /> {draft.review_status === "pending" ? "Sugerida pela IA" : "IA · revisada"}
+            </span>
+          )}
           {draft.kind !== "new" && (
             <span className="rounded-full border border-info/30 bg-info/10 px-1.5 py-0 text-[11px] font-medium text-info">
               {DRAFT_KIND_LABEL[draft.kind as DraftKind]}
@@ -62,6 +75,14 @@ export function DraftRow({
           <span aria-hidden>·</span>
           <span className="tabular-nums">{draft.estimated_minutes != null ? formatMinutes(draft.estimated_minutes) : "sem tempo"}</span>
         </span>
+        {draft.source === "ai" && !compact && draft.ai_evidence && (
+          <span className="mt-1 block truncate text-xs italic text-muted-foreground" title={draft.ai_evidence}>
+            {draft.ai_timestamp && <span className="mr-1 font-mono not-italic">[{draft.ai_timestamp}]</span>}"{draft.ai_evidence}"
+          </span>
+        )}
+        {draft.source === "ai" && draft.ai_note && (
+          <span className="mt-1 block text-[11px] text-warning">{draft.ai_note}</span>
+        )}
         {joins && (
           <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-info/30 bg-info/10 px-1.5 text-[11px] font-medium text-info">
             <UserPlus className="h-3 w-3" /> {compact ? "Entra" : `${profileLabel(person)} entra`} no projeto {project} ao finalizar
@@ -81,6 +102,11 @@ export function DraftRow({
         {priorityLabels[draft.priority] ?? draft.priority}
       </span>
       <div className="flex shrink-0 items-center">
+        {onConfirm && draft.source === "ai" && draft.review_status === "pending" && (
+          <Button variant="ghost" size="icon" className="h-7 w-7 text-primary" aria-label="Confirmar sugestão" title="Confirmar sugestão" onClick={() => onConfirm(draft)}>
+            <Check className="h-4 w-4" />
+          </Button>
+        )}
         <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Editar atividade" onClick={() => onEdit(draft)}>
           <Pencil className="h-3.5 w-3.5" />
         </Button>
