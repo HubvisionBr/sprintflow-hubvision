@@ -48,10 +48,11 @@ if (!res.ok) {
 
 const results = body.results ?? body.tasks ?? [];
 const count = (r) => results.filter((x) => x.result === r).length;
+if (body.project) console.log(`Projeto: ${body.project.name} (id ${body.project.id})${body.sprint ? ` · sprint ${body.sprint.title}` : " · sem sprint (backlog do projeto)"}`);
 console.log(`Pronto: ${count("created")} criada(s), ${count("updated")} atualizada(s), ${count("error")} com erro.`);
 for (const r of results) {
   const mark = r.result === "error" ? "ERRO" : r.result === "updated" ? "atualizada" : "criada";
-  console.log(`- [${mark}] ${r.title}${r.error ? ` -> ${r.error}` : ""}`);
+  console.log(`- [${mark}]${r.key ? ` ${r.key}` : ""} ${r.title}${r.error ? ` -> ${r.error}` : ""}${r.id ? ` (id ${r.id})` : ""}`);
 }
 if (!results.length) console.log(JSON.stringify(body, null, 2));
 if (count("error")) process.exit(2);
