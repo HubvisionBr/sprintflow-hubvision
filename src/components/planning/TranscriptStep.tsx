@@ -1,364 +1,211 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
-import { ClipboardPaste, FileText, FileUp, RefreshCw, Search, Trash2 } from "lucide-react";
+import { FolderKanban, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { notifyError } from "@/lib/errors";
-import {
-  TRANSCRIPT_ACCEPT,
-  TRANSCRIPT_SOURCE_LABEL,
-  countWords,
-  deleteTranscript,
-  fetchTranscript,
-  fold,
-  lastTimestamp,
-  readTranscriptFile,
-  saveTranscript,
-} from "@/lib/transcript";
-import { cn } from "@/lib/utils";
-import { RecordingPanel } from "@/components/planning/RecordingPanel";
-import { AiSuggestPanel } from "@/components/planning/AiSuggestPanel";
-
-const intFmt = new Intl.NumberFormat("pt-BR");
+import { updatePlanning } from "@/lib/planning";
+import { fetchTranscripts } from "@/lib/transcript";
+import { fetchAiSettings, fetchRecordings } from "@/lib/recording";
+import { fetchAiJobs } from "@/lib/planning-ai";
+import { buildTopics, moveInAgenda, topicState } from "@/lib/meeting";
+import { MeetingTopicCard } from "@/components/planning/MeetingTopicCard";
+import type { PlanningData } from "@/components/planning/planning-context";
 
 /**
- * Etapa "Reunião": a transcrição da reunião do planning. Cola o texto ou sobe o arquivo do
- * Meet (.txt, .vtt, .docx) ou sobe a gravação (vídeo/áudio) para a IA transcrever. Só o Admin vê.
+ * Etapa "Reunião": a reunião é dividida por projeto (a pauta). Cada projeto tem a sua
+ * transcrição, em partes: gravação transcrita pela IA, arquivo (.txt, .vtt, .docx) ou texto
+ * colado. Quando a transcrição de um projeto fica pronta, a IA lê e sugere as atividades
+ * dele. Só o Admin vê.
  */
 export function TranscriptStep({
-  planningId,
+  data,
   onOpenAiSettings,
   onGoToActivities,
 }: {
-  planningId: string;
+  data: PlanningData;
   onOpenAiSettings: () => void;
   onGoToActivities: () => void;
 }) {
   const queryClient = useQueryClient();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [pasteOpen, setPasteOpen] = useState(false);
-  const [pasted, setPasted] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [search, setSearch] = useState("");
+  const planning = data.planning;
+  const planningId = planning.id;
+  const preparing = planning.status === "preparing";
+  const agenda = useMemo(() => planning.agenda ?? [], [planning.agenda]);
+  const [adding, setAdding] = useState("");
+  // Algum projeto esperando a IA começar a ler (atualizado a cada render, lido pelo polling).
+  const waitingRef = useRef(false);
 
-  const { data: transcript, isPending } = useQuery({
-    queryKey: ["planning-transcript", planningId],
-    queryFn: () => fetchTranscript(planningId),
+  const { data: ai } = useQuery({ queryKey: ["ai-settings"], queryFn: fetchAiSettings, meta: { silent: true }, retry: false });
+  const aiEnabled = !!ai?.enabled;
+
+  const { data: recordings = [], isPending: recPending } = useQuery({
+    queryKey: ["planning-recordings", planningId],
+    queryFn: () => fetchRecordings(planningId),
     meta: { silent: true },
     retry: false,
+    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "queued") ? 10_000 : false),
+  });
+  const transcribing = recordings.some((r) => r.status === "queued");
+
+  const { data: parts = [], isPending: partsPending } = useQuery({
+    queryKey: ["planning-transcripts", planningId],
+    queryFn: () => fetchTranscripts(planningId),
+    meta: { silent: true },
+    retry: false,
+    refetchInterval: transcribing ? 10_000 : false,
   });
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["planning-transcript", planningId] });
-
-  const save = useMutation({
-    mutationFn: (input: Parameters<typeof saveTranscript>[1]) => saveTranscript(planningId, input),
-    onSuccess: () => {
-      refresh();
-      setPasteOpen(false);
-      setPasted("");
-      toast.success("Transcrição salva.");
+  const { data: jobs = [] } = useQuery({
+    queryKey: ["planning-ai-jobs", planningId],
+    queryFn: () => fetchAiJobs(planningId),
+    meta: { silent: true },
+    retry: false,
+    refetchInterval: (q) => {
+      const running = q.state.data?.some((j) => ["queued", "merging"].includes(j.status));
+      return running || transcribing || waitingRef.current ? 8_000 : false;
     },
-    onError: (e) => notifyError(e),
   });
 
-  const remove = useMutation({
-    mutationFn: () => deleteTranscript(planningId),
-    onSuccess: () => {
-      refresh();
-      toast.success("Transcrição excluída.");
-    },
-    onError: (e) => notifyError(e),
-  });
+  const topics = useMemo(
+    () => buildTopics({ agenda, projectName: data.projectName, parts, recordings, jobs }),
+    [agenda, data.projectName, parts, recordings, jobs]
+  );
+  waitingRef.current = preparing && topics.some((t) => topicState(t, aiEnabled) === "waiting_ai");
 
-  const [reading, setReading] = useState(false);
-  const onFile = async (file: File | undefined) => {
-    if (!file) return;
-    setReading(true);
-    try {
-      const content = await readTranscriptFile(file);
-      save.mutate({ source: "file", file_name: file.name, content });
-    } catch (e) {
-      notifyError(e, "Não foi possível ler o arquivo.");
-    } finally {
-      setReading(false);
-      if (fileRef.current) fileRef.current.value = "";
-    }
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["planning-transcripts", planningId] });
+    queryClient.invalidateQueries({ queryKey: ["planning-recordings", planningId] });
+    queryClient.invalidateQueries({ queryKey: ["planning-recording-chunks"] });
+    queryClient.invalidateQueries({ queryKey: ["planning-ai-jobs", planningId] });
   };
 
-  const content = transcript?.content ?? "";
-  const stats = useMemo(() => ({ words: countWords(content), until: lastTimestamp(content) }), [content]);
-  const matches = useMemo(() => {
-    const q = fold(search.trim());
-    if (q.length < 2) return null;
-    return content.split("\n").filter((l) => fold(l).includes(q));
-  }, [content, search]);
+  // Avisos quando algo termina no servidor: gravação transcrita, sugestões da IA prontas.
+  const lastRec = useRef(new Map<string, string>());
+  useEffect(() => {
+    const name = (projectId: string | null) => topics.find((t) => t.projectId === projectId)?.name ?? "projeto";
+    for (const r of recordings) {
+      const before = lastRec.current.get(r.id);
+      if (before === "queued" && r.status === "done") {
+        queryClient.invalidateQueries({ queryKey: ["planning-transcripts", planningId] });
+        toast.success(`Gravação de ${name(r.project_id)} transcrita.`);
+      }
+      lastRec.current.set(r.id, r.status);
+    }
+  }, [recordings, topics, planningId, queryClient]);
+  const lastJob = useRef(new Map<string, string>());
+  useEffect(() => {
+    for (const j of jobs) {
+      const before = lastJob.current.get(j.id);
+      if (before && ["queued", "merging"].includes(before) && j.status === "done") {
+        queryClient.invalidateQueries({ queryKey: ["planning-drafts"] });
+        const name = topics.find((t) => t.projectId === j.project_id)?.name ?? "projeto";
+        toast.success(`A IA sugeriu ${j.suggestions ?? 0} ${j.suggestions === 1 ? "atividade" : "atividades"} para ${name}. Revise em Atividades.`);
+      }
+      lastJob.current.set(j.id, j.status);
+    }
+  }, [jobs, topics, queryClient]);
 
-  const busy = save.isPending || reading;
-  const fileInput = (
-    <input ref={fileRef} type="file" accept={TRANSCRIPT_ACCEPT} className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-  );
+  const saveAgenda = useMutation({
+    mutationFn: (next: string[]) => updatePlanning(planningId, { agenda: next }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["plannings"] }),
+    onError: (e) => notifyError(e),
+  });
 
-  if (isPending) return <Skeleton className="h-48 rounded-xl" />;
+  const available = data.plannableProjects.filter((p) => !agenda.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const projectTopics = topics.filter((t) => t.projectId);
+  const general = topics.find((t) => !t.projectId)!;
 
-  if (!transcript) {
-    return (
-      <div className="space-y-3">
-        {fileInput}
-        <p className="text-sm text-muted-foreground">
-          Traga a transcrição da reunião. Ela fica só com o Admin e é a base para a IA sugerir as atividades (próxima etapa).
-        </p>
-        <div className="grid gap-3 md:grid-cols-2">
-          <OptionCard
-            icon={ClipboardPaste}
-            title="Colar o texto"
-            text="Copie a transcrição do Meet (documento do Google) e cole aqui."
-            action="Colar texto"
-            onClick={() => setPasteOpen(true)}
-            disabled={busy}
-          />
-          <OptionCard
-            icon={FileUp}
-            title="Subir o arquivo"
-            text="Arquivo .txt, .vtt (legenda) ou .docx (Word / Google Docs baixado)."
-            action={reading ? "Lendo..." : "Escolher arquivo"}
-            onClick={() => fileRef.current?.click()}
-            disabled={busy}
-          />
-        </div>
-        <RecordingPanel planningId={planningId} onOpenAiSettings={onOpenAiSettings} />
-        <PasteDialog open={pasteOpen} onOpenChange={setPasteOpen} value={pasted} onChange={setPasted} saving={save.isPending} onSave={() => save.mutate({ source: "paste", file_name: null, content: pasted })} />
-      </div>
-    );
-  }
+  if (recPending || partsPending) return <Skeleton className="h-48 rounded-xl" />;
 
   return (
     <div className="space-y-3">
-      {fileInput}
-      <AiSuggestPanel planningId={planningId} onOpenAiSettings={onOpenAiSettings} onGoToActivities={onGoToActivities} />
-      <RecordingPanel planningId={planningId} onOpenAiSettings={onOpenAiSettings} />
-      <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
+      <Card className="p-4">
+        <div className="flex items-start gap-3">
           <div className="rounded-lg bg-primary/10 p-2">
-            <FileText className="h-4 w-4 text-primary" />
+            <FolderKanban className="h-4 w-4 text-primary" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="font-semibold">Transcrição da reunião</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {TRANSCRIPT_SOURCE_LABEL[transcript.source] ?? transcript.source}
-              {transcript.file_name && ` · ${transcript.file_name}`} · {intFmt.format(stats.words)} palavras
-              {stats.until && ` · até ${stats.until}`} · salva em {format(new Date(transcript.updated_at), "dd/MM 'às' HH:mm")}
+            <p className="font-semibold">Pauta da reunião</p>
+            <p className="text-xs text-muted-foreground">
+              Um cartão por projeto, na ordem da conversa. Suba a gravação (ou o texto) de cada projeto: a IA transcreve e sugere as atividades dele.
             </p>
           </div>
-          <div className="flex gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" disabled={busy}>
-                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> {reading ? "Lendo..." : "Trocar"}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => setPasteOpen(true)}>
-                  <ClipboardPaste className="mr-2 h-4 w-4" /> Colar outro texto
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => fileRef.current?.click()}>
-                  <FileUp className="mr-2 h-4 w-4" /> Subir outro arquivo
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
-              <Trash2 className="h-3.5 w-3.5" />
-              <span className="sr-only">Excluir transcrição</span>
-            </Button>
-          </div>
         </div>
-
-        <div className="space-y-3 p-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Buscar na transcrição" value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            {matches && (
-              <span className="text-xs text-muted-foreground">
-                {matches.length ? `${matches.length} ${matches.length === 1 ? "trecho" : "trechos"}` : "Nada encontrado"}
-              </span>
-            )}
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          {preparing && (
+          <div className="sm:w-80">
+            <Select
+              value={adding}
+              onValueChange={(v) => {
+                setAdding("");
+                saveAgenda.mutate([...agenda, v]);
+              }}
+              disabled={!available.length || saveAgenda.isPending}
+            >
+              <SelectTrigger aria-label="Adicionar projeto à pauta">
+                <SelectValue placeholder={available.length ? "+ Adicionar projeto à pauta" : "Todos os projetos já estão na pauta"} />
+              </SelectTrigger>
+              <SelectContent>
+                {available.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-
-          {matches ? (
-            <ul className="max-h-[480px] divide-y overflow-y-auto rounded-md border text-sm">
-              {matches.slice(0, 300).map((line, i) => (
-                <li key={i} className="px-3 py-2 leading-relaxed">
-                  <Highlight text={line} query={search.trim()} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="max-h-[480px] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/20 px-4 py-3 text-sm leading-relaxed">
-              {content}
-            </div>
           )}
+          <Button size="sm" variant="ghost" className="self-start text-muted-foreground sm:ml-auto sm:self-auto" onClick={onOpenAiSettings}>
+            <Settings2 className="mr-1.5 h-3.5 w-3.5" /> {ai ? (ai.enabled ? "IA ligada" : ai.key_hint ? "IA desligada" : "IA não configurada") : "Configuração da IA"}
+          </Button>
         </div>
       </Card>
 
-      <PasteDialog
-        open={pasteOpen}
-        onOpenChange={setPasteOpen}
-        value={pasted}
-        onChange={setPasted}
-        saving={save.isPending}
-        replacing
-        onSave={() => save.mutate({ source: "paste", file_name: null, content: pasted })}
-      />
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir a transcrição?</AlertDialogTitle>
-            <AlertDialogDescription>O texto some deste planning. As atividades não são mexidas.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => remove.mutate()}>
-              Excluir
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
-  );
-}
-
-function OptionCard({
-  icon: Icon,
-  title,
-  text,
-  action,
-  onClick,
-  disabled,
-}: {
-  icon: typeof FileText;
-  title: string;
-  text: string;
-  action: string;
-  onClick?: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Card className={cn("flex flex-col gap-3 p-4", disabled && !onClick && "opacity-60")}>
-      <div className="flex items-center gap-2">
-        <div className="rounded-lg bg-primary/10 p-2">
-          <Icon className="h-4 w-4 text-primary" />
-        </div>
-        <p className="font-semibold">{title}</p>
-      </div>
-      <p className="flex-1 text-sm text-muted-foreground">{text}</p>
-      <Button variant={onClick ? "outline" : "ghost"} onClick={onClick} disabled={disabled} className="self-start">
-        {action}
-      </Button>
-    </Card>
-  );
-}
-
-function PasteDialog({
-  open,
-  onOpenChange,
-  value,
-  onChange,
-  onSave,
-  saving,
-  replacing,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  value: string;
-  onChange: (v: string) => void;
-  onSave: () => void;
-  saving: boolean;
-  replacing?: boolean;
-}) {
-  const words = countWords(value);
-  return (
-    <Dialog open={open} onOpenChange={(v) => !saving && onOpenChange(v)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ClipboardPaste className="h-5 w-5 text-primary" /> Colar a transcrição
-          </DialogTitle>
-          <DialogDescription>
-            {replacing ? "Substitui a transcrição atual. " : ""}Cole o texto inteiro da reunião, do jeito que veio do Meet.
-          </DialogDescription>
-        </DialogHeader>
-        <Textarea
-          rows={14}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={"00:00:05 Jean: Bom dia, pessoal...\n00:01:12 Ana: Essa semana eu fico com..."}
-          className="font-mono text-xs"
-        />
-        <p className="text-xs text-muted-foreground">{intFmt.format(words)} palavras</p>
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
-            Cancelar
-          </Button>
-          <Button onClick={onSave} disabled={!value.trim() || saving}>
-            {saving ? "Salvando..." : "Salvar transcrição"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function Highlight({ text, query }: { text: string; query: string }) {
-  // Busca sem acento e sem maiúsculas: compara letra a letra na versão "dobrada" do texto.
-  const q = fold(query);
-  const chars = [...text];
-  const folded = chars.map((c) => fold(c) || c);
-  if (q.length < 2 || folded.some((c) => c.length !== 1)) return <>{text}</>;
-  const flat = folded.join("");
-  const parts: { t: string; hit: boolean }[] = [];
-  let i = 0;
-  for (let at = flat.indexOf(q); at >= 0; at = flat.indexOf(q, at + q.length)) {
-    if (at > i) parts.push({ t: chars.slice(i, at).join(""), hit: false });
-    parts.push({ t: chars.slice(at, at + q.length).join(""), hit: true });
-    i = at + q.length;
-  }
-  if (i < chars.length) parts.push({ t: chars.slice(i).join(""), hit: false });
-  return (
-    <>
-      {parts.map((p, k) =>
-        p.hit ? (
-          <mark key={k} className="rounded bg-primary/15 px-0.5 text-foreground">
-            {p.t}
-          </mark>
-        ) : (
-          <span key={k}>{p.t}</span>
-        )
+      {projectTopics.length === 0 && (
+        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+          Nenhum projeto na pauta ainda. Adicione os projetos na ordem em que vão ser conversados.
+        </p>
       )}
-    </>
+
+      {projectTopics.map((t, i) => {
+        const at = agenda.indexOf(t.projectId!);
+        return (
+          <MeetingTopicCard
+            key={t.key}
+            planningId={planningId}
+            topic={t}
+            position={i + 1}
+            aiEnabled={aiEnabled}
+            preparing={preparing}
+            canMoveUp={at > 0}
+            canMoveDown={at >= 0 && at < agenda.length - 1}
+            onMove={(delta) => saveAgenda.mutate(moveInAgenda(agenda, t.projectId!, delta))}
+            onRemove={() => saveAgenda.mutate(agenda.filter((id) => id !== t.projectId))}
+            onChanged={refresh}
+            onGoToActivities={onGoToActivities}
+            onOpenAiSettings={onOpenAiSettings}
+          />
+        );
+      })}
+
+      <MeetingTopicCard
+        planningId={planningId}
+        topic={general}
+        position={null}
+        aiEnabled={aiEnabled}
+        preparing={preparing}
+        canMoveUp={false}
+        canMoveDown={false}
+        onMove={() => undefined}
+        onRemove={() => undefined}
+        onChanged={refresh}
+        onGoToActivities={onGoToActivities}
+        onOpenAiSettings={onOpenAiSettings}
+      />
+    </div>
   );
 }

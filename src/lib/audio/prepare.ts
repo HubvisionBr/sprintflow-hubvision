@@ -5,13 +5,15 @@ import { StreamResampler, decodeWavFrames, findMp3Sync, mixToMono, parseWavHeade
 /**
  * Prepara a gravação da reunião NO NAVEGADOR, sem subir o vídeo:
  *   lê só o áudio (MP4/MOV/M4A, MP3 ou WAV) → junta os canais → 16 kHz → comprime em Opus
- *   (24 kbit/s, ~1,8 MB a cada 10 min) → corta em pedaços de 10 minutos (Ogg).
+ *   (24 kbit/s, ~0,9 MB a cada 5 min) → corta em pedaços de 5 minutos (Ogg).
  * Cada pedaço pronto é entregue a onChunk (que sobe para o Storage) antes de seguir, então
  * a memória fica baixa mesmo com 4 horas de vídeo.
  */
 
 export const TARGET_RATE = 16_000;
-export const CHUNK_SECONDS = 600;
+// 5 minutos: cada pedaço é transcrito rápido (a função do servidor tem ~150 s) e o horário
+// de cada trecho fica com no máximo 5 minutos de diferença.
+export const CHUNK_SECONDS = 300;
 const CHUNK_SAMPLES = TARGET_RATE * CHUNK_SECONDS;
 const BITRATE = 24_000;
 
@@ -42,7 +44,7 @@ export async function audioSupportProblem(): Promise<string | null> {
   }
 }
 
-/** Recebe áudio mono a 16 kHz e entrega pedaços Ogg Opus de 10 minutos. */
+/** Recebe áudio mono a 16 kHz e entrega pedaços Ogg Opus de 5 minutos. */
 class ChunkEncoder {
   private encoder: AudioEncoder | null = null;
   private writer: OggOpusWriter | null = null;

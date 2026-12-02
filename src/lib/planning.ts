@@ -102,7 +102,7 @@ export async function startPlanning(weekStart: string, daysOff: number[]) {
   return data as string;
 }
 
-export async function updatePlanning(id: string, patch: { days_off?: number[]; notes?: string | null }) {
+export async function updatePlanning(id: string, patch: { days_off?: number[]; notes?: string | null; agenda?: string[] }) {
   const { error } = await supabase.from("weekly_plannings").update(patch).eq("id", id);
   if (error) throw error;
 }

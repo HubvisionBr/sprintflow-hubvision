@@ -1,14 +1,15 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { chunkText, testConnection, transcribeChunk, type Provider, type TranscribeConfig } from "./providers.ts";
+import { buildVocabulary, chunkText, testConnection, transcribeChunk, type Provider, type TranscribeConfig } from "./providers.ts";
 
 /**
  * Transcrição da gravação da reunião do Planning semanal.
  *
- * O navegador do Admin prepara o áudio em pedaços de ~10 min (Ogg Opus) e sobe para o
+ * O navegador do Admin prepara o áudio em pedaços de ~5 min (Ogg Opus) e sobe para o
  * bucket privado planning-audio; cada pedaço vira uma linha em planning_audio_chunks.
- * Esta função pega os pedaços da fila, manda para a IA configurada, guarda o texto com o
- * horário da reunião, apaga o arquivo do pedaço e, quando todos ficam prontos, a gravação
- * vira a transcrição do planning (finish_recording_if_ready).
+ * Esta função pega os pedaços da fila, manda para a IA configurada (com os nomes das
+ * pessoas e dos projetos como vocabulário), guarda o texto com o horário da reunião, apaga
+ * o arquivo do pedaço e, quando todos ficam prontos, a gravação vira uma parte nova da
+ * transcrição do projeto dela (finish_recording_if_ready).
  *
  * Modos (body JSON):
  *   { "mode": "cron" } → pg_cron a cada minuto (header x-cron-secret), só com a IA ligada.
@@ -56,12 +57,24 @@ async function loadConfig(admin: SupabaseClient): Promise<{ settings: Settings; 
   return { settings, cfg };
 }
 
-async function processOne(admin: SupabaseClient, cfg: TranscribeConfig, chunk: Chunk) {
+/** Nomes das pessoas ativas e dos projetos ativos: ajudam a IA a escrever os nomes certo. */
+async function loadVocabulary(admin: SupabaseClient) {
+  const [{ data: projects }, { data: people }] = await Promise.all([
+    admin.from("projects").select("name, status, project_type"),
+    admin.from("profiles").select("display_name, is_active"),
+  ]);
+  return buildVocabulary([
+    ...(projects ?? []).filter((p) => (p.status ?? "active") === "active").map((p) => p.name),
+    ...(people ?? []).filter((p) => p.is_active !== false).map((p) => p.display_name),
+  ]);
+}
+
+async function processOne(admin: SupabaseClient, cfg: TranscribeConfig, chunk: Chunk, vocabulary: string[]) {
   try {
     const { data: file, error: dlErr } = await admin.storage.from("planning-audio").download(chunk.storage_path);
     if (dlErr || !file) throw new Error(`arquivo do pedaço não encontrado (${dlErr?.message ?? "vazio"})`);
     const audio = new Uint8Array(await file.arrayBuffer());
-    const result = await transcribeChunk(cfg, audio, `pedaco-${chunk.idx + 1}.ogg`);
+    const result = await transcribeChunk(cfg, audio, `pedaco-${chunk.idx + 1}.ogg`, vocabulary);
     const text = chunkText(chunk.start_seconds, result);
     const { error: upErr } = await admin
       .from("planning_audio_chunks")
@@ -89,12 +102,14 @@ async function runQueue(admin: SupabaseClient) {
   if (!cfg) return { status: "no_key" };
   const started = Date.now();
   let done = 0;
+  let vocabulary: string[] | null = null;
   while (Date.now() - started < TIME_BUDGET_MS) {
     const { data, error } = await admin.rpc("claim_audio_chunks", { _limit: 1 });
     if (error) throw error;
     const chunk = (data as Chunk[] | null)?.[0];
     if (!chunk) break;
-    await processOne(admin, cfg, chunk);
+    vocabulary ??= await loadVocabulary(admin).catch(() => []);
+    await processOne(admin, cfg, chunk, vocabulary);
     done++;
   }
   return { status: "ok", processed: done };
@@ -141,8 +156,8 @@ Deno.serve(async (req) => {
     if (body.mode === "test") {
       const { cfg } = await loadConfig(admin);
       if (!cfg) return json({ error: "Salve a chave da IA antes de testar." }, 400);
-      await testConnection(cfg);
-      return json({ status: "ok" });
+      const models = await testConnection(cfg);
+      return json({ status: "ok", models });
     }
     const result = await runQueue(admin);
     if (result.status === "disabled") return json({ error: "A IA está desligada. Ligue em Configuração da IA." }, 400);

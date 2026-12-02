@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 
-/** Transcrição da reunião de um planning (só Admin). */
+/** Uma parte da transcrição da reunião de um planning, de um projeto da pauta (só Admin). */
 export type Transcript = Tables<"planning_transcripts">;
 export type TranscriptSource = "paste" | "file" | "audio";
 
@@ -15,24 +15,32 @@ export const TRANSCRIPT_ACCEPT = ".txt,.vtt,.docx,text/plain,text/vtt,applicatio
 export const MAX_TRANSCRIPT_CHARS = 2_000_000;
 export const MAX_TRANSCRIPT_FILE_BYTES = 20 * 1024 * 1024;
 
-export async function fetchTranscript(planningId: string) {
-  const { data, error } = await supabase.from("planning_transcripts").select("*").eq("planning_id", planningId).maybeSingle();
+/** Todas as partes da transcrição do planning (de todos os projetos), da mais antiga para a mais nova. */
+export async function fetchTranscripts(planningId: string) {
+  const { data, error } = await supabase
+    .from("planning_transcripts")
+    .select("*")
+    .eq("planning_id", planningId)
+    .order("created_at", { ascending: true });
   if (error) throw error;
-  return data;
+  return (data ?? []) as Transcript[];
 }
 
-export async function saveTranscript(planningId: string, input: { source: TranscriptSource; file_name: string | null; content: string }) {
+/** Acrescenta uma parte à transcrição de um projeto (null = Assuntos gerais). Não apaga as outras. */
+export async function addTranscriptPart(
+  planningId: string,
+  projectId: string | null,
+  input: { source: TranscriptSource; file_name: string | null; content: string }
+) {
   const content = normalizeText(input.content);
   if (!content) throw new Error("A transcrição está vazia.");
   if (content.length > MAX_TRANSCRIPT_CHARS) throw new Error("Transcrição grande demais (mais de 2 milhões de letras).");
-  const { error } = await supabase
-    .from("planning_transcripts")
-    .upsert({ planning_id: planningId, ...input, content }, { onConflict: "planning_id" });
+  const { error } = await supabase.from("planning_transcripts").insert({ planning_id: planningId, project_id: projectId, ...input, content });
   if (error) throw error;
 }
 
-export async function deleteTranscript(planningId: string) {
-  const { error } = await supabase.from("planning_transcripts").delete().eq("planning_id", planningId);
+export async function deleteTranscriptPart(id: string) {
+  const { error } = await supabase.from("planning_transcripts").delete().eq("id", id);
   if (error) throw error;
 }
 

@@ -292,7 +292,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
           </TabsTrigger>
         </TabsList>
         <TabsContent value="reuniao" className="mt-4">
-          <TranscriptStep planningId={planning.id} onOpenAiSettings={() => setAiOpen(true)} onGoToActivities={() => setTab("atividades")} />
+          <TranscriptStep data={data} onOpenAiSettings={() => setAiOpen(true)} onGoToActivities={() => setTab("atividades")} />
         </TabsContent>
         <TabsContent value="atividades" className="mt-4">
           <DraftsStep data={data} onEdit={(d) => setEditing({ draft: d })} onNew={() => setEditing({ draft: null })} />

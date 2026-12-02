@@ -16,8 +16,17 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { notifyError } from "@/lib/errors";
-import { AI_PROVIDERS, fetchAiSettings, saveAiKey, saveAiSettings, testAiConnection, type AiProvider, type AiSettings } from "@/lib/recording";
-import { DEFAULT_PLAN_MODEL, PLAN_PROVIDERS, saveAiPlanKey, type PlanProvider } from "@/lib/planning-ai";
+import {
+  AI_PROVIDERS,
+  fetchAiSettings,
+  isTranscribeOnlyModel,
+  saveAiKey,
+  saveAiSettings,
+  testAiConnection,
+  type AiProvider,
+  type AiSettings,
+} from "@/lib/recording";
+import { DEFAULT_PLAN_MODEL, PLAN_PROVIDERS, saveAiPlanKey, testPlanAi, type PlanProvider } from "@/lib/planning-ai";
 import { cn } from "@/lib/utils";
 
 /**
@@ -38,6 +47,8 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
   const [model, setModel] = useState("whisper-1");
   const [baseUrl, setBaseUrl] = useState("");
   const [key, setKey] = useState("");
+  // Modelos que a chave libera (vem do "Testar conexão").
+  const [models, setModels] = useState<string[] | null>(null);
 
   useEffect(() => {
     if (!open || !settings) return;
@@ -46,6 +57,10 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
     setBaseUrl(settings.transcribe_base_url ?? "");
     setKey("");
   }, [open, settings]);
+
+  useEffect(() => {
+    if (!open) setModels(null);
+  }, [open]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["ai-settings"] });
   const info = AI_PROVIDERS.find((p) => p.value === provider)!;
@@ -88,9 +103,15 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
   });
   const test = useMutation({
     mutationFn: testAiConnection,
-    onSuccess: () => toast.success("Conexão com a IA funcionando."),
+    onSuccess: (r) => {
+      const list = (r.models ?? []).filter((m) => (settings?.transcribe_provider === "google" ? /gemini/i.test(m) : true));
+      setModels(list);
+      toast.success(list.length ? `Conexão funcionando: ${list.length} modelos liberados para esta chave.` : "Conexão com a IA funcionando.");
+    },
     onError: (e) => notifyError(e, "A IA não respondeu."),
   });
+  // Na transcrição: os modelos que transcrevem ou entendem áudio (no Google, todos os Gemini).
+  const listed = models?.filter((m) => provider !== "google" || /gemini/i.test(m)) ?? null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -100,7 +121,7 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
             <Sparkles className="h-5 w-5 text-primary" /> Configuração da IA
           </DialogTitle>
           <DialogDescription>
-            Usada para transcrever a gravação da reunião. A chave fica guardada no cofre do Supabase e não aparece mais na tela.
+            Transcreve a gravação de cada projeto da pauta e monta as atividades. A chave fica guardada no cofre do Supabase e não aparece mais na tela.
           </DialogDescription>
         </DialogHeader>
 
@@ -181,8 +202,13 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
               </div>
             )}
             {provider === "google" && (
-              <p className="text-xs text-muted-foreground">O Gemini devolve o texto com o horário aproximado de cada fala.</p>
+              <p className="text-xs text-muted-foreground">
+                {isTranscribeOnlyModel(model)
+                  ? "O Gemini Transcribe recebe os nomes do time e dos projetos para escrever certo. O horário fica marcado a cada pedaço de 5 minutos."
+                  : "O Gemini devolve o texto com o horário aproximado de cada fala."}
+              </p>
             )}
+            {listed && listed.length > 0 && <ModelList title="Modelos liberados para esta chave" models={listed} current={model} onPick={setModel} />}
 
             <div className="flex justify-end">
               <Button variant="outline" size="sm" disabled={!changed || !model.trim() || baseUrlInvalid || save.isPending} onClick={() => save.mutate()}>
@@ -217,13 +243,13 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
               </div>
             </div>
 
-            <PlanSection settings={settings} onSaved={refresh} />
+            <PlanSection settings={settings} onSaved={refresh} models={models} />
           </div>
         )}
 
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="outline" onClick={() => test.mutate()} disabled={!settings?.key_hint || test.isPending}>
-            <PlugZap className="mr-1.5 h-4 w-4" /> {test.isPending ? "Testando..." : "Testar conexão"}
+            <PlugZap className="mr-1.5 h-4 w-4" /> {test.isPending ? "Testando..." : "Testar conexão e ver modelos"}
           </Button>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Fechar
@@ -234,8 +260,32 @@ export function AiSettingsDialog({ open, onOpenChange }: { open: boolean; onOpen
   );
 }
 
+/** Lista de modelos (do "Testar conexão") para escolher com um clique. */
+function ModelList({ title, models, current, onPick }: { title: string; models: string[]; current: string; onPick: (m: string) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-xs font-medium text-muted-foreground">{title} (clique para usar)</p>
+      <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-md border p-2">
+        {models.map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => onPick(m)}
+            className={cn(
+              "rounded-full border px-2 py-0.5 text-xs transition-colors",
+              current === m ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:border-primary/50"
+            )}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Parte 2: a IA que lê a transcrição e monta as atividades. */
-function PlanSection({ settings, onSaved }: { settings: AiSettings; onSaved: () => void }) {
+function PlanSection({ settings, onSaved, models }: { settings: AiSettings; onSaved: () => void; models: string[] | null }) {
   const [provider, setProvider] = useState<PlanProvider>("same");
   const [model, setModel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
@@ -285,6 +335,15 @@ function PlanSection({ settings, onSaved }: { settings: AiSettings; onSaved: () 
     },
     onError: (e) => notifyError(e),
   });
+  const test = useMutation({
+    mutationFn: testPlanAi,
+    onSuccess: (r) => toast.success(`A IA que monta as atividades respondeu (${r.model ?? "modelo"}).`),
+    onError: (e) => notifyError(e, "A IA que monta as atividades não respondeu."),
+  });
+  const chosen = model.trim() || defaultModel;
+  const transcribeOnly = isTranscribeOnlyModel(chosen);
+  // A lista do "Testar conexão" é da chave da transcrição: vale aqui se o fornecedor for o mesmo.
+  const textModels = effective === settings.transcribe_provider ? models?.filter((m) => !isTranscribeOnlyModel(m)) ?? null : null;
 
   return (
     <div className="space-y-3 border-t pt-4">
@@ -347,14 +406,24 @@ function PlanSection({ settings, onSaved }: { settings: AiSettings; onSaved: () 
           {baseUrlInvalid && <p className="text-xs text-destructive">Use um endereço que começa com https://</p>}
         </div>
       )}
+      {textModels && textModels.length > 0 && <ModelList title="Modelos de texto liberados" models={textModels} current={chosen} onPick={setModel} />}
       <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-        Vai usar: <strong className="text-foreground">{effectiveLabel}</strong> · {model.trim() || defaultModel || "escolha o modelo"} · {keySource}.
+        Vai usar: <strong className="text-foreground">{effectiveLabel}</strong> · {chosen || "escolha o modelo"} · {keySource}.
       </p>
-      <div className="flex justify-end">
-        <Button variant="outline" size="sm" disabled={!changed || baseUrlInvalid || save.isPending} onClick={() => save.mutate()}>
+      {transcribeOnly && (
+        <p className="text-xs text-destructive">
+          {chosen} só transcreve áudio e não monta atividades. Escolha um modelo de texto (ex.: gemini-2.5-flash).
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={() => test.mutate()} disabled={changed || test.isPending}>
+          <PlugZap className="mr-1.5 h-3.5 w-3.5" /> {test.isPending ? "Testando..." : "Testar esta parte"}
+        </Button>
+        <Button variant="outline" size="sm" disabled={!changed || baseUrlInvalid || transcribeOnly || save.isPending} onClick={() => save.mutate()}>
           {save.isPending ? "Salvando..." : "Salvar"}
         </Button>
       </div>
+      {changed && <p className="text-right text-xs text-muted-foreground">Salve antes de testar.</p>}
       <div className="space-y-1.5">
         <Label htmlFor="ai-plan-key" className="flex flex-wrap items-center gap-1.5">
           <KeyRound className="h-3.5 w-3.5" /> Chave própria

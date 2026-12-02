@@ -108,7 +108,20 @@ export type PromptContext = {
   people: Person[];
   /** Títulos que já estão no planning (manuais, confirmados, pendências): não repetir. */
   existingTitles: string[];
+  /**
+   * De que parte da pauta é esta transcrição: um projeto ({ project }), os Assuntos gerais
+   * ({ project: null }) ou a reunião inteira (sem topic, pedidos antigos).
+   */
+  topic?: { project: Project | null };
 };
+
+/** Junta as partes da transcrição de um projeto (gravações, textos colados, arquivos), em ordem. */
+export function joinParts(parts: { content: string; file_name?: string | null }[]) {
+  if (parts.length === 1) return parts[0].content;
+  return parts
+    .map((p, i) => `--- Parte ${i + 1}${p.file_name ? ` (${p.file_name})` : ""} ---\n${p.content.trim()}`)
+    .join("\n\n");
+}
 
 export const SYSTEM_PROMPT =
   "Você ajuda o Time Inovação da Hubvision a montar o planejamento da semana a partir da transcrição da reunião de planning. " +
@@ -127,8 +140,15 @@ function contextText(ctx: PromptContext) {
   const people = ctx.people.map((p) => `- ${p.name}${p.email ? ` (${p.email.split("@")[0]})` : ""}`).join("\n");
   const projects = ctx.projects.map((p) => `- ${p.name}`).join("\n");
   const existing = ctx.existingTitles.length ? ctx.existingTitles.map((t) => `- ${t}`).join("\n") : "- (nada ainda)";
+  const topic = !ctx.topic
+    ? null
+    : ctx.topic.project
+      ? `Esta parte da reunião é a pauta do projeto "${ctx.topic.project.name}": as atividades são desse projeto, ` +
+        "a não ser que falem claramente de outro projeto da lista."
+      : "Esta parte da reunião são os assuntos gerais (fora da pauta dos projetos): use o projeto só se for dito.";
   return [
     `Semana: ${ctx.weekLabel}.${ctx.notes ? ` Objetivo da semana: ${ctx.notes}.` : ""}`,
+    ...(topic ? [topic] : []),
     `Projetos:\n${projects || "- (nenhum)"}`,
     `Pessoas da equipe (nome e apelido do e-mail):\n${people || "- (ninguém)"}`,
     `Já no planning (não repetir):\n${existing}`,
@@ -270,12 +290,19 @@ export function dedupeByTitle(list: Activity[]) {
 
 const PRIORITY_DB: Record<Activity["prioridade"], string> = { baixa: "low", media: "medium", alta: "high", critica: "critical" };
 
-/** Atividade → linha de rascunho, com projeto e pessoa casados e as observações. */
-export function toDraft(a: Activity, ctx: { projects: Project[]; people: Person[] }) {
-  const project = matchProject(a.projeto, ctx.projects);
+/**
+ * Atividade → linha de rascunho, com projeto e pessoa casados e as observações.
+ * Na pauta de um projeto, o projeto é o da pauta, a não ser que a IA tenha citado outro
+ * projeto que existe (aí fica o citado, com uma observação).
+ */
+export function toDraft(a: Activity, ctx: { projects: Project[]; people: Person[]; topic?: { project: Project | null } }) {
+  const scope = ctx.topic?.project ?? null;
+  const matched = matchProject(a.projeto, ctx.projects);
+  const project = matched ?? scope;
   const person = matchPerson(a.responsavel, ctx.people);
   const notes: string[] = [];
-  if (a.projeto && !project) notes.push(`Projeto citado: ${a.projeto}`);
+  if (scope && matched && matched.id !== scope.id) notes.push(`Falado na pauta do ${scope.name}`);
+  if (a.projeto && !matched && !scope) notes.push(`Projeto citado: ${a.projeto}`);
   if (a.responsavel && !person) notes.push(`Responsável citado: ${a.responsavel}`);
   return {
     title: a.titulo,

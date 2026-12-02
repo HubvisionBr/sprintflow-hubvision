@@ -663,6 +663,7 @@ export type Database = {
       }
       weekly_plannings: {
         Row: {
+          agenda: string[]
           closed_at: string | null
           created_at: string
           created_by: string | null
@@ -678,6 +679,7 @@ export type Database = {
           week_start: string
         }
         Insert: {
+          agenda?: string[]
           closed_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -693,6 +695,7 @@ export type Database = {
           week_start: string
         }
         Update: {
+          agenda?: string[]
           closed_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -781,25 +784,37 @@ export type Database = {
       planning_transcripts: {
         Row: {
           content: string
+          created_at: string
           created_by: string | null
           file_name: string | null
+          id: string
           planning_id: string
+          project_id: string | null
+          recording_id: string | null
           source: string
           updated_at: string
         }
         Insert: {
           content: string
+          created_at?: string
           created_by?: string | null
           file_name?: string | null
+          id?: string
           planning_id: string
+          project_id?: string | null
+          recording_id?: string | null
           source: string
           updated_at?: string
         }
         Update: {
           content?: string
+          created_at?: string
           created_by?: string | null
           file_name?: string | null
+          id?: string
           planning_id?: string
+          project_id?: string | null
+          recording_id?: string | null
           source?: string
           updated_at?: string
         }
@@ -883,6 +898,7 @@ export type Database = {
           finished_at: string | null
           id: string
           planning_id: string
+          project_id: string | null
           status: string
         }
         Insert: {
@@ -896,6 +912,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           planning_id: string
+          project_id?: string | null
           status?: string
         }
         Update: {
@@ -909,6 +926,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           planning_id?: string
+          project_id?: string | null
           status?: string
         }
         Relationships: []
@@ -963,6 +981,7 @@ export type Database = {
           id: string
           model: string | null
           planning_id: string
+          project_id: string | null
           provider: string | null
           replaced: number | null
           status: string
@@ -979,6 +998,7 @@ export type Database = {
           id?: string
           model?: string | null
           planning_id: string
+          project_id?: string | null
           provider?: string | null
           replaced?: number | null
           status?: string
@@ -995,6 +1015,7 @@ export type Database = {
           id?: string
           model?: string | null
           planning_id?: string
+          project_id?: string | null
           provider?: string | null
           replaced?: number | null
           status?: string

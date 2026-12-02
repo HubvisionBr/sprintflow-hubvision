@@ -16,7 +16,7 @@ import {
 import { notifyError } from "@/lib/errors";
 import { weekLabel, type Planning } from "@/lib/planning";
 import { downloadPlanningPdf } from "@/lib/planning-pdf-data";
-import { fetchTranscript } from "@/lib/transcript";
+import { fetchTranscripts } from "@/lib/transcript";
 
 /** "Gerar PDF da ata": resumo e tarefas por pessoa; a transcrição completa é opcional. */
 export function PlanningPdfButton({
@@ -34,18 +34,19 @@ export function PlanningPdfButton({
   const [withTranscript, setWithTranscript] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const { data: transcript } = useQuery({
-    queryKey: ["planning-transcript", planning.id],
-    queryFn: () => fetchTranscript(planning.id),
+  const { data: parts = [] } = useQuery({
+    queryKey: ["planning-transcripts", planning.id],
+    queryFn: () => fetchTranscripts(planning.id),
     enabled: open,
     meta: { silent: true },
     retry: false,
   });
+  const transcript = parts.length > 0;
 
   const generate = async () => {
     setBusy(true);
     try {
-      await downloadPlanningPdf(planning, withTranscript && !!transcript);
+      await downloadPlanningPdf(planning, withTranscript && transcript);
       toast.success("PDF da ata baixado.");
       setOpen(false);
     } catch (e) {
@@ -89,7 +90,7 @@ export function PlanningPdfButton({
             <span>
               <span className="block text-sm font-medium">Incluir a transcrição completa</span>
               <span className="block text-xs text-muted-foreground">
-                {transcript ? "Vai no fim do PDF. Pode deixar o arquivo longo." : "Este planning não tem transcrição."}
+                {transcript ? "Vai no fim do PDF, projeto por projeto. Pode deixar o arquivo longo." : "Este planning não tem transcrição."}
               </span>
             </span>
           </Label>

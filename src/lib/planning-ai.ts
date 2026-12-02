@@ -58,22 +58,26 @@ async function callPlanningAi(body: Record<string, unknown>) {
     const payload = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
     throw new Error(payload?.error ?? error.message);
   }
-  return data as { status: string; job_id?: string; blocks?: number; processed?: number };
+  return data as { status: string; job_id?: string; blocks?: number; processed?: number; provider?: string; model?: string };
 }
 
-export const startAiSuggestions = (planningId: string) => callPlanningAi({ mode: "start", planning_id: planningId });
+/** A IA lê de novo um projeto da pauta (null = Assuntos gerais). */
+export const startAiSuggestions = (planningId: string, projectId: string | null) =>
+  callPlanningAi({ mode: "start", planning_id: planningId, project_id: projectId });
 export const continueAiSuggestions = () => callPlanningAi({ mode: "run" });
+/** Confere se a IA que monta as atividades responde (pergunta mínima). */
+export const testPlanAi = () => callPlanningAi({ mode: "test" });
 
-export async function fetchLatestAiJob(planningId: string) {
+/** Pedidos da IA do planning (todos os projetos), do mais novo para o mais antigo. */
+export async function fetchAiJobs(planningId: string) {
   const { data, error } = await supabase
     .from("planning_ai_jobs")
     .select("*")
     .eq("planning_id", planningId)
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(200);
   if (error) throw error;
-  return data;
+  return (data ?? []) as AiJob[];
 }
 
 export async function fetchAiBlocksDone(jobId: string) {

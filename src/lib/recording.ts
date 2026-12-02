@@ -21,7 +21,10 @@ export const AI_PROVIDERS: { value: AiProvider; label: string; models: { id: str
   {
     value: "google",
     label: "Google (Gemini)",
-    models: [{ id: "gemini-2.5-flash", hint: "rápido e barato" }],
+    models: [
+      { id: "gemini-3.5-transcribe", hint: "feito para transcrever, usa os nomes do time (recomendado)" },
+      { id: "gemini-2.5-flash", hint: "modelo geral, com horário aproximado por fala" },
+    ],
   },
   {
     value: "openai_compatible",
@@ -56,26 +59,29 @@ async function callTranscribe(mode: "test" | "run") {
     const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
     throw new Error(body?.error ?? error.message);
   }
-  return data as { status: string; processed?: number };
+  return data as { status: string; processed?: number; models?: string[] };
 }
 
+/** Confere a chave da transcrição e devolve os modelos que ela libera. */
 export const testAiConnection = () => callTranscribe("test");
 export const transcribeNow = () => callTranscribe("run");
+
+/** Modelo do Google feito só para transcrever (não serve para montar as atividades). */
+export const isTranscribeOnlyModel = (model: string) => /transcribe/i.test(model);
 
 // ------------------------------------------------------------
 // Gravação e pedaços
 // ------------------------------------------------------------
 
-export async function fetchLatestRecording(planningId: string) {
+/** Gravações do planning (de todos os projetos), da mais nova para a mais antiga. */
+export async function fetchRecordings(planningId: string) {
   const { data, error } = await supabase
     .from("planning_recordings")
     .select("*")
     .eq("planning_id", planningId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order("created_at", { ascending: false });
   if (error) throw error;
-  return data;
+  return (data ?? []) as Recording[];
 }
 
 export async function fetchChunks(recordingId: string) {
@@ -88,10 +94,11 @@ export async function fetchChunks(recordingId: string) {
   return (data ?? []) as Omit<AudioChunk, "text" | "storage_path">[];
 }
 
-export async function createRecording(planningId: string, file: File) {
+/** Gravação nova de um projeto da pauta (null = Assuntos gerais). */
+export async function createRecording(planningId: string, projectId: string | null, file: File) {
   const { data, error } = await supabase
     .from("planning_recordings")
-    .insert({ planning_id: planningId, file_name: file.name, file_size: file.size })
+    .insert({ planning_id: planningId, project_id: projectId, file_name: file.name, file_size: file.size })
     .select("*")
     .single();
   if (error) throw error;

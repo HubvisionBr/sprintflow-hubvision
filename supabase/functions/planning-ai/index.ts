@@ -7,6 +7,7 @@ import {
   blockPrompt,
   dedupeByTitle,
   fold,
+  joinParts,
   mergePrompt,
   parseJsonLoose,
   readActivities,
@@ -21,12 +22,18 @@ import {
 /**
  * A IA lê a transcrição da reunião do planning e sugere as atividades da semana.
  *
- *   start → Admin clicou em "Gerar atividades com IA": corta a transcrição em blocos
- *           (~30 min de conversa), cria o pedido e já começa a ler.
- *   cron  → pg_cron a cada minuto continua a fila (um bloco por vez).
+ * A reunião é dividida por projeto (pauta): a IA lê um projeto por vez (ou os Assuntos
+ * gerais). Cada leitura é um pedido (planning_ai_jobs.project_id).
+ *
+ *   cron  → pg_cron a cada minuto: começa sozinha a leitura dos projetos com transcrição
+ *           nova (planning_ai_due) e continua a fila (um bloco por vez).
+ *   start → Admin clicou em "Gerar de novo" num projeto: corta a transcrição dele em blocos
+ *           (~30 min de conversa) e cria o pedido.
  *   run   → Admin: "continuar agora".
+ *   test  → Admin: confere se a IA que monta as atividades responde.
  *   Quando todos os blocos ficam prontos: junta, tira repetidas, casa projeto e pessoa e
- *   grava as sugestões ("a revisar"), trocando as sugestões anteriores ainda não revisadas.
+ *   grava as sugestões ("a revisar"), trocando só as sugestões ainda não revisadas daquele
+ *   mesmo projeto da pauta.
  *
  * Fornecedor e modelo vêm de ai_settings (parte "Montar as atividades"); a chave, do cofre.
  * `verify_jwt = false` em supabase/config.toml: a autenticação é feita aqui dentro.
@@ -36,6 +43,7 @@ import {
 // e a função é cortada em ~150 s. O resto fica para o próximo minuto (pg_cron).
 const START_WINDOW_MS = 30_000;
 const MAX_MERGE_CANDIDATES = 150;
+const MAX_AUTO_STARTS = 5;
 const OPENAI_URL = "https://api.openai.com/v1";
 const GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta";
 // Modelos Claude com recusa resolvida no servidor (fallbacks: "default").
@@ -49,6 +57,9 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 type PlanConfig = { provider: Provider; model: string; baseUrl: string | null; apiKey: string };
+
+/** Erro com uma explicação para o Admin (vira 400, não 502). */
+class UserError extends Error {}
 
 // ------------------------------------------------------------
 // Configuração
@@ -69,6 +80,7 @@ async function loadConfig(admin: SupabaseClient): Promise<{ enabled: boolean; cf
   }
   let problem: string | null = null;
   if (!model) problem = "Escolha o modelo em Configuração da IA › Montar as atividades.";
+  else if (/transcribe/i.test(model)) problem = "O modelo de Montar as atividades só transcreve áudio. Escolha um modelo de texto (ex.: gemini-2.5-flash).";
   else if (!apiKey) problem = "Salve a chave da IA que monta as atividades.";
   else if (provider === "openai_compatible" && !/^https:\/\//i.test(baseUrl ?? "")) problem = "Informe o endereço da API do fornecedor.";
   return { enabled: !!s.enabled, cfg: problem ? null : { provider, model, baseUrl, apiKey: apiKey! }, problem };
@@ -116,16 +128,27 @@ async function askJson(cfg: PlanConfig, user: string): Promise<unknown> {
   }
 
   if (cfg.provider === "google") {
-    const res = await fetch(`${GOOGLE_URL}/models/${encodeURIComponent(cfg.model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: user }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
-      }),
-      signal: AbortSignal.timeout(110_000),
-    });
+    // Com o esquema da resposta (mais confiável); se o modelo não aceitar, pede só "JSON".
+    const call = (withSchema: boolean) =>
+      fetch(`${GOOGLE_URL}/models/${encodeURIComponent(cfg.model)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: {
+            temperature: 0.2,
+            responseMimeType: "application/json",
+            ...(withSchema ? { responseJsonSchema: ACTIVITY_SCHEMA } : {}),
+          },
+        }),
+        signal: AbortSignal.timeout(110_000),
+      });
+    let res = await call(true);
+    if (res.status === 400) {
+      console.error("planning-ai: Google recusou o esquema, tentando sem ele:", (await res.text().catch(() => "")).slice(0, 300));
+      res = await call(false);
+    }
     if (!res.ok) throw await failure(res, "O Google");
     const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
@@ -157,15 +180,25 @@ async function askJson(cfg: PlanConfig, user: string): Promise<unknown> {
 }
 
 // ------------------------------------------------------------
-// Contexto do planning (projetos, pessoas, o que já está no planning)
+// Pauta: cada projeto (ou os Assuntos gerais, project_id NULL) é lido separado
 // ------------------------------------------------------------
 
-async function loadContext(admin: SupabaseClient, planningId: string) {
-  const [{ data: p }, { data: projects }, { data: profiles }, { data: drafts }] = await Promise.all([
+/** Pedidos da IA do mesmo planning e da mesma parte da pauta. */
+async function groupJobIds(admin: SupabaseClient, planningId: string, projectId: string | null) {
+  let q = admin.from("planning_ai_jobs").select("id").eq("planning_id", planningId);
+  q = projectId ? q.eq("project_id", projectId) : q.is("project_id", null);
+  const { data } = await q;
+  return (data ?? []).map((j) => j.id as string);
+}
+
+/** Contexto do planning (projetos, pessoas, o que já está no planning) para uma parte da pauta. */
+async function loadContext(admin: SupabaseClient, planningId: string, projectId: string | null) {
+  const [{ data: p }, { data: projects }, { data: profiles }, { data: drafts }, groupIds] = await Promise.all([
     admin.from("weekly_plannings").select("id, week_start, notes, status").eq("id", planningId).maybeSingle(),
     admin.from("projects").select("id, name, project_type, status"),
     admin.from("profiles").select("id, display_name, email, is_active"),
-    admin.from("planning_drafts").select("title, source, review_status, decision").eq("planning_id", planningId),
+    admin.from("planning_drafts").select("title, source, review_status, decision, ai_job_id").eq("planning_id", planningId),
+    groupJobIds(admin, planningId, projectId),
   ]);
   if (!p) throw new Error("Planning não encontrado.");
   const start = new Date(`${p.week_start}T12:00:00Z`);
@@ -175,18 +208,81 @@ async function loadContext(admin: SupabaseClient, planningId: string) {
     .filter((x) => x.is_active !== false)
     .map((x) => ({ id: x.id, name: (x.display_name || x.email || "").trim(), email: x.email }))
     .filter((x) => x.name);
+  const active = (projects ?? []).filter((x) => x.project_type !== "log" && (x.status ?? "active") === "active").map((x) => ({ id: x.id, name: x.name }));
+  const scope = projectId ? (projects ?? []).find((x) => x.id === projectId) : null;
+  const sameGroup = new Set(groupIds);
   const ctx: PromptContext = {
     weekLabel: `${dm(start)} a ${dm(end)}`,
     notes: p.notes,
-    projects: (projects ?? []).filter((x) => x.project_type !== "log" && (x.status ?? "active") === "active").map((x) => ({ id: x.id, name: x.name })),
+    projects: active,
     people,
-    // Fica de fora o que vai ser trocado (sugestões da IA ainda a revisar).
+    // Fica de fora o que vai ser trocado (sugestões ainda a revisar desta mesma parte da pauta).
     existingTitles: (drafts ?? [])
-      .filter((d) => d.decision !== "backlog" && !(d.source === "ai" && d.review_status === "pending"))
+      .filter((d) => d.decision !== "backlog" && !(d.source === "ai" && d.review_status === "pending" && d.ai_job_id && sameGroup.has(d.ai_job_id)))
       .map((d) => d.title)
-      .slice(0, 200),
+      .slice(0, 300),
+    topic: { project: scope ? { id: scope.id, name: scope.name } : null },
   };
-  return { planning: p, ctx };
+  return { planning: p, ctx, groupIds };
+}
+
+/** Cria o pedido de leitura de uma parte da pauta (todas as partes da transcrição dela juntas). */
+async function startJob(admin: SupabaseClient, cfg: PlanConfig, planningId: string, projectId: string | null, userId: string | null) {
+  let q = admin.from("planning_transcripts").select("content, file_name").eq("planning_id", planningId).order("created_at");
+  q = projectId ? q.eq("project_id", projectId) : q.is("project_id", null);
+  const { data: parts, error } = await q;
+  if (error) throw error;
+  const blocks = parts?.length ? splitBlocks(joinParts(parts)) : [];
+  if (!blocks.length) throw new UserError("Esta parte da pauta ainda não tem transcrição.");
+
+  // Um pedido por vez em cada parte da pauta: o anterior (se ainda rodando) é cancelado.
+  let cancel = admin
+    .from("planning_ai_jobs")
+    .update({ status: "error", error: "Substituído por um pedido novo.", finished_at: new Date().toISOString() })
+    .eq("planning_id", planningId)
+    .in("status", ["queued", "merging"]);
+  cancel = projectId ? cancel.eq("project_id", projectId) : cancel.is("project_id", null);
+  await cancel;
+
+  const { data: job, error: jobErr } = await admin
+    .from("planning_ai_jobs")
+    .insert({ planning_id: planningId, project_id: projectId, blocks_total: blocks.length, provider: cfg.provider, model: cfg.model, created_by: userId })
+    .select("id")
+    .single();
+  if (jobErr) throw jobErr;
+  const { error: bErr } = await admin.from("planning_ai_blocks").insert(blocks.map((content, idx) => ({ job_id: job.id, idx, content })));
+  if (bErr) throw bErr;
+  return { job_id: job.id as string, blocks: blocks.length };
+}
+
+/** Projetos da pauta com transcrição nova: começa a leitura sozinha. */
+async function autoStart(admin: SupabaseClient, cfg: PlanConfig) {
+  const { data, error } = await admin.rpc("planning_ai_due");
+  if (error) {
+    console.error("planning-ai due", error.message);
+    return 0;
+  }
+  let started = 0;
+  for (const g of ((data ?? []) as { planning_id: string; project_id: string | null }[]).slice(0, MAX_AUTO_STARTS)) {
+    try {
+      await startJob(admin, cfg, g.planning_id, g.project_id, null);
+      started++;
+    } catch (e) {
+      // Registra a falha como um pedido com erro: assim não tenta de novo a cada minuto.
+      const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
+      console.error("planning-ai auto start", g.planning_id, g.project_id, message);
+      await admin.from("planning_ai_jobs").insert({
+        planning_id: g.planning_id,
+        project_id: g.project_id,
+        status: "error",
+        error: message,
+        provider: cfg.provider,
+        model: cfg.model,
+        finished_at: new Date().toISOString(),
+      });
+    }
+  }
+  return started;
 }
 
 // ------------------------------------------------------------
@@ -194,10 +290,10 @@ async function loadContext(admin: SupabaseClient, planningId: string) {
 // ------------------------------------------------------------
 
 async function processBlock(admin: SupabaseClient, cfg: PlanConfig, block: { job_id: string; idx: number; content: string; attempts: number }) {
-  const { data: job } = await admin.from("planning_ai_jobs").select("planning_id, blocks_total").eq("id", block.job_id).maybeSingle();
+  const { data: job } = await admin.from("planning_ai_jobs").select("planning_id, project_id, blocks_total").eq("id", block.job_id).maybeSingle();
   if (!job) return;
   try {
-    const { ctx } = await loadContext(admin, job.planning_id);
+    const { ctx } = await loadContext(admin, job.planning_id, job.project_id);
     const activities = readActivities(await askJson(cfg, blockPrompt(ctx, block.content, block.idx, job.blocks_total)));
     await admin
       .from("planning_ai_blocks")
@@ -229,13 +325,13 @@ async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) 
     .update({ status: "merging", updated_at: new Date().toISOString(), attempts: 1 })
     .eq("id", jobId)
     .eq("status", "queued")
-    .select("id, planning_id")
+    .select("id, planning_id, project_id")
     .maybeSingle();
   if (!claimed) return;
   try {
     const { data: blocks } = await admin.from("planning_ai_blocks").select("result").eq("job_id", jobId).order("idx");
     const candidates = (blocks ?? []).flatMap((b) => (Array.isArray(b.result) ? (b.result as Activity[]) : []));
-    const { planning, ctx } = await loadContext(admin, claimed.planning_id);
+    const { planning, ctx, groupIds } = await loadContext(admin, claimed.planning_id, claimed.project_id);
     if (planning.status !== "preparing") throw new Error("O planning já foi finalizado: as sugestões não foram gravadas.");
 
     let merged: Activity[] = dedupeByTitle(candidates);
@@ -248,7 +344,7 @@ async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) 
       }
     }
 
-    // Não repete o que já está no planning (manual, confirmado ou pendência).
+    // Não repete o que já está no planning (manual, confirmado, pendência ou de outro projeto).
     const taken = new Set(ctx.existingTitles.map(fold));
     const rows = merged
       .filter((a) => !taken.has(fold(a.titulo)))
@@ -261,20 +357,26 @@ async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) 
         ai_job_id: jobId,
       }));
 
-    // Troca só as sugestões da IA ainda não revisadas.
-    const { count: replaced } = await admin
-      .from("planning_drafts")
-      .delete({ count: "exact" })
-      .eq("planning_id", claimed.planning_id)
-      .eq("source", "ai")
-      .eq("review_status", "pending");
+    // Troca só as sugestões ainda não revisadas desta mesma parte da pauta.
+    const others = groupIds.filter((id) => id !== jobId);
+    let replaced = 0;
+    if (others.length) {
+      const { count } = await admin
+        .from("planning_drafts")
+        .delete({ count: "exact" })
+        .eq("planning_id", claimed.planning_id)
+        .eq("source", "ai")
+        .eq("review_status", "pending")
+        .in("ai_job_id", others);
+      replaced = count ?? 0;
+    }
     if (rows.length) {
       const { error } = await admin.from("planning_drafts").insert(rows);
       if (error) throw error;
     }
     await admin
       .from("planning_ai_jobs")
-      .update({ status: "done", suggestions: rows.length, replaced: replaced ?? 0, finished_at: new Date().toISOString(), error: null })
+      .update({ status: "done", suggestions: rows.length, replaced, finished_at: new Date().toISOString(), error: null })
       .eq("id", jobId);
   } catch (e) {
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 500);
@@ -285,6 +387,7 @@ async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) 
 
 async function runQueue(admin: SupabaseClient, cfg: PlanConfig) {
   const started = Date.now();
+  const autoStarted = await autoStart(admin, cfg);
   let processed = 0;
   while (Date.now() - started < START_WINDOW_MS) {
     const { data, error } = await admin.rpc("claim_ai_block");
@@ -305,7 +408,7 @@ async function runQueue(admin: SupabaseClient, cfg: PlanConfig) {
     const { data: blocks } = await admin.from("planning_ai_blocks").select("status").eq("job_id", j.id);
     if ((blocks ?? []).length && (blocks ?? []).every((b) => b.status === "done")) await finishJob(admin, cfg, j.id);
   }
-  return { processed };
+  return { processed, started: autoStarted };
 }
 
 // ------------------------------------------------------------
@@ -315,7 +418,7 @@ async function runQueue(admin: SupabaseClient, cfg: PlanConfig) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
-  let body: { mode?: string; planning_id?: string };
+  let body: { mode?: string; planning_id?: string; project_id?: string | null };
   try {
     body = await req.json();
   } catch {
@@ -337,7 +440,7 @@ Deno.serve(async (req) => {
     }
   }
 
-  if (body.mode !== "start" && body.mode !== "run") return json({ error: 'Use "mode": "cron", "start" ou "run".' }, 400);
+  if (!["start", "run", "test"].includes(body.mode ?? "")) return json({ error: 'Use "mode": "cron", "start", "run" ou "test".' }, 400);
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "Não autorizado." }, 401);
   const { data: userData, error: userErr } = await admin.auth.getUser(token);
@@ -347,36 +450,26 @@ Deno.serve(async (req) => {
 
   try {
     const { enabled, cfg, problem } = await loadConfig(admin);
-    if (!enabled) return json({ error: "A IA está desligada. Ligue em Configuração da IA." }, 400);
     if (!cfg) return json({ error: problem }, 400);
+
+    if (body.mode === "test") {
+      // Uma pergunta mínima, com o mesmo formato de resposta das sugestões.
+      await askJson(cfg, 'Teste de conexão: não há reunião. Responda exatamente {"atividades": []}.');
+      return json({ status: "ok", provider: cfg.provider, model: cfg.model });
+    }
+
+    if (!enabled) return json({ error: "A IA está desligada. Ligue em Configuração da IA." }, 400);
 
     if (body.mode === "start") {
       if (!body.planning_id) return json({ error: "Informe o planning." }, 400);
       const { data: p } = await admin.from("weekly_plannings").select("status").eq("id", body.planning_id).maybeSingle();
       if (!p || p.status !== "preparing") return json({ error: "Só dá para gerar atividades num planning em preparação." }, 400);
-      const { data: t } = await admin.from("planning_transcripts").select("content").eq("planning_id", body.planning_id).maybeSingle();
-      if (!t?.content?.trim()) return json({ error: "Este planning ainda não tem transcrição." }, 400);
-      const blocks = splitBlocks(t.content);
-      // Um pedido por vez: o anterior (se ainda rodando) é cancelado.
-      await admin
-        .from("planning_ai_jobs")
-        .update({ status: "error", error: "Substituído por um pedido novo.", finished_at: new Date().toISOString() })
-        .eq("planning_id", body.planning_id)
-        .in("status", ["queued", "merging"]);
-      const { data: job, error: jobErr } = await admin
-        .from("planning_ai_jobs")
-        .insert({ planning_id: body.planning_id, blocks_total: blocks.length, provider: cfg.provider, model: cfg.model, created_by: userData.user.id })
-        .select("id")
-        .single();
-      if (jobErr) throw jobErr;
-      const { error: bErr } = await admin.from("planning_ai_blocks").insert(blocks.map((content, idx) => ({ job_id: job.id, idx, content })));
-      if (bErr) throw bErr;
       // A leitura começa no próximo minuto (pg_cron), sem prender a tela.
-      return json({ status: "ok", job_id: job.id, blocks: blocks.length });
+      return json({ status: "ok", ...(await startJob(admin, cfg, body.planning_id, body.project_id ?? null, userData.user.id)) });
     }
 
     return json({ status: "ok", ...(await runQueue(admin, cfg)) });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+    return json({ error: e instanceof Error ? e.message : String(e) }, e instanceof UserError ? 400 : 502);
   }
 });

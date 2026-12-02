@@ -11,7 +11,8 @@ import {
   type Planning,
   type PlanningDraft,
 } from "@/lib/planning";
-import { fetchTranscript } from "@/lib/transcript";
+import { fetchTranscripts } from "@/lib/transcript";
+import { buildTopics, meetingText } from "@/lib/meeting";
 import { DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
 import type { PdfPerson, PdfTask, PlanningPdfInput } from "@/lib/planning-pdf";
 
@@ -84,23 +85,29 @@ export function planningPdfInput(args: {
 
 /** Busca o que falta no banco e gera o PDF da ata (o gerador é carregado só aqui). */
 export async function downloadPlanningPdf(planning: Planning, withTranscript: boolean) {
-  const [drafts, adjustments, profilesRes, projectsRes, transcript] = await Promise.all([
+  const [drafts, adjustments, profilesRes, projectsRes, parts] = await Promise.all([
     fetchDrafts(planning.id),
     fetchCapacityAdjustments(planning.id),
     supabase.from("profiles").select("*"),
     supabase.from("projects").select("id, name"),
-    withTranscript ? fetchTranscript(planning.id) : Promise.resolve(null),
+    withTranscript ? fetchTranscripts(planning.id) : Promise.resolve([]),
   ]);
   if (profilesRes.error) throw profilesRes.error;
   if (projectsRes.error) throw projectsRes.error;
+  const projectName = new Map((projectsRes.data ?? []).map((p) => [p.id, p.name]));
+
+  // Transcrição projeto por projeto, na ordem da pauta.
+  const transcript = parts.length
+    ? meetingText(buildTopics({ agenda: planning.agenda ?? [], projectName, parts, recordings: [], jobs: [] }))
+    : null;
 
   const input = planningPdfInput({
     planning,
     drafts,
     profiles: (profilesRes.data ?? []) as (Profile & Partial<WorkCapacity>)[],
-    projectName: new Map((projectsRes.data ?? []).map((p) => [p.id, p.name])),
+    projectName,
     adjustments: new Map(adjustments.map((a) => [a.user_id, a.available_minutes])),
-    transcript: transcript?.content ?? null,
+    transcript,
   });
 
   const { renderPlanningPdf } = await import("@/lib/planning-pdf");
