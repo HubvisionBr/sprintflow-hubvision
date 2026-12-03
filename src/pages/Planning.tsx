@@ -31,6 +31,8 @@ import { PlanningHistory } from "@/components/planning/PlanningHistory";
 import { TranscriptStep } from "@/components/planning/TranscriptStep";
 import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
 import { AiSettingsDialog } from "@/components/planning/AiSettingsDialog";
+import { LiveRecorderBar } from "@/components/planning/LiveRecorderBar";
+import { GENERAL_LABEL } from "@/lib/meeting";
 import type { PlanningData, PlanningProject } from "@/components/planning/planning-context";
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -175,6 +177,15 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
     [included, data.capacities, planning.days_off]
   );
 
+  // Ordem da gravação: os projetos da pauta e, no fim, os Assuntos gerais.
+  const recorderTopics = useMemo(
+    () => [
+      ...(planning.agenda ?? []).map((id) => ({ planningId: planning.id, projectId: id as string | null, name: data.projectName.get(id) ?? "Projeto" })),
+      { planningId: planning.id, projectId: null, name: GENERAL_LABEL },
+    ],
+    [planning.id, planning.agenda, data.projectName]
+  );
+
   // Objetivo da semana: salva ao sair do campo.
   const [notes, setNotes] = useState(planning.notes ?? "");
   useEffect(() => setNotes(planning.notes ?? ""), [planning.notes]);
@@ -272,6 +283,8 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
           </div>
         </div>
       </Card>
+
+      <LiveRecorderBar topics={recorderTopics} />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-auto w-full flex-wrap justify-start sm:w-auto">

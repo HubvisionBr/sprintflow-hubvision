@@ -899,6 +899,7 @@ export type Database = {
           id: string
           planning_id: string
           project_id: string | null
+          source: string
           status: string
         }
         Insert: {
@@ -913,6 +914,7 @@ export type Database = {
           id?: string
           planning_id: string
           project_id?: string | null
+          source?: string
           status?: string
         }
         Update: {
@@ -927,6 +929,7 @@ export type Database = {
           id?: string
           planning_id?: string
           project_id?: string | null
+          source?: string
           status?: string
         }
         Relationships: []

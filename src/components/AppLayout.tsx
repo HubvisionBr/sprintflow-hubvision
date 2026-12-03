@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link, useLocation } from "react-router-dom";
@@ -25,6 +25,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { rememberLastProject } from "@/lib/last-project";
+
+// Aviso de gravação da reunião em andamento (só o Admin grava; carrega à parte).
+const RecordingPill = lazy(() => import("@/components/planning/RecordingPill").then((m) => ({ default: m.RecordingPill })));
 
 type NavItem = {
   to: string;
@@ -231,6 +234,11 @@ export function AppLayout({
           <div className="mx-auto w-full max-w-[1600px] animate-fade-in px-4 pb-10 pt-2 sm:px-6 md:pt-4 lg:px-8">{children}</div>
         )}
       </main>
+      {isAdmin && (
+        <Suspense fallback={null}>
+          <RecordingPill />
+        </Suspense>
+      )}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, Settings2 } from "lucide-react";
+import { FolderKanban, HardDriveUpload, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -13,6 +13,8 @@ import { fetchAiSettings, fetchRecordings } from "@/lib/recording";
 import { fetchAiJobs } from "@/lib/planning-ai";
 import { buildTopics, moveInAgenda, topicState } from "@/lib/meeting";
 import { MeetingTopicCard } from "@/components/planning/MeetingTopicCard";
+import { useLiveRecorder } from "@/hooks/useLiveRecorder";
+import { discardStored, resendStored, storedChunksFor } from "@/lib/live-recorder";
 import type { PlanningData } from "@/components/planning/planning-context";
 
 /**
@@ -76,12 +78,45 @@ export function TranscriptStep({
   );
   waitingRef.current = preparing && topics.some((t) => topicState(t, aiEnabled) === "waiting_ai");
 
+  // Gravador: recarrega quando ele abre/fecha uma gravação ou termina de enviar pedaços.
+  const live = useLiveRecorder();
+  const { data: stored = [], refetch: refetchStored } = useQuery({
+    queryKey: ["planning-stored-chunks", planningId],
+    queryFn: () => storedChunksFor(planningId),
+    meta: { silent: true },
+    retry: false,
+  });
+  const resend = useMutation({
+    mutationFn: () => resendStored(planningId),
+    onSuccess: (n) => {
+      refetchStored();
+      toast.success(`Enviando ${n} ${n === 1 ? "pedaço guardado" : "pedaços guardados"}.`);
+    },
+    onError: (e) => notifyError(e),
+  });
+  const discard = useMutation({
+    mutationFn: () => discardStored(planningId),
+    onSuccess: () => {
+      refetchStored();
+      toast.success("Pedaços guardados descartados.");
+    },
+    onError: (e) => notifyError(e),
+  });
+
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["planning-transcripts", planningId] });
     queryClient.invalidateQueries({ queryKey: ["planning-recordings", planningId] });
     queryClient.invalidateQueries({ queryKey: ["planning-recording-chunks"] });
     queryClient.invalidateQueries({ queryKey: ["planning-ai-jobs", planningId] });
   };
+
+  const liveSignal = `${live.rev}:${live.pendingUploads}`;
+  useEffect(() => {
+    queryClient.invalidateQueries({ queryKey: ["planning-recordings", planningId] });
+    queryClient.invalidateQueries({ queryKey: ["planning-recording-chunks"] });
+    queryClient.invalidateQueries({ queryKey: ["planning-transcripts", planningId] });
+    queryClient.invalidateQueries({ queryKey: ["planning-stored-chunks", planningId] });
+  }, [liveSignal, planningId, queryClient]);
 
   // Avisos quando algo termina no servidor: gravação transcrita, sugestões da IA prontas.
   const lastRec = useRef(new Map<string, string>());
@@ -164,6 +199,26 @@ export function TranscriptStep({
           </Button>
         </div>
       </Card>
+
+      {stored.length > 0 && live.status === "idle" && (
+        <Card className="flex flex-col gap-3 border-warning/40 bg-warning/5 p-4 sm:flex-row sm:items-center">
+          <HardDriveUpload className="h-5 w-5 shrink-0 text-warning" />
+          <p className="flex-1 text-sm">
+            <strong>
+              {stored.length} {stored.length === 1 ? "pedaço de gravação ficou guardado" : "pedaços de gravação ficaram guardados"}
+            </strong>{" "}
+            neste computador sem subir (a página fechou ou a internet caiu durante a gravação). Envie para não perder essa parte da conversa.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => resend.mutate()} disabled={resend.isPending}>
+              Enviar agora
+            </Button>
+            <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => discard.mutate()} disabled={discard.isPending}>
+              Descartar
+            </Button>
+          </div>
+        </Card>
+      )}
 
       {projectTopics.length === 0 && (
         <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">

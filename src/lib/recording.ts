@@ -106,7 +106,30 @@ export async function createRecording(planningId: string, projectId: string | nu
   return data;
 }
 
-export const chunkPath = (planningId: string, recordingId: string, idx: number) =>
+/** Gravação feita na hora pelo microfone (gravador do SprintFlow). */
+export async function createLiveRecording(planningId: string, projectId: string | null, name: string) {
+  const { data, error } = await supabase
+    .from("planning_recordings")
+    .insert({ planning_id: planningId, project_id: projectId, file_name: name, file_size: 0, source: "live" })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Gravação ao vivo que parou no meio (página fechada, internet caiu): manda transcrever o
+ * que já subiu. Devolve quantos pedaços havia (0 = nada para transcrever).
+ */
+export async function closeInterruptedRecording(recordingId: string) {
+  const chunks = await fetchChunks(recordingId);
+  if (!chunks.length) return 0;
+  const last = chunks[chunks.length - 1];
+  await queueRecording(recordingId, { chunks: chunks.length, durationSeconds: last.start_seconds + last.duration_seconds });
+  return chunks.length;
+}
+
+export const chunkPath =(planningId: string, recordingId: string, idx: number) =>
   `${planningId}/${recordingId}/${String(idx).padStart(3, "0")}.ogg`;
 
 /** Sobe um pedaço e põe na fila (refazer o mesmo pedaço substitui). */
@@ -185,6 +208,8 @@ export function chunkSummary(chunks: Pick<AudioChunk, "status" | "attempts">[]) 
 
 /** "1h 05min" a partir de segundos. */
 export function durationLabel(seconds: number) {
+  // Menos de meio minuto ficava "0 min": aí mostra os segundos.
+  if (seconds < 30) return `${Math.max(1, Math.round(seconds))} s`;
   const m = Math.round(seconds / 60);
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);

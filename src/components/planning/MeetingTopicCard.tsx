@@ -13,6 +13,7 @@ import {
   FileUp,
   Loader2,
   MessagesSquare,
+  Mic,
   MoreHorizontal,
   Plus,
   Sparkles,
@@ -60,6 +61,10 @@ import { cn } from "@/lib/utils";
 import { friendlyAiError } from "@/lib/ai-errors";
 import { PasteDialog, TranscriptViewer } from "@/components/planning/TranscriptViewer";
 import { RecordingRow } from "@/components/planning/RecordingRow";
+import { StartRecordingDialog } from "@/components/planning/StartRecordingDialog";
+import { LevelMeter } from "@/components/planning/LiveRecorderBar";
+import { useLiveRecorder } from "@/hooks/useLiveRecorder";
+import { clock, liveRecorder } from "@/lib/live-recorder";
 
 const intFmt = new Intl.NumberFormat("pt-BR");
 
@@ -118,6 +123,12 @@ export function MeetingTopicCard({
   const [open, setOpen] = useState(false);
   const [removePart, setRemovePart] = useState<Transcript | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
+  const live = useLiveRecorder();
+  const liveTopic = { planningId, projectId: topic.projectId, name: topic.name };
+  // Este projeto está sendo gravado agora pelo gravador desta página.
+  const liveHere = live.status !== "idle" && live.topic?.planningId === planningId && live.topic?.projectId === topic.projectId;
+  const recordingElsewhere = live.status !== "idle" && !liveHere;
 
   const state = topicState(topic, aiEnabled);
   const job = topic.job;
@@ -194,14 +205,14 @@ export function MeetingTopicCard({
     setPrep({ fraction: 0, uploaded: 0, fileName: file.name });
     try {
       // Mesmo arquivo de um envio interrompido deste projeto: continua de onde parou.
-      const resumable = topic.openRecordings.find((r) => r.status === "uploading" && r.file_name === file.name && r.file_size === file.size);
+      const resumable = topic.openRecordings.find((r) => r.status === "uploading" && r.source !== "live" && r.file_name === file.name && r.file_size === file.size);
       let recording = resumable ?? null;
       let have = new Set<number>();
       if (recording) {
         have = new Set((await fetchChunks(recording.id)).map((c) => c.idx));
       } else {
         // Envios interrompidos de outros arquivos deste projeto não voltam mais: saem da fila.
-        for (const r of topic.openRecordings.filter((x) => x.status === "uploading")) await deleteRecording(planningId, r.id);
+        for (const r of topic.openRecordings.filter((x) => x.status === "uploading" && x.source !== "live")) await deleteRecording(planningId, r.id);
         recording = await createRecording(planningId, topic.projectId, file);
       }
       const id = recording.id;
@@ -231,16 +242,25 @@ export function MeetingTopicCard({
 
   const words = topic.parts.reduce((s, p) => s + countWords(p.content), 0);
   const text = topic.parts.length ? topicText(topic.parts) : "";
-  const until = topic.parts.length ? lastTimestamp(topic.parts[topic.parts.length - 1].content) : null;
-  const busy = !!prep || reading || save.isPending;
+  // "até 00:00:00" (gravação curta, só a marca do começo) não diz nada: fica escondido.
+  const lastMark = topic.parts.length ? lastTimestamp(topic.parts[topic.parts.length - 1].content) : null;
+  const until = lastMark && !/^0?0:00(:00)?$/.test(lastMark) ? lastMark : null;
+  const busy = !!prep || reading || save.isPending || liveHere;
   const isProject = !!topic.projectId;
   // Envio no banco "enviando" sem preparo aberto nesta tela = envio que parou no meio.
-  const pill = prep
-    ? STATE_PILL.recording
-    : state === "recording"
-      ? { label: "Envio parado", className: "border-warning/30 bg-warning/10 text-warning" }
-      : STATE_PILL[state];
-  const nothingYet = !topic.parts.length && !topic.openRecordings.length;
+  const uploadingRecs = topic.openRecordings.filter((r) => r.status === "uploading");
+  const finishingHere = uploadingRecs.some((r) => liveRecorder.isLive(r.id));
+  const pill = liveHere
+    ? { label: live.status === "paused" ? "Gravação pausada" : "Gravando", className: "border-destructive/30 bg-destructive/10 text-destructive" }
+    : prep || finishingHere
+      ? STATE_PILL.recording
+      : state === "recording"
+        ? {
+            label: uploadingRecs.some((r) => r.source === "live") ? "Gravação parada" : "Envio parado",
+            className: "border-warning/30 bg-warning/10 text-warning",
+          }
+        : STATE_PILL[state];
+  const nothingYet = !topic.parts.length && !topic.openRecordings.length && !liveHere;
 
   return (
     <Card className={cn("overflow-hidden", state === "error" && "border-destructive/40")}>
@@ -266,7 +286,9 @@ export function MeetingTopicCard({
             )}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {topic.parts.length
+            {liveHere
+              ? "Gravando agora. A transcrição aparece aqui quando você passar para o próximo projeto ou encerrar."
+              : topic.parts.length
               ? `${topic.parts.length} ${topic.parts.length === 1 ? "parte" : "partes"} · ${intFmt.format(words)} palavras${until ? ` · até ${until}` : ""}`
               : topic.openRecordings.length || prep
                 ? "A transcrição aparece aqui quando a gravação terminar de ser transcrita."
@@ -322,8 +344,19 @@ export function MeetingTopicCard({
           </div>
         )}
 
+        {liveHere && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            <Mic className="h-4 w-4 text-destructive" />
+            <span className="font-mono tabular-nums">{clock(live.seconds)}</span>
+            <LevelMeter level={live.status === "recording" ? live.level : 0} />
+            <span className="basis-full text-xs text-muted-foreground sm:basis-auto">
+              Os pedaços sobem a cada 5 minutos. Os botões da gravação ficam na barra do topo.
+            </span>
+          </div>
+        )}
+
         {!prep &&
-          topic.openRecordings.map((r) => (
+          topic.openRecordings.filter((r) => !(liveHere && r.id === live.recordingId)).map((r) => (
             <RecordingRow key={r.id} planningId={planningId} rec={r} aiEnabled={aiEnabled} onResume={() => audioRef.current?.click()} onChanged={onChanged} />
           ))}
 
@@ -341,10 +374,26 @@ export function MeetingTopicCard({
         )}
 
         <div className="flex flex-wrap items-center gap-2">
+          {preparing && !liveHere && (
+            <Button
+              size="sm"
+              variant={nothingYet && !recordingElsewhere ? "default" : "outline"}
+              className={nothingYet && !recordingElsewhere ? "bg-destructive text-destructive-foreground hover:bg-destructive/90" : undefined}
+              disabled={busy || live.status === "starting"}
+              onClick={() =>
+                recordingElsewhere
+                  ? liveRecorder.next(liveTopic).catch((e) => notifyError(e, "Não foi possível passar a gravação para este projeto."))
+                  : setStartOpen(true)
+              }
+              title={recordingElsewhere ? `Fecha a gravação de ${live.topic?.name} e começa a gravar ${topic.name}` : undefined}
+            >
+              <Mic className="mr-1.5 h-3.5 w-3.5" /> {recordingElsewhere ? "Gravar este agora" : "Gravar"}
+            </Button>
+          )}
           {preparing && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant={nothingYet ? "default" : "outline"} disabled={busy}>
+                <Button size="sm" variant="outline" disabled={busy}>
                   <Plus className="mr-1.5 h-3.5 w-3.5" /> {reading ? "Lendo..." : topic.parts.length ? "Adicionar parte" : "Adicionar transcrição"}
                   <ChevronDown className="ml-1 h-3.5 w-3.5 opacity-70" />
                 </Button>
@@ -353,7 +402,7 @@ export function MeetingTopicCard({
                 <DropdownMenuItem onClick={() => audioRef.current?.click()}>
                   <Clapperboard className="mr-2 h-4 w-4" />
                   <span>
-                    Gravação <span className="block text-xs text-muted-foreground">Vídeo do Meet ou áudio: a IA transcreve</span>
+                    Arquivo de gravação <span className="block text-xs text-muted-foreground">Vídeo do Meet ou áudio: a IA transcreve</span>
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => textRef.current?.click()}>
@@ -416,6 +465,7 @@ export function MeetingTopicCard({
         )}
       </div>
 
+      {startOpen && <StartRecordingDialog open={startOpen} onOpenChange={setStartOpen} topic={liveTopic} />}
       <PasteDialog
         open={pasteOpen}
         onOpenChange={setPasteOpen}

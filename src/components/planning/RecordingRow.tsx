@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Clapperboard, RotateCcw, Trash2, Zap } from "lucide-react";
+import { AlertTriangle, Clapperboard, Loader2, Mic, RotateCcw, Send, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -16,7 +16,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { notifyError } from "@/lib/errors";
 import { friendlyAiError } from "@/lib/ai-errors";
-import { chunkSummary, deleteRecording, durationLabel, fetchChunks, retryFailedChunks, transcribeNow, type Recording } from "@/lib/recording";
+import {
+  chunkSummary,
+  closeInterruptedRecording,
+  deleteRecording,
+  durationLabel,
+  fetchChunks,
+  retryFailedChunks,
+  transcribeNow,
+  type Recording,
+} from "@/lib/recording";
+import { liveRecorder } from "@/lib/live-recorder";
+import { useLiveRecorder } from "@/hooks/useLiveRecorder";
 
 const fmtSize = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1).replace(".", ",")} GB` : `${Math.round(b / 1024 ** 2)} MB`);
 
@@ -42,6 +53,9 @@ export function RecordingRow({
     refetchInterval: rec.status === "queued" ? 10_000 : false,
   });
   const sum = chunkSummary(chunks);
+  const isLiveSource = rec.source === "live";
+  useLiveRecorder(); // atualiza quando o gravador termina de fechar esta gravação
+  const closingHere = isLiveSource && liveRecorder.isLive(rec.id);
 
   const remove = useMutation({
     mutationFn: () => deleteRecording(planningId, rec.id),
@@ -52,6 +66,17 @@ export function RecordingRow({
     onError: (e) => notifyError(e),
   });
   const retry = useMutation({ mutationFn: () => retryFailedChunks(rec.id), onSuccess: onChanged, onError: (e) => notifyError(e) });
+  const closeInterrupted = useMutation({
+    mutationFn: () => closeInterruptedRecording(rec.id),
+    onSuccess: (n) => {
+      onChanged();
+      if (n) {
+        toast.success(`${n} ${n === 1 ? "pedaço vai" : "pedaços vão"} ser transcritos.`);
+        if (aiEnabled) transcribeNow().catch(() => undefined);
+      } else toast.message("Nenhum pedaço desta gravação chegou ao servidor.");
+    },
+    onError: (e) => notifyError(e),
+  });
   const runNow = useMutation({
     mutationFn: transcribeNow,
     onSuccess: (r) => {
@@ -63,7 +88,7 @@ export function RecordingRow({
 
   const title = (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <Clapperboard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+      {isLiveSource ? <Mic className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <Clapperboard className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
       <strong className="truncate font-medium">{rec.file_name}</strong>
       {rec.duration_seconds ? <span className="shrink-0 text-muted-foreground">· {durationLabel(rec.duration_seconds)}</span> : null}
     </span>
@@ -118,6 +143,36 @@ export function RecordingRow({
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Tentar de novo
           </Button>
           {deleteButton("Apagar gravação")}
+        </div>
+      </>
+    );
+  } else if (closingHere) {
+    body = (
+      <>
+        <div className="text-sm">{title}</div>
+        <p className="text-sm text-muted-foreground">
+          <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin" />
+          Fechando a gravação: enviando o último pedaço. A transcrição começa logo em seguida.
+        </p>
+      </>
+    );
+  } else if (isLiveSource) {
+    body = (
+      <>
+        <div className="text-sm">{title}</div>
+        <p className="text-sm text-muted-foreground">
+          A gravação parou no meio (a página foi fechada ou a internet caiu).{" "}
+          {chunks.length
+            ? `${chunks.length} ${chunks.length === 1 ? "pedaço chegou" : "pedaços chegaram"} ao servidor${chunks.length ? ` (até ${durationLabel(chunks[chunks.length - 1].start_seconds + chunks[chunks.length - 1].duration_seconds)})` : ""}.`
+            : "Nenhum pedaço chegou ao servidor."}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {chunks.length > 0 && (
+            <Button size="sm" onClick={() => closeInterrupted.mutate()} disabled={closeInterrupted.isPending}>
+              <Send className="mr-1.5 h-3.5 w-3.5" /> {closeInterrupted.isPending ? "Enviando..." : "Transcrever o que chegou"}
+            </Button>
+          )}
+          {deleteButton("Apagar")}
         </div>
       </>
     );
