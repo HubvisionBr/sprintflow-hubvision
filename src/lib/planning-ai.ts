@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import type { PlanningDraft } from "@/lib/planning";
+import { friendlyAiError } from "@/lib/ai-errors";
 
 /** Pedido para a IA sugerir as atividades a partir da transcrição. */
 export type AiJob = Tables<"planning_ai_jobs">;
@@ -21,8 +22,8 @@ export const PLAN_PROVIDERS: { value: PlanProvider; label: string; models: { id:
     value: "google",
     label: "Google (Gemini)",
     models: [
-      { id: "gemini-2.5-flash", hint: "rápido e barato (recomendado)" },
-      { id: "gemini-2.5-pro", hint: "mais caprichado" },
+      { id: "gemini-3.5-flash-lite", hint: "rápido e barato (recomendado)" },
+      { id: "gemini-3.5-flash", hint: "mais caprichado, mais lento" },
     ],
   },
   {
@@ -40,7 +41,7 @@ export const PLAN_PROVIDERS: { value: PlanProvider; label: string; models: { id:
 /** Modelo usado quando o campo fica vazio. */
 export const DEFAULT_PLAN_MODEL: Record<Exclude<PlanProvider, "same">, string> = {
   openai: "gpt-4.1-mini",
-  google: "gemini-2.5-flash",
+  google: "gemini-3.5-flash-lite",
   anthropic: "claude-opus-5-5",
   openai_compatible: "",
 };
@@ -56,7 +57,7 @@ async function callPlanningAi(body: Record<string, unknown>) {
   if (error) {
     const ctx = (error as { context?: Response }).context;
     const payload = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
-    throw new Error(payload?.error ?? error.message);
+    throw new Error(friendlyAiError(payload?.error ?? error.message));
   }
   return data as { status: string; job_id?: string; blocks?: number; processed?: number; provider?: string; model?: string };
 }

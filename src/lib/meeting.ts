@@ -46,7 +46,9 @@ export function buildTopics(args: {
     if (!keys.includes(k)) keys.push(k);
   };
   agenda.forEach(add);
-  for (const x of [...parts, ...recordings, ...jobs]) if (x.project_id) add(x.project_id);
+  // Fora da pauta, o projeto só aparece se ainda tem conversa (parte ou gravação em andamento);
+  // um pedido antigo da IA sozinho não segura o cartão.
+  for (const x of [...parts, ...recordings.filter((r) => r.status !== "done")]) if (x.project_id) add(x.project_id);
   add(GENERAL);
 
   const byCreated = <T extends { created_at: string }>(list: T[]) => [...list].sort((a, b) => a.created_at.localeCompare(b.created_at));

@@ -412,7 +412,7 @@ function PlanSection({ settings, onSaved, models }: { settings: AiSettings; onSa
       </p>
       {transcribeOnly && (
         <p className="text-xs text-destructive">
-          {chosen} só transcreve áudio e não monta atividades. Escolha um modelo de texto (ex.: gemini-2.5-flash).
+          {chosen} só transcreve áudio e não monta atividades. Escolha um modelo de texto (ex.: gemini-3.5-flash-lite).
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">

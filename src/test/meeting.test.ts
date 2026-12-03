@@ -50,6 +50,17 @@ describe("pauta da reunião", () => {
     expect(topics[1].parts.map((p) => p.id)).toEqual(["b"]);
   });
 
+  it("fora da pauta e sem conversa, o projeto some (mesmo com pedido antigo da IA)", () => {
+    const topics = buildTopics({
+      agenda: [],
+      projectName,
+      parts: [],
+      recordings: [rec({ id: "velha", project_id: "hp", status: "done" })],
+      jobs: [job({ project_id: "sf" })],
+    });
+    expect(topics.map((t) => t.key)).toEqual([GENERAL]);
+  });
+
   it("partes em ordem, gravações abertas e o último pedido da IA de cada projeto", () => {
     const [hp] = buildTopics({
       agenda: ["hp"],
@@ -173,5 +184,21 @@ describe("Gemini", () => {
       })
     ).toEqual(["gemini-2.5-flash", "gemini-3.5-transcribe"]);
     expect(modelIds("openai", { data: [{ id: "whisper-1" }, { id: "gpt-4.1" }] })).toEqual(["gpt-4.1", "whisper-1"]);
+  });
+});
+
+describe("mensagens de erro da IA", () => {
+  it("troca a resposta crua do fornecedor por uma frase curta", async () => {
+    const { friendlyAiError } = await import("@/lib/ai-errors");
+    expect(friendlyAiError('O Google respondeu 400: {"error":{"message":"API key not valid. Please pass a valid API key.","reason":"API_KEY_INVALID"}}')).toBe(
+      "O Google recusou a chave. Confira se ela foi copiada inteira e salve de novo."
+    );
+    expect(friendlyAiError("A OpenAI recusou a chave (401). Confira a chave da IA.")).toContain("A OpenAI recusou a chave");
+    expect(friendlyAiError('O Google respondeu 404: {"message":"This model models/gemini-2.5-flash is no longer available to new users."}')).toContain(
+      "não liberou este modelo"
+    );
+    expect(friendlyAiError("Signal timed out.")).toContain("demorou demais");
+    expect(friendlyAiError('O Google respondeu 400: {"x": 1}')).toBe("O Google respondeu 400. Confira o modelo e a chave na Configuração da IA.");
+    expect(friendlyAiError("Informe o planning.")).toBe("Informe o planning.");
   });
 });

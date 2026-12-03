@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { notifyError } from "@/lib/errors";
+import { friendlyAiError } from "@/lib/ai-errors";
 import { chunkSummary, deleteRecording, durationLabel, fetchChunks, retryFailedChunks, transcribeNow, type Recording } from "@/lib/recording";
 
 const fmtSize = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1).replace(".", ",")} GB` : `${Math.round(b / 1024 ** 2)} MB`);
@@ -109,7 +110,7 @@ export function RecordingRow({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             {rec.error ?? "A transcrição falhou."}
-            {firstError && <span className="block text-xs">Motivo: {firstError}</span>}
+            {firstError && <span className="block text-xs">Motivo: {friendlyAiError(firstError)}</span>}
           </span>
         </p>
         <div className="flex flex-wrap gap-2">

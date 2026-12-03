@@ -80,7 +80,7 @@ async function loadConfig(admin: SupabaseClient): Promise<{ enabled: boolean; cf
   }
   let problem: string | null = null;
   if (!model) problem = "Escolha o modelo em Configuração da IA › Montar as atividades.";
-  else if (/transcribe/i.test(model)) problem = "O modelo de Montar as atividades só transcreve áudio. Escolha um modelo de texto (ex.: gemini-2.5-flash).";
+  else if (/transcribe/i.test(model)) problem = "O modelo de Montar as atividades só transcreve áudio. Escolha um modelo de texto (ex.: gemini-3.5-flash-lite).";
   else if (!apiKey) problem = "Salve a chave da IA que monta as atividades.";
   else if (provider === "openai_compatible" && !/^https:\/\//i.test(baseUrl ?? "")) problem = "Informe o endereço da API do fornecedor.";
   return { enabled: !!s.enabled, cfg: problem ? null : { provider, model, baseUrl, apiKey: apiKey! }, problem };

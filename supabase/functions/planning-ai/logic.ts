@@ -13,7 +13,7 @@ export type Provider = "openai" | "google" | "anthropic" | "openai_compatible";
 
 export const DEFAULT_PLAN_MODEL: Record<Provider, string> = {
   openai: "gpt-4.1-mini",
-  google: "gemini-2.5-flash",
+  google: "gemini-3.5-flash-lite",
   anthropic: "claude-opus-5-5",
   openai_compatible: "",
 };

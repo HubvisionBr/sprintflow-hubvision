@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { friendlyAiError } from "@/lib/ai-errors";
 
 /** Configuração da IA (só Admin). A chave nunca vem para a tela: só key_hint ("••••1234"). */
 export type AiSettings = Tables<"ai_settings">;
@@ -23,7 +24,7 @@ export const AI_PROVIDERS: { value: AiProvider; label: string; models: { id: str
     label: "Google (Gemini)",
     models: [
       { id: "gemini-3.5-transcribe", hint: "feito para transcrever, usa os nomes do time (recomendado)" },
-      { id: "gemini-2.5-flash", hint: "modelo geral, com horário aproximado por fala" },
+      { id: "gemini-3.5-flash-lite", hint: "modelo geral, com horário aproximado por fala" },
     ],
   },
   {
@@ -57,7 +58,7 @@ async function callTranscribe(mode: "test" | "run") {
     // A função responde { error } com a explicação; o supabase-js põe o corpo em error.context.
     const ctx = (error as { context?: Response }).context;
     const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
-    throw new Error(body?.error ?? error.message);
+    throw new Error(friendlyAiError(body?.error ?? error.message));
   }
   return data as { status: string; processed?: number; models?: string[] };
 }

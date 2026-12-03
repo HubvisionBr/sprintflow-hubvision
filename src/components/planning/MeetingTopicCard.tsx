@@ -57,6 +57,7 @@ import {
 } from "@/lib/transcript";
 import { topicState, topicText, type Topic, type TopicState } from "@/lib/meeting";
 import { cn } from "@/lib/utils";
+import { friendlyAiError } from "@/lib/ai-errors";
 import { PasteDialog, TranscriptViewer } from "@/components/planning/TranscriptViewer";
 import { RecordingRow } from "@/components/planning/RecordingRow";
 
@@ -526,7 +527,7 @@ function AiLine({
   if (job?.status === "error" && state === "error") {
     return (
       <p className="flex items-start gap-1.5 text-sm text-destructive">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {job.error ?? "A IA não conseguiu terminar."}
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {job.error ? friendlyAiError(job.error) : "A IA não conseguiu terminar."}
       </p>
     );
   }
