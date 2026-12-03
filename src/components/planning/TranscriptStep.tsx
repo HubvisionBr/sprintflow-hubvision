@@ -138,11 +138,16 @@ export function TranscriptStep({
       if (before && ["queued", "merging"].includes(before) && j.status === "done") {
         queryClient.invalidateQueries({ queryKey: ["planning-drafts"] });
         const name = topics.find((t) => t.projectId === j.project_id)?.name ?? "projeto";
-        toast.success(`A IA sugeriu ${j.suggestions ?? 0} ${j.suggestions === 1 ? "atividade" : "atividades"} para ${name}. Revise em Atividades.`);
+        const n = j.suggestions ?? 0;
+        toast.success(`A IA sugeriu ${n} ${n === 1 ? "atividade" : "atividades"} para ${name}.`, {
+          description: n ? "Revise e distribua na aba Atividades." : undefined,
+          action: n ? { label: "Abrir", onClick: onGoToActivities } : undefined,
+          duration: 10_000,
+        });
       }
       lastJob.current.set(j.id, j.status);
     }
-  }, [jobs, topics, queryClient]);
+  }, [jobs, topics, queryClient, onGoToActivities]);
 
   const saveAgenda = useMutation({
     mutationFn: (next: string[]) => updatePlanning(planningId, { agenda: next }),

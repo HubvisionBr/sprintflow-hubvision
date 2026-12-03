@@ -1,6 +1,6 @@
 import { addDays, format, startOfWeek } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Tables, TablesUpdate } from "@/integrations/supabase/types";
 import { parseLocalDate } from "@/lib/utils";
 import { weeklyCapacityMinutes, DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
 
@@ -164,6 +164,27 @@ export async function updateDrafts(ids: string[], patch: { decision: string }) {
 export async function deleteDraft(id: string) {
   const { error } = await supabase.from("planning_drafts").delete().eq("id", id);
   if (error) throw error;
+}
+
+export async function deleteDrafts(ids: string[]) {
+  if (!ids.length) return;
+  const { error } = await supabase.from("planning_drafts").delete().in("id", ids);
+  if (error) throw error;
+}
+
+/** Desfazer uma exclusão: põe as atividades de volta como estavam (mesmo id). */
+export async function restoreDrafts(drafts: PlanningDraft[]) {
+  if (!drafts.length) return;
+  const { error } = await supabase.from("planning_drafts").insert(drafts);
+  if (error) throw error;
+}
+
+/** Várias atualizações (já agrupadas: as iguais vão juntas numa chamada só). */
+export async function applyDraftBatches(batches: { ids: string[]; patch: TablesUpdate<"planning_drafts"> }[]) {
+  for (const b of batches) {
+    const { error } = await supabase.from("planning_drafts").update(b.patch).in("id", b.ids);
+    if (error) throw error;
+  }
 }
 
 export type BacklogTask = Pick<
