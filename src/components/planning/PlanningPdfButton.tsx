@@ -17,6 +17,7 @@ import { notifyError } from "@/lib/errors";
 import { weekLabel, type Planning } from "@/lib/planning";
 import { downloadPlanningPdf } from "@/lib/planning-pdf-data";
 import { fetchTranscripts } from "@/lib/transcript";
+import { fetchMeetingNotes, noteView } from "@/lib/meeting-notes";
 
 /** "Gerar PDF da ata": resumo e tarefas por pessoa; a transcrição completa é opcional. */
 export function PlanningPdfButton({
@@ -32,6 +33,7 @@ export function PlanningPdfButton({
 }) {
   const [open, setOpen] = useState(false);
   const [withTranscript, setWithTranscript] = useState(false);
+  const [withNotes, setWithNotes] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const { data: parts = [] } = useQuery({
@@ -42,11 +44,19 @@ export function PlanningPdfButton({
     retry: false,
   });
   const transcript = parts.length > 0;
+  const { data: notes = [] } = useQuery({
+    queryKey: ["planning-meeting-notes", planning.id],
+    queryFn: () => fetchMeetingNotes(planning.id),
+    enabled: open,
+    meta: { silent: true },
+    retry: false,
+  });
+  const hasNotes = notes.some((n) => !noteView(n).empty);
 
   const generate = async () => {
     setBusy(true);
     try {
-      await downloadPlanningPdf(planning, withTranscript && transcript);
+      await downloadPlanningPdf(planning, withTranscript && transcript, withNotes && hasNotes);
       toast.success("PDF da ata baixado.");
       setOpen(false);
     } catch (e) {
@@ -64,6 +74,7 @@ export function PlanningPdfButton({
         className={size === "sm" ? "h-7 text-xs" : undefined}
         onClick={() => {
           setWithTranscript(false);
+          setWithNotes(true);
           setOpen(true);
         }}
       >
@@ -76,10 +87,25 @@ export function PlanningPdfButton({
               <FileDown className="h-5 w-5 text-primary" /> PDF da ata
             </DialogTitle>
             <DialogDescription>
-              Semana {weekLabel(planning.week_start)}: objetivo, tarefas por pessoa com a carga e pendências que voltaram ao backlog.
+              Semana {weekLabel(planning.week_start)}: objetivo, resumo da reunião, tarefas por pessoa com a carga e pendências que voltaram ao
+              backlog.
               {planning.status === "preparing" && " O planning ainda está em preparação: o PDF sai como rascunho."}
             </DialogDescription>
           </DialogHeader>
+          <Label className="flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal">
+            <Checkbox
+              className="mt-0.5"
+              checked={withNotes && hasNotes}
+              disabled={!hasNotes}
+              onCheckedChange={(v) => setWithNotes(v === true)}
+            />
+            <span>
+              <span className="block text-sm font-medium">Incluir resumo e decisões</span>
+              <span className="block text-xs text-muted-foreground">
+                {hasNotes ? "Vai no começo do PDF, projeto por projeto, na ordem da pauta." : "Este planning ainda não tem resumo da reunião."}
+              </span>
+            </span>
+          </Label>
           <Label className="flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal">
             <Checkbox
               className="mt-0.5"

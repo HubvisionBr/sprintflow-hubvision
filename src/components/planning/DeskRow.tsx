@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Check, ChevronDown, Clock, FolderKanban, Pencil, Sparkles, Trash2, UserPlus, UserRound } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Clock, Copy, FolderKanban, Pencil, Sparkles, Trash2, UserPlus, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -10,8 +10,12 @@ import { priorityColors, priorityLabels } from "@/lib/task-constants";
 import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/work-time";
 import type { DraftChange } from "@/lib/review-desk";
+import { similarLabel, type SimilarMatch } from "@/lib/similar";
 import { PersonPicker, PriorityPicker, ProjectPickerMenu, TimePicker, type LoadInfo } from "@/components/planning/desk-pickers";
 import type { PlanningData } from "@/components/planning/planning-context";
+
+/** use = virar a tarefa do backlog; delete = apagar esta atividade; other = "É outra". */
+export type SimilarAction = "use" | "delete" | "other";
 
 const chip =
   "inline-flex max-w-full items-center gap-1 rounded-md border bg-card px-2 py-0.5 text-xs transition-colors hover:border-primary/50 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -27,6 +31,9 @@ export function DeskRow({
   onChange,
   onEdit,
   onDelete,
+  similar,
+  similarBusy,
+  onSimilar,
 }: {
   draft: PlanningDraft;
   data: PlanningData;
@@ -36,6 +43,10 @@ export function DeskRow({
   onChange: (change: DraftChange) => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Tarefa (ou outra atividade) parecida com esta, se houver. */
+  similar?: SimilarMatch | null;
+  similarBusy?: boolean;
+  onSimilar?: (action: SimilarAction) => void;
 }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState(draft.title);
@@ -168,6 +179,10 @@ export function DeskRow({
           )}
         </div>
 
+        {similar && onSimilar && (
+          <SimilarNotice match={similar} data={data} busy={!!similarBusy} onAction={onSimilar} />
+        )}
+
         {draft.source === "ai" && draft.ai_evidence && (
           <button
             type="button"
@@ -207,6 +222,44 @@ export function DeskRow({
           onClick={onDelete}
         >
           <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Linha amarela: "Parece a SF-12 …". Quem decide é o Admin; a IA nunca junta sozinha. */
+function SimilarNotice({
+  match,
+  data,
+  busy,
+  onAction,
+}: {
+  match: SimilarMatch;
+  data: PlanningData;
+  busy: boolean;
+  onAction: (action: SimilarAction) => void;
+}) {
+  const label = similarLabel(match, (id) => (id ? data.projectName.get(id) ?? "outro projeto" : "projeto a definir"));
+  const canUse = match.type === "task" && match.task.where === "backlog" && !match.inPlanning;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-xs">
+      <Copy className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+      <span className="min-w-0 flex-1 basis-56 text-foreground">{label}</span>
+      <div className="flex shrink-0 items-center gap-1">
+        {canUse ? (
+          <Button size="sm" variant="outline" className="h-7 bg-card text-xs" disabled={busy} onClick={() => onAction("use")}
+            title="Esta atividade vira a tarefa que já existe (puxada do backlog para a semana)">
+            Usar a existente
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" className="h-7 bg-card text-xs" disabled={busy} onClick={() => onAction("delete")}>
+            {match.type === "task" && match.task.where === "sprint" && !match.inPlanning ? "Excluir sugestão" : "Excluir esta"}
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy} onClick={() => onAction("other")}
+          title="Não são a mesma coisa: parar de avisar">
+          É outra
         </Button>
       </div>
     </div>

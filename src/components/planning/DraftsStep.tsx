@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCheck, ChevronDown, ClipboardList, FolderKanban, Inbox, MessagesSquare, Plus, Search, Sparkles } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircle, CheckCheck, ChevronDown, ClipboardList, FolderKanban, Inbox, MessagesSquare, Plus, Search, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { BacklogPickerDialog } from "@/components/planning/BacklogPickerDialog";
 import { BulkBar } from "@/components/planning/BulkBar";
-import { DeskRow } from "@/components/planning/DeskRow";
+import { DeskRow, type SimilarAction } from "@/components/planning/DeskRow";
 import { LoadPanel, type PersonFilter } from "@/components/planning/LoadPanel";
 import type { LoadInfo } from "@/components/planning/desk-pickers";
 import { profileLabel } from "@/hooks/useProfiles";
@@ -31,13 +31,17 @@ import {
   computeLoads,
   deleteDrafts,
   draftIssues,
+  fetchOpenTasks,
+  ignoreSimilar,
   isIncluded,
+  linkExistingTask,
   loadTone,
   restoreDrafts,
   type PlanningDraft,
 } from "@/lib/planning";
 import { isPendingAi } from "@/lib/planning-ai";
 import { applyPatches, batchUpdates, changeSummary, groupDrafts, planDraftChange, type DraftChange, type DeskGroup } from "@/lib/review-desk";
+import { findSimilar, type SimilarMatch } from "@/lib/similar";
 import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/work-time";
 import type { PlanningData } from "@/components/planning/planning-context";
@@ -93,6 +97,40 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
     [loads, data.capacities, data.planning.days_off, adjustments]
   );
   const unassigned = own.filter((d) => isIncluded(d) && !d.assignee_id).length;
+
+  // ---------- parecidas: tarefas abertas (backlog ou sprint aberta) e outras atividades ----------
+  const { data: openTasks = [] } = useQuery({
+    queryKey: ["planning-open-tasks"],
+    queryFn: fetchOpenTasks,
+    staleTime: 60_000,
+    meta: { silent: true },
+    retry: false,
+  });
+  const similar = useMemo(() => findSimilar(own, openTasks), [own, openTasks]);
+  const similarCount = similar.size;
+  const resolveSimilar = useMutation({
+    mutationFn: async ({ draft, match, action }: { draft: PlanningDraft; match: SimilarMatch; action: Exclude<SimilarAction, "delete"> }) => {
+      if (action === "other") {
+        await ignoreSimilar(draft, match.type === "task" ? match.task.id : match.draft.id);
+        return null;
+      }
+      if (match.type !== "task") return null;
+      return linkExistingTask(draft, match.task);
+    },
+    onSuccess: (r, { match }) => {
+      queryClient.invalidateQueries({ queryKey: ["planning-drafts"] });
+      if (r === "linked" && match.type === "task")
+        toast.success(`Agora é ${match.task.key ?? "a tarefa"} "${match.task.title}", puxada do backlog.`, DESK_TOAST);
+      if (r === "removed") toast.success("A tarefa já estava neste planning: a repetida saiu.", DESK_TOAST);
+    },
+    onError: (e) => notifyError(e),
+  });
+  const onSimilar = (d: PlanningDraft, action: SimilarAction) => {
+    const match = similar.get(d.id);
+    if (!match) return;
+    if (action === "delete") remove.mutate([d]);
+    else resolveSimilar.mutate({ draft: d, match, action });
+  };
 
   // ---------- lista filtrada e agrupada ----------
   const visible = useMemo(() => {
@@ -264,6 +302,16 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
         </div>
       )}
 
+      {similarCount > 0 && (
+        <p className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/5 px-4 py-2 text-sm">
+          <AlertCircle className="h-4 w-4 shrink-0 text-warning" />
+          <span>
+            <strong>{similarCount}</strong> {similarCount === 1 ? "atividade parece" : "atividades parecem"} algo que já existe. Veja a linha amarela de
+            cada uma: use a tarefa que já existe, exclua a repetida ou marque “É outra”.
+          </span>
+        </p>
+      )}
+
       {own.length === 0 ? (
         <Card className="flex flex-col items-center gap-3 p-10 text-center">
           <ClipboardList className="h-8 w-8 text-muted-foreground" />
@@ -362,6 +410,9 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
                             onChange={(c) => change.mutate({ drafts: [d], change: c, quiet: true })}
                             onEdit={() => onEdit(d)}
                             onDelete={() => remove.mutate([d])}
+                            similar={similar.get(d.id) ?? null}
+                            similarBusy={resolveSimilar.isPending || remove.isPending}
+                            onSimilar={(a) => onSimilar(d, a)}
                           />
                         ))}
                       </div>

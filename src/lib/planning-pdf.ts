@@ -7,12 +7,14 @@ import * as assets from "../../supabase/functions/team-reports/pdf-assets";
  * faixa azul-marinho com a marca da Hubvision, fontes Barlow e corpo claro.
  *
  *   1ª página: faixa "Planning da semana", quatro números (tarefas, pessoas, projetos, horas)
- *              e o objetivo. Depois, as tarefas por pessoa (com a carga), as sem responsável,
+ *              e o objetivo. Se pedido, o resumo e as decisões de cada projeto. Depois, as tarefas por pessoa (com a carga), as sem responsável,
  *              as pendências que voltaram ao backlog e, se pedido, a transcrição completa.
  */
 
 export type PdfTask = { title: string; project: string; minutes: number | null; tag?: string | null };
 export type PdfPerson = { name: string; minutes: number; available: number; tasks: PdfTask[] };
+/** Resumo e decisões de um projeto da reunião, na ordem da pauta. */
+export type PdfNote = { name: string; summary: string; decisions: string[] };
 
 export type PlanningPdfInput = {
   weekLabel: string; // "07/12 a 11/12"
@@ -25,6 +27,8 @@ export type PlanningPdfInput = {
   toBacklog: PdfTask[];
   totals: { tasks: number; people: number; projects: number; minutes: number };
   transcript: string | null;
+  /** Resumo e decisões por projeto (vazio = seção fica de fora). */
+  meetingNotes?: PdfNote[];
   generatedAt: Date;
 };
 
@@ -203,6 +207,39 @@ export async function renderPlanningPdf(input: PlanningPdfInput): Promise<Uint8A
     if (note) page.drawText(note, { x: W - M - f.body.widthOfTextAtSize(note, 9), y: H - y - 15, size: 9, font: f.body, color: C.inkMuted });
     y += 34;
   };
+
+  // Resumo e decisões da reunião, projeto por projeto.
+  if (input.meetingNotes?.length) {
+    section("RESUMO DA REUNIÃO", "resumo e decisões por projeto");
+    for (const n of input.meetingNotes) {
+      const summary = n.summary ? wrap(n.summary, f.body, 10.5, CW - 28) : [];
+      const decisions = n.decisions.map((d) => wrap(d, f.body, 10.5, CW - 44));
+      ensure(46);
+      page.drawText(truncate(n.name, f.bodyBold, 12.5, CW), { x: M, y: H - y - 14, size: 12.5, font: f.bodyBold, color: C.ink });
+      y += 24;
+      for (const l of summary) {
+        ensure(15);
+        page.drawText(l, { x: M + 14, y: H - y - 10.5, size: 10.5, font: f.body, color: C.ink });
+        y += 15;
+      }
+      if (decisions.length) {
+        ensure(20 + 15);
+        y += summary.length ? 6 : 0;
+        spaced(page, "DECISÕES", M + 14, H - y - 9, f.bodyBold, 8.5, 1.2, C.blue);
+        y += 16;
+        for (const lines of decisions) {
+          lines.forEach((l, i) => {
+            ensure(15);
+            if (i === 0) page.drawCircle({ x: M + 20, y: H - y - 7, size: 2, color: C.blueLight });
+            page.drawText(l, { x: M + 30, y: H - y - 10.5, size: 10.5, font: f.body, color: C.ink });
+            y += 15;
+          });
+        }
+      }
+      y += 14;
+    }
+    y += 6;
+  }
 
   const taskRow = (t: PdfTask, last: boolean) => {
     const h = 26;

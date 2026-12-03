@@ -712,6 +712,54 @@ export type Database = {
         }
         Relationships: []
       }
+      planning_meeting_notes: {
+        Row: {
+          ai_decisions: string[]
+          ai_job_id: string | null
+          ai_summary: string | null
+          ai_updated_at: string | null
+          created_at: string
+          decisions: string[] | null
+          edited_at: string | null
+          edited_by: string | null
+          id: string
+          planning_id: string
+          project_id: string | null
+          summary: string | null
+          updated_at: string
+        }
+        Insert: {
+          ai_decisions?: string[]
+          ai_job_id?: string | null
+          ai_summary?: string | null
+          ai_updated_at?: string | null
+          created_at?: string
+          decisions?: string[] | null
+          edited_at?: string | null
+          edited_by?: string | null
+          id?: string
+          planning_id: string
+          project_id?: string | null
+          summary?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ai_decisions?: string[]
+          ai_job_id?: string | null
+          ai_summary?: string | null
+          ai_updated_at?: string | null
+          created_at?: string
+          decisions?: string[] | null
+          edited_at?: string | null
+          edited_by?: string | null
+          id?: string
+          planning_id?: string
+          project_id?: string | null
+          summary?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       planning_drafts: {
         Row: {
           ai_evidence: string | null
@@ -732,6 +780,7 @@ export type Database = {
           project_id: string | null
           task_id: string | null
           task_type: string | null
+          similar_ignored: string[]
           title: string
           updated_at: string
         }
@@ -754,6 +803,7 @@ export type Database = {
           project_id?: string | null
           task_id?: string | null
           task_type?: string | null
+          similar_ignored?: string[]
           title?: string
           updated_at?: string
         }
@@ -776,6 +826,7 @@ export type Database = {
           project_id?: string | null
           task_id?: string | null
           task_type?: string | null
+          similar_ignored?: string[]
           title?: string
           updated_at?: string
         }

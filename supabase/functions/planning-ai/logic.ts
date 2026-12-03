@@ -6,7 +6,8 @@
  *   - lê a resposta (JSON), arruma os campos;
  *   - casa projeto e pessoa com o que existe na plataforma (a IA só escreve nomes; quem
  *     decide o id é este código, e na dúvida fica "a definir" com uma observação);
- *   - tira repetidas quando a IA não consegue juntar.
+ *   - tira repetidas quando a IA não consegue juntar;
+ *   - na mesma leitura, o resumo e as decisões da conversa (vão para a aba Reunião e a ata).
  */
 
 export type Provider = "openai" | "google" | "anthropic" | "openai_compatible";
@@ -33,6 +34,9 @@ export type Activity = {
   horario: string;
 };
 
+/** O que a IA devolve de cada leitura: as atividades, o resumo e as decisões da conversa. */
+export type Reading = { atividades: Activity[]; resumo: string; decisoes: string[] };
+
 /** Esquema da resposta (todos os campos obrigatórios: vazio/0 = "não foi dito"). */
 export const ACTIVITY_SCHEMA = {
   type: "object",
@@ -56,8 +60,10 @@ export const ACTIVITY_SCHEMA = {
         additionalProperties: false,
       },
     },
+    resumo: { type: "string" },
+    decisoes: { type: "array", items: { type: "string" } },
   },
-  required: ["atividades"],
+  required: ["atividades", "resumo", "decisoes"],
   additionalProperties: false,
 } as const;
 
@@ -134,7 +140,10 @@ export const SYSTEM_PROMPT =
   "Prioridade \"media\", a não ser que tenham falado em urgência (\"alta\"/\"critica\") ou em algo sem pressa (\"baixa\"). " +
   "Tipo só se ficar claro (BE back-end, FE front-end, DB banco, N8N automação); senão vazio. " +
   "Em \"trecho\", copie a frase da transcrição que mostra o combinado (curta, até 200 letras) e, em \"horario\", o horário dela no formato [hh:mm:ss] se existir. " +
-  "Não repita atividades da lista \"já no planning\". Responda só com o JSON pedido.";
+  "Não repita atividades da lista \"já no planning\". " +
+  "Além das atividades, escreva em \"resumo\" o que foi conversado, em 2 a 5 frases objetivas (situação, problemas, próximos passos), " +
+  "e em \"decisoes\" as decisões tomadas, uma por item, em frase curta (ex.: \"A entrega passa para sexta\"); lista vazia se nada foi decidido. " +
+  "Resumo e decisões também só com o que foi dito. Responda só com o JSON pedido.";
 
 function contextText(ctx: PromptContext) {
   const people = ctx.people.map((p) => `- ${p.name}${p.email ? ` (${p.email.split("@")[0]})` : ""}`).join("\n");
@@ -159,11 +168,14 @@ export function blockPrompt(ctx: PromptContext, block: string, idx: number, tota
   return (
     `${contextText(ctx)}\n\n` +
     `Transcrição — parte ${idx + 1} de ${total}:\n<<<\n${block}\n>>>\n\n` +
-    'Responda com {"atividades": [...]} contendo as atividades combinadas NESTA parte.'
+    'Responda com {"atividades": [...], "resumo": "...", "decisoes": [...]} sobre o que foi combinado e conversado NESTA parte.'
   );
 }
 
-export function mergePrompt(ctx: PromptContext, candidates: Activity[]) {
+export function mergePrompt(ctx: PromptContext, candidates: Activity[], notes: { resumo: string; decisoes: string[] }[] = []) {
+  const partNotes = notes
+    .map((n, i) => ({ parte: i + 1, resumo: n.resumo, decisoes: n.decisoes }))
+    .filter((n) => n.resumo || n.decisoes.length);
   return (
     `${contextText(ctx)}\n\n` +
     "Abaixo estão as atividades achadas em cada parte da reunião. Junte as que são o MESMO trabalho " +
@@ -171,7 +183,11 @@ export function mergePrompt(ctx: PromptContext, candidates: Activity[]) {
     "mantenha o responsável e o projeto quando forem os mesmos (se divergirem, use o citado por último), o maior tempo dito, " +
     "a prioridade mais alta e o trecho mais explícito. Não crie nada novo.\n\n" +
     `Atividades:\n${JSON.stringify({ atividades: candidates })}\n\n` +
-    'Responda com {"atividades": [...]}.'
+    (partNotes.length
+      ? "Junte também os resumos das partes num resumo só (2 a 5 frases) e as decisões numa lista sem repetidas " +
+        `(se duas partes divergem, vale a última):\n${JSON.stringify(partNotes)}\n\n`
+      : "") +
+    'Responda com {"atividades": [...], "resumo": "...", "decisoes": [...]}.'
   );
 }
 
@@ -231,6 +247,58 @@ export function readActivities(json: unknown): Activity[] {
   const list = json && typeof json === "object" ? (json as { atividades?: unknown }).atividades : null;
   if (!Array.isArray(list)) return [];
   return list.map(normalizeActivity).filter((a): a is Activity => !!a);
+}
+
+/** Decisões sem vazias e sem repetidas (comparando sem acento/maiúscula). */
+function cleanDecisions(list: unknown[]) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const d of list) {
+    const s = typeof d === "string" ? d.trim().replace(/^(?:[-•*]|\d+[.)])\s*/, "").slice(0, 400) : "";
+    const k = fold(s);
+    if (k.length < 3 || seen.has(k)) continue;
+    seen.add(k);
+    out.push(s);
+  }
+  return out.slice(0, 30);
+}
+
+/** Lê a resposta inteira: atividades, resumo e decisões (o que faltar fica vazio). */
+export function readReading(json: unknown): Reading {
+  const r = json && typeof json === "object" ? (json as { resumo?: unknown; decisoes?: unknown }) : {};
+  return {
+    atividades: readActivities(json),
+    resumo: typeof r.resumo === "string" ? r.resumo.trim().slice(0, 3000) : "",
+    decisoes: Array.isArray(r.decisoes) ? cleanDecisions(r.decisoes) : [],
+  };
+}
+
+/**
+ * Resultado guardado de um bloco: antes era só a lista de atividades; agora é a leitura
+ * inteira. Aceita os dois formatos (blocos lidos antes da atualização).
+ */
+export function blockReading(result: unknown): Reading {
+  if (Array.isArray(result)) return { atividades: result as Activity[], resumo: "", decisoes: [] };
+  if (result && typeof result === "object") {
+    const r = result as Partial<Reading>;
+    return {
+      atividades: Array.isArray(r.atividades) ? r.atividades : [],
+      resumo: typeof r.resumo === "string" ? r.resumo : "",
+      decisoes: Array.isArray(r.decisoes) ? r.decisoes.filter((d): d is string => typeof d === "string") : [],
+    };
+  }
+  return { atividades: [], resumo: "", decisoes: [] };
+}
+
+/** Junta resumo e decisões das partes sem IA (quando a junção da IA não roda ou falha). */
+export function joinNotes(notes: { resumo: string; decisoes: string[] }[]) {
+  return {
+    resumo: notes
+      .map((n) => n.resumo.trim())
+      .filter(Boolean)
+      .join("\n\n"),
+    decisoes: cleanDecisions(notes.flatMap((n) => n.decisoes)),
+  };
 }
 
 // ------------------------------------------------------------

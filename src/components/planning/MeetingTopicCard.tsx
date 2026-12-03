@@ -61,6 +61,8 @@ import { cn } from "@/lib/utils";
 import { friendlyAiError } from "@/lib/ai-errors";
 import { PasteDialog, TranscriptViewer } from "@/components/planning/TranscriptViewer";
 import { RecordingRow } from "@/components/planning/RecordingRow";
+import { TopicNotes } from "@/components/planning/TopicNotes";
+import type { MeetingNote } from "@/lib/meeting-notes";
 import { StartRecordingDialog } from "@/components/planning/StartRecordingDialog";
 import { LevelMeter } from "@/components/planning/LiveRecorderBar";
 import { useLiveRecorder } from "@/hooks/useLiveRecorder";
@@ -97,9 +99,12 @@ export function MeetingTopicCard({
   onChanged,
   onGoToActivities,
   onOpenAiSettings,
+  note = null,
 }: {
   planningId: string;
   topic: Topic;
+  /** Resumo e decisões deste projeto (da IA ou editados). */
+  note?: MeetingNote | null;
   /** Número na pauta (os Assuntos gerais não têm). */
   position: number | null;
   aiEnabled: boolean;
@@ -371,6 +376,10 @@ export function MeetingTopicCard({
             onGoToActivities={onGoToActivities}
             onOpenAiSettings={onOpenAiSettings}
           />
+        )}
+
+        {(topic.parts.length > 0 || note) && (
+          <TopicNotes planningId={planningId} projectId={topic.projectId} topicName={topic.name} note={note} reading={jobRunning || state === "waiting_ai"} />
         )}
 
         <div className="flex flex-wrap items-center gap-2">

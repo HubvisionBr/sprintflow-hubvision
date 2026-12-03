@@ -2,7 +2,8 @@ import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { pdfSafe, renderPlanningPdf } from "@/lib/planning-pdf";
-import { planningPdfInput } from "@/lib/planning-pdf-data";
+import { pdfNotes, planningPdfInput } from "@/lib/planning-pdf-data";
+import type { MeetingNote } from "@/lib/meeting-notes";
 import type { Planning, PlanningDraft } from "@/lib/planning";
 
 const planning = {
@@ -13,7 +14,7 @@ const planning = {
 const d = (id: string, p: Partial<PlanningDraft>): PlanningDraft => ({
   id, planning_id: "pl", kind: "new", task_id: null, title: "Atividade", description: null, project_id: "p1",
   assignee_id: "ana", estimated_minutes: 120, priority: "medium", task_type: null, decision: "include",
-  created_at: id, updated_at: "", source: "manual", review_status: null, ai_evidence: null, ai_timestamp: null, ai_note: null, ai_job_id: null, ...p,
+  created_at: id, updated_at: "", source: "manual", review_status: null, ai_evidence: null, ai_timestamp: null, ai_note: null, ai_job_id: null, similar_ignored: [], ...p,
 });
 const drafts = [
   d("1", { title: "Ajustar tela de login do HoraPoint “com aspas” — e travessão 🚀", estimated_minutes: 480 }),
@@ -61,5 +62,27 @@ describe("PDF da ata do planning", () => {
     const many = await PDFDocument.load(bytes);
     expect(many.getPageCount()).toBeGreaterThan(3);
     if (process.env.PDF_OUT) writeFileSync(process.env.PDF_OUT, bytes);
+  }, 30_000);
+
+  it("resumo e decisões: ordem da pauta, versão editada vale, vazio fica de fora", async () => {
+    const note = (project_id: string | null, p: Partial<MeetingNote>): MeetingNote => ({
+      id: project_id ?? "g", planning_id: "pl", project_id, ai_summary: null, ai_decisions: [], ai_job_id: null, ai_updated_at: null,
+      summary: null, decisions: null, edited_at: null, edited_by: null, created_at: "", updated_at: "", ...p,
+    });
+    const notes = [
+      note(null, { ai_summary: "Avisos gerais." }),
+      note("p3", { ai_summary: "Migração atrasou.", ai_decisions: ["Migrar na quinta"] }),
+      note("p1", { ai_summary: "IA velha", summary: "Triagem quase pronta.", decisions: ["Entregar sexta", "Pedro revisa"] }),
+      note("p2", {}),
+    ];
+    const out = pdfNotes(notes, ["p1", "p3"], projectName);
+    expect(out).toEqual([
+      { name: "HoraPoint - Triagem", summary: "Triagem quase pronta.", decisions: ["Entregar sexta", "Pedro revisa"] },
+      { name: "ProjectHV", summary: "Migração atrasou.", decisions: ["Migrar na quinta"] },
+      { name: "Assuntos gerais", summary: "Avisos gerais.", decisions: [] },
+    ]);
+    const bytes = await renderPlanningPdf({ ...input, meetingNotes: out });
+    if (process.env.PDF_OUT) writeFileSync(process.env.PDF_OUT.replace(".pdf", "-resumo.pdf"), bytes);
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBeGreaterThanOrEqual(1);
   }, 30_000);
 });

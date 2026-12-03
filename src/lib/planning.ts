@@ -3,6 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesUpdate } from "@/integrations/supabase/types";
 import { parseLocalDate } from "@/lib/utils";
 import { weeklyCapacityMinutes, DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
+import { taskKey } from "@/lib/task-key";
+import type { SimilarTask } from "@/lib/similar";
 
 /**
  * Planning semanal: o Admin monta as atividades da semana (rascunhos), decide as pendências
@@ -203,6 +205,85 @@ export async function fetchProjectBacklog(projectId: string) {
     .order("task_number", { ascending: true });
   if (error) throw error;
   return (data ?? []) as BacklogTask[];
+}
+
+/**
+ * Tarefas abertas que uma atividade nova pode repetir: no backlog (sem sprint) ou numa sprint
+ * ainda aberta, com o código ("SF-12"). Para a mesa apontar as parecidas.
+ */
+export async function fetchOpenTasks(): Promise<SimilarTask[]> {
+  const [tasksRes, sprintsRes, projectsRes] = await Promise.all([
+    supabase.from("roadmap_items").select("id, title, project_id, task_number, sprint_id").neq("status", "done").limit(3000),
+    supabase.from("sprints").select("id, title, status").neq("status", "completed"),
+    supabase.from("projects").select("id, task_prefix"),
+  ]);
+  if (tasksRes.error) throw tasksRes.error;
+  if (sprintsRes.error) throw sprintsRes.error;
+  if (projectsRes.error) throw projectsRes.error;
+  const openSprints = new Map((sprintsRes.data ?? []).map((s) => [s.id, s.title]));
+  const prefix = new Map((projectsRes.data ?? []).map((p) => [p.id, p.task_prefix]));
+  return (tasksRes.data ?? [])
+    .filter((t) => !t.sprint_id || openSprints.has(t.sprint_id))
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      project_id: t.project_id,
+      task_number: t.task_number,
+      key: taskKey(t.project_id ? prefix.get(t.project_id) : null, t.task_number),
+      where: t.sprint_id ? ("sprint" as const) : ("backlog" as const),
+      sprintTitle: t.sprint_id ? openSprints.get(t.sprint_id) ?? null : null,
+    }));
+}
+
+/**
+ * "Usar a existente": a atividade nova vira a tarefa do backlog (puxada para a semana).
+ * Fica com o título e o projeto da tarefa; responsável e tempo escolhidos aqui valem (se
+ * vazios, os da tarefa). Se a tarefa já está no planning, só apaga a atividade repetida.
+ */
+export async function linkExistingTask(draft: PlanningDraft, task: Pick<BacklogTask, "id">) {
+  const { data: t, error } = await supabase
+    .from("roadmap_items")
+    .select("id, title, description, project_id, assignee_id, estimated_minutes, priority, task_type, sprint_id, status")
+    .eq("id", task.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!t) throw new Error("Essa tarefa não existe mais.");
+  if (t.sprint_id || t.status === "done") throw new Error("Essa tarefa já saiu do backlog (entrou numa sprint ou foi concluída).");
+  const { data: already, error: aErr } = await supabase
+    .from("planning_drafts")
+    .select("id")
+    .eq("planning_id", draft.planning_id)
+    .eq("task_id", t.id)
+    .maybeSingle();
+  if (aErr) throw aErr;
+  if (already) {
+    await deleteDraft(draft.id);
+    return "removed" as const;
+  }
+  const { error: uErr } = await supabase
+    .from("planning_drafts")
+    .update({
+      kind: "existing",
+      task_id: t.id,
+      title: t.title,
+      description: t.description,
+      project_id: t.project_id,
+      assignee_id: draft.assignee_id ?? t.assignee_id,
+      estimated_minutes: draft.estimated_minutes ?? t.estimated_minutes,
+      priority: ["low", "medium", "high", "critical"].includes(t.priority) ? t.priority : draft.priority,
+      task_type: t.task_type ?? draft.task_type,
+      ...(draft.source === "ai" ? { review_status: "confirmed" } : {}),
+    })
+    .eq("id", draft.id);
+  if (uErr) throw uErr;
+  return "linked" as const;
+}
+
+/** "É outra": a mesa não aponta mais essa tarefa (ou atividade) como parecida. */
+export async function ignoreSimilar(draft: Pick<PlanningDraft, "id" | "similar_ignored">, otherId: string) {
+  const list = [...new Set([...(draft.similar_ignored ?? []), otherId])];
+  const { error } = await supabase.from("planning_drafts").update({ similar_ignored: list }).eq("id", draft.id);
+  if (error) throw error;
 }
 
 export async function addBacklogTasks(planningId: string, tasks: BacklogTask[]) {

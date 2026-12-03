@@ -14,7 +14,23 @@ import {
 import { fetchTranscripts } from "@/lib/transcript";
 import { buildTopics, meetingText } from "@/lib/meeting";
 import { DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
-import type { PdfPerson, PdfTask, PlanningPdfInput } from "@/lib/planning-pdf";
+import type { PdfNote, PdfPerson, PdfTask, PlanningPdfInput } from "@/lib/planning-pdf";
+import { GENERAL_LABEL } from "@/lib/meeting";
+import { fetchMeetingNotes, noteView, type MeetingNote } from "@/lib/meeting-notes";
+
+/**
+ * Resumo e decisões para o PDF: os projetos na ordem da pauta, depois os fora da pauta (por
+ * nome) e os Assuntos gerais no fim. Vale a versão editada; projeto sem nada fica de fora.
+ */
+export function pdfNotes(notes: MeetingNote[], agenda: string[], projectName: Map<string, string>): PdfNote[] {
+  const rank = (n: MeetingNote) => (n.project_id == null ? 1e6 : agenda.includes(n.project_id) ? agenda.indexOf(n.project_id) : 1e5);
+  const name = (n: MeetingNote) => (n.project_id ? projectName.get(n.project_id) ?? "Projeto" : GENERAL_LABEL);
+  return [...notes]
+    .sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b), "pt-BR"))
+    .map((n) => ({ n, v: noteView(n) }))
+    .filter(({ v }) => !v.empty)
+    .map(({ n, v }) => ({ name: name(n), summary: v.summary, decisions: v.decisions }));
+}
 
 const TAG: Record<string, string | null> = { new: null, existing: "do backlog", carryover: "semana anterior" };
 
@@ -26,6 +42,7 @@ export function planningPdfInput(args: {
   projectName: Map<string, string>;
   adjustments: Map<string, number>;
   transcript: string | null;
+  meetingNotes?: PdfNote[];
   now?: Date;
 }): PlanningPdfInput {
   const { planning, drafts, profiles, projectName, adjustments } = args;
@@ -79,18 +96,20 @@ export function planningPdfInput(args: {
       minutes: included.reduce((s, d) => s + (d.estimated_minutes ?? 0), 0),
     },
     transcript: args.transcript,
+    meetingNotes: args.meetingNotes ?? [],
     generatedAt: args.now ?? new Date(),
   };
 }
 
 /** Busca o que falta no banco e gera o PDF da ata (o gerador é carregado só aqui). */
-export async function downloadPlanningPdf(planning: Planning, withTranscript: boolean) {
-  const [drafts, adjustments, profilesRes, projectsRes, parts] = await Promise.all([
+export async function downloadPlanningPdf(planning: Planning, withTranscript: boolean, withNotes = false) {
+  const [drafts, adjustments, profilesRes, projectsRes, parts, notes] = await Promise.all([
     fetchDrafts(planning.id),
     fetchCapacityAdjustments(planning.id),
     supabase.from("profiles").select("*"),
     supabase.from("projects").select("id, name"),
     withTranscript ? fetchTranscripts(planning.id) : Promise.resolve([]),
+    withNotes ? fetchMeetingNotes(planning.id) : Promise.resolve([] as MeetingNote[]),
   ]);
   if (profilesRes.error) throw profilesRes.error;
   if (projectsRes.error) throw projectsRes.error;
@@ -108,6 +127,7 @@ export async function downloadPlanningPdf(planning: Planning, withTranscript: bo
     projectName,
     adjustments: new Map(adjustments.map((a) => [a.user_id, a.available_minutes])),
     transcript,
+    meetingNotes: pdfNotes(notes, planning.agenda ?? [], projectName),
   });
 
   const { renderPlanningPdf } = await import("@/lib/planning-pdf");

@@ -5,12 +5,14 @@ import {
   DEFAULT_PLAN_MODEL,
   SYSTEM_PROMPT,
   blockPrompt,
+  blockReading,
   dedupeByTitle,
   fold,
+  joinNotes,
   joinParts,
   mergePrompt,
   parseJsonLoose,
-  readActivities,
+  readReading,
   splitBlocks,
   toDraft,
   type Activity,
@@ -33,7 +35,8 @@ import {
  *   test  → Admin: confere se a IA que monta as atividades responde.
  *   Quando todos os blocos ficam prontos: junta, tira repetidas, casa projeto e pessoa e
  *   grava as sugestões ("a revisar"), trocando só as sugestões ainda não revisadas daquele
- *   mesmo projeto da pauta.
+ *   mesmo projeto da pauta. Grava também o resumo e as decisões do projeto
+ *   (planning_meeting_notes.ai_*); a versão editada pelo Admin não é tocada.
  *
  * Fornecedor e modelo vêm de ai_settings (parte "Montar as atividades"); a chave, do cofre.
  * `verify_jwt = false` em supabase/config.toml: a autenticação é feita aqui dentro.
@@ -294,10 +297,10 @@ async function processBlock(admin: SupabaseClient, cfg: PlanConfig, block: { job
   if (!job) return;
   try {
     const { ctx } = await loadContext(admin, job.planning_id, job.project_id);
-    const activities = readActivities(await askJson(cfg, blockPrompt(ctx, block.content, block.idx, job.blocks_total)));
+    const reading = readReading(await askJson(cfg, blockPrompt(ctx, block.content, block.idx, job.blocks_total)));
     await admin
       .from("planning_ai_blocks")
-      .update({ status: "done", result: activities, error: null, updated_at: new Date().toISOString() })
+      .update({ status: "done", result: reading, error: null, updated_at: new Date().toISOString() })
       .eq("job_id", block.job_id)
       .eq("idx", block.idx);
   } catch (e) {
@@ -330,15 +333,20 @@ async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) 
   if (!claimed) return;
   try {
     const { data: blocks } = await admin.from("planning_ai_blocks").select("result").eq("job_id", jobId).order("idx");
-    const candidates = (blocks ?? []).flatMap((b) => (Array.isArray(b.result) ? (b.result as Activity[]) : []));
+    const readings = (blocks ?? []).map((b) => blockReading(b.result));
+    const candidates = readings.flatMap((r) => r.atividades);
     const { planning, ctx, groupIds } = await loadContext(admin, claimed.planning_id, claimed.project_id);
     if (planning.status !== "preparing") throw new Error("O planning já foi finalizado: as sugestões não foram gravadas.");
 
     let merged: Activity[] = dedupeByTitle(candidates);
-    if (candidates.length > 1 && candidates.length <= MAX_MERGE_CANDIDATES) {
+    // Uma parte só: o resumo dela já é o do projeto. Várias: a IA junta (ou, se falhar, junta simples).
+    let notes = joinNotes(readings);
+    const withNotes = readings.filter((r) => r.resumo || r.decisoes.length).length;
+    if ((candidates.length > 1 || withNotes > 1) && candidates.length <= MAX_MERGE_CANDIDATES) {
       try {
-        const out = readActivities(await askJson(cfg, mergePrompt(ctx, candidates)));
-        if (out.length) merged = dedupeByTitle(out);
+        const out = readReading(await askJson(cfg, mergePrompt(ctx, candidates, readings)));
+        if (out.atividades.length) merged = dedupeByTitle(out.atividades);
+        if (withNotes > 1 && (out.resumo || out.decisoes.length)) notes = { resumo: out.resumo, decisoes: out.decisoes };
       } catch (e) {
         console.error("planning-ai merge (usando a junção simples)", e);
       }
@@ -374,6 +382,7 @@ async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) 
       const { error } = await admin.from("planning_drafts").insert(rows);
       if (error) throw error;
     }
+    await saveNotes(admin, claimed.planning_id, claimed.project_id, jobId, notes);
     await admin
       .from("planning_ai_jobs")
       .update({ status: "done", suggestions: rows.length, replaced, finished_at: new Date().toISOString(), error: null })
@@ -383,6 +392,32 @@ async function finishJob(admin: SupabaseClient, cfg: PlanConfig, jobId: string) 
     console.error("planning-ai finish", jobId, message);
     await admin.from("planning_ai_jobs").update({ status: "error", error: message, finished_at: new Date().toISOString() }).eq("id", jobId);
   }
+}
+
+/**
+ * Resumo e decisões do projeto: grava só a parte da IA (ai_*). O que o Admin editou fica;
+ * a tela mostra "A IA tem um resumo novo" quando a IA escreve depois da edição.
+ * Sem a tabela (migration 20261220000000 ainda não aplicada) só registra no log.
+ */
+async function saveNotes(
+  admin: SupabaseClient,
+  planningId: string,
+  projectId: string | null,
+  jobId: string,
+  notes: { resumo: string; decisoes: string[] }
+) {
+  const patch = { ai_summary: notes.resumo || null, ai_decisions: notes.decisoes, ai_job_id: jobId, ai_updated_at: new Date().toISOString() };
+  let q = admin.from("planning_meeting_notes").select("id").eq("planning_id", planningId);
+  q = projectId ? q.eq("project_id", projectId) : q.is("project_id", null);
+  const { data: found, error } = await q.maybeSingle();
+  if (error) {
+    console.error("planning-ai notes", error.message);
+    return;
+  }
+  const { error: wErr } = found
+    ? await admin.from("planning_meeting_notes").update(patch).eq("id", found.id)
+    : await admin.from("planning_meeting_notes").insert({ planning_id: planningId, project_id: projectId, ...patch });
+  if (wErr) console.error("planning-ai notes", wErr.message);
 }
 
 async function runQueue(admin: SupabaseClient, cfg: PlanConfig) {
@@ -454,7 +489,7 @@ Deno.serve(async (req) => {
 
     if (body.mode === "test") {
       // Uma pergunta mínima, com o mesmo formato de resposta das sugestões.
-      await askJson(cfg, 'Teste de conexão: não há reunião. Responda exatamente {"atividades": []}.');
+      await askJson(cfg, 'Teste de conexão: não há reunião. Responda exatamente {"atividades": [], "resumo": "", "decisoes": []}.');
       return json({ status: "ok", provider: cfg.provider, model: cfg.model });
     }
 

@@ -12,6 +12,7 @@ import { fetchTranscripts } from "@/lib/transcript";
 import { fetchAiSettings, fetchRecordings } from "@/lib/recording";
 import { fetchAiJobs } from "@/lib/planning-ai";
 import { buildTopics, moveInAgenda, topicState } from "@/lib/meeting";
+import { fetchMeetingNotes } from "@/lib/meeting-notes";
 import { MeetingTopicCard } from "@/components/planning/MeetingTopicCard";
 import { useLiveRecorder } from "@/hooks/useLiveRecorder";
 import { discardStored, resendStored, storedChunksFor } from "@/lib/live-recorder";
@@ -71,6 +72,14 @@ export function TranscriptStep({
       return running || transcribing || waitingRef.current ? 8_000 : false;
     },
   });
+
+  const { data: notes = [] } = useQuery({
+    queryKey: ["planning-meeting-notes", planningId],
+    queryFn: () => fetchMeetingNotes(planningId),
+    meta: { silent: true },
+    retry: false,
+  });
+  const noteOf = (projectId: string | null) => notes.find((n) => n.project_id === projectId) ?? null;
 
   const topics = useMemo(
     () => buildTopics({ agenda, projectName: data.projectName, parts, recordings, jobs }),
@@ -137,6 +146,7 @@ export function TranscriptStep({
       const before = lastJob.current.get(j.id);
       if (before && ["queued", "merging"].includes(before) && j.status === "done") {
         queryClient.invalidateQueries({ queryKey: ["planning-drafts"] });
+        queryClient.invalidateQueries({ queryKey: ["planning-meeting-notes", planningId] });
         const name = topics.find((t) => t.projectId === j.project_id)?.name ?? "projeto";
         const n = j.suggestions ?? 0;
         toast.success(`A IA sugeriu ${n} ${n === 1 ? "atividade" : "atividades"} para ${name}.`, {
@@ -147,7 +157,7 @@ export function TranscriptStep({
       }
       lastJob.current.set(j.id, j.status);
     }
-  }, [jobs, topics, queryClient, onGoToActivities]);
+  }, [jobs, topics, queryClient, onGoToActivities, planningId]);
 
   const saveAgenda = useMutation({
     mutationFn: (next: string[]) => updatePlanning(planningId, { agenda: next }),
@@ -238,6 +248,7 @@ export function TranscriptStep({
             key={t.key}
             planningId={planningId}
             topic={t}
+            note={noteOf(t.projectId)}
             position={i + 1}
             aiEnabled={aiEnabled}
             preparing={preparing}
@@ -255,6 +266,7 @@ export function TranscriptStep({
       <MeetingTopicCard
         planningId={planningId}
         topic={general}
+        note={noteOf(null)}
         position={null}
         aiEnabled={aiEnabled}
         preparing={preparing}
