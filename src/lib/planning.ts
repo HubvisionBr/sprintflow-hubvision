@@ -52,15 +52,25 @@ export function weekLabel(weekStart: string) {
   return `${format(start, "dd/MM")} a ${format(addDays(start, 4), "dd/MM")}`;
 }
 
-/** Semanas que dá para planejar: esta e as próximas. */
+/**
+ * A semana atual só pode ser planejada na segunda e na terça (reunião no começo da semana).
+ * Do meio da semana em diante, o planning é sempre de uma semana seguinte.
+ */
+export function canPlanThisWeek(today = new Date()) {
+  return today.getDay() === 1 || today.getDay() === 2;
+}
+
+/** Semanas que dá para planejar: esta (só seg/ter) e as próximas. */
 export function upcomingWeeks(today = new Date(), count = 4) {
-  const first = mondayOf(today);
+  const thisMonday = mondayOf(today);
+  const first = canPlanThisWeek(today) ? thisMonday : addDays(thisMonday, 7);
   return Array.from({ length: count }, (_, i) => {
     const start = addDays(first, i * 7);
+    const ahead = Math.round((start.getTime() - thisMonday.getTime()) / (7 * 86_400_000));
     return {
       start: iso(start),
       label: weekLabel(iso(start)),
-      hint: i === 0 ? "Esta semana" : i === 1 ? "Próxima semana" : `Daqui a ${i} semanas`,
+      hint: ahead === 0 ? "Esta semana" : ahead === 1 ? "Próxima semana" : `Daqui a ${ahead} semanas`,
     };
   });
 }
@@ -102,6 +112,19 @@ export async function startPlanning(weekStart: string, daysOff: number[]) {
   const { data, error } = await supabase.rpc("start_planning", { _week_start: weekStart, _days_off: daysOff });
   if (error) throw error;
   return data as string;
+}
+
+/** Troca a semana de um planning em preparação (as atividades ficam). */
+export async function movePlanningWeek(planningId: string, weekStart: string) {
+  const { error } = await supabase.rpc("move_planning_week", { _planning_id: planningId, _week_start: weekStart });
+  if (error) throw error;
+}
+
+/** Manda atividades novas do planning para o Backlog sem projeto. */
+export async function sendDraftsToInbox(draftIds: string[]) {
+  const { data, error } = await supabase.rpc("send_drafts_to_inbox", { _draft_ids: draftIds });
+  if (error) throw error;
+  return (data as number) ?? 0;
 }
 
 export async function updatePlanning(id: string, patch: { days_off?: number[]; notes?: string | null; agenda?: string[] }) {

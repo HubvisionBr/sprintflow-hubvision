@@ -14,7 +14,8 @@ export function StartPlanningCard({ plannings }: { plannings: Planning[] }) {
   const taken = useMemo(() => new Set(plannings.map((p) => p.week_start)), [plannings]);
   const weeks = useMemo(() => upcomingWeeks(), []);
   // Padrão: na segunda, a semana atual (reunião do dia); nos outros dias, a próxima.
-  const preferred = new Date().getDay() === 1 ? weeks[0].start : weeks[1].start;
+  // (Da quarta em diante a semana atual nem aparece: weeks[0] já é a próxima.)
+  const preferred = new Date().getDay() === 1 ? weeks[0].start : (weeks.find((w) => w.hint === "Próxima semana") ?? weeks[0]).start;
   const firstFree = !taken.has(preferred) ? preferred : (weeks.find((w) => !taken.has(w.start))?.start ?? "");
   const [week, setWeek] = useState(firstFree);
   const [daysOff, setDaysOff] = useState<number[]>([]);

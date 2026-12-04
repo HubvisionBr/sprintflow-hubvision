@@ -71,7 +71,7 @@ export default function AdminPanel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
-      toast.success("Usuário excluído com sucesso");
+      toast.success("Usuário excluído. O que ele criou passou para a sua conta.");
     },
     onError: (e) => notifyError(e),
   });
@@ -221,7 +221,9 @@ export default function AdminPanel() {
                                     <AlertDialogTitle>Excluir usuário?</AlertDialogTitle>
                                     <AlertDialogDescription>
                                       Esta ação é irreversível. O usuário{" "}
-                                      <strong>{u.email}</strong> será excluído permanentemente.
+                                      <strong>{u.email}</strong> será excluído permanentemente. As tarefas, sprints e
+                                      projetos que ele criou não somem: passam para a sua conta. Se a pessoa só saiu do
+                                      time, prefira desativar.
                                     </AlertDialogDescription>
                                   </AlertDialogHeader>
                                   <AlertDialogFooter>

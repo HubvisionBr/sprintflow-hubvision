@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, CheckCheck, ChevronDown, ClipboardList, FolderKanban, Inbox, MessagesSquare, Plus, Search, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCheck, ChevronDown, ClipboardList, FolderKanban, FolderOutput, Inbox, MessagesSquare, Plus, Search, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -37,6 +37,7 @@ import {
   linkExistingTask,
   loadTone,
   restoreDrafts,
+  sendDraftsToInbox,
   type PlanningDraft,
 } from "@/lib/planning";
 import { isPendingAi } from "@/lib/planning-ai";
@@ -249,6 +250,20 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
     onError: (e) => notifyError(e),
   });
 
+  // Sem projeto: vão para o Backlog sem projeto (saem do planning e não travam o Finalizar).
+  const toInbox = useMutation({
+    mutationFn: (drafts: PlanningDraft[]) => sendDraftsToInbox(drafts.filter((d) => d.kind === "new").map((d) => d.id)),
+    onSuccess: (n) => {
+      queryClient.invalidateQueries({ queryKey: ["planning-drafts"] });
+      queryClient.invalidateQueries({ queryKey: ["inbox-items"] });
+      toast.success(
+        `${n} ${n === 1 ? "atividade foi" : "atividades foram"} para o Backlog sem projeto. De lá, dá para mandar para um projeto ou puxar de volta.`,
+        { ...DESK_TOAST, duration: 8_000 }
+      );
+    },
+    onError: (e) => notifyError(e),
+  });
+
   const aiPending = data.drafts.filter(isPendingAi);
   const aiCount = own.filter((d) => d.source === "ai").length;
   const pendingCount = own.filter((d) => draftIssues(d).length > 0).length;
@@ -396,6 +411,18 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
                         {g.projectId != null && g.position == null && <span className="text-[11px] text-muted-foreground">fora da pauta</span>}
                         <ChevronDown className={cn("ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform", isCollapsed && "-rotate-90")} />
                       </button>
+                      {g.projectId == null && g.drafts.some((d) => d.kind === "new") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 shrink-0 bg-card text-xs"
+                          onClick={() => toInbox.mutate(g.drafts)}
+                          disabled={toInbox.isPending}
+                          title="Tira do planning e guarda no Backlog sem projeto"
+                        >
+                          <FolderOutput className="mr-1 h-3.5 w-3.5" /> Mandar para o Backlog sem projeto
+                        </Button>
+                      )}
                     </div>
                     {!isCollapsed && (
                       <div className="divide-y">

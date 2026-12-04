@@ -43,6 +43,22 @@ Deno.serve(async (req) => {
     const { action, userId, role } = await req.json();
 
     if (action === "delete_user") {
+      if (!userId || userId === caller.id) {
+        return new Response(JSON.stringify({ error: "Você não pode excluir a sua própria conta." }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      // No banco, apagar a conta apaga junto o que ela criou (tarefas, sprints, anexos...).
+      // Antes, tudo o que era dela passa para quem está excluindo. Sem a função no banco
+      // (migration 20261221 não aplicada), não exclui.
+      const { error: moveError } = await supabaseAdmin.rpc("transfer_user_data", { _from: userId, _to: caller.id });
+      if (moveError) {
+        console.error("transfer_user_data error:", moveError);
+        return new Response(
+          JSON.stringify({ error: "Não foi possível passar os dados da conta antes de excluir. Nada foi apagado." }),
+          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
       const { error } = await supabaseAdmin.auth.admin.deleteUser(userId);
       if (error) throw error;
       return new Response(JSON.stringify({ success: true }), {

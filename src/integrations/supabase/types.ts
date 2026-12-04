@@ -712,6 +712,54 @@ export type Database = {
         }
         Relationships: []
       }
+      inbox_items: {
+        Row: {
+          assignee_id: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          estimated_minutes: number | null
+          id: string
+          planning_id: string | null
+          planning_week: string | null
+          priority: string
+          source: string
+          task_type: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assignee_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          planning_id?: string | null
+          planning_week?: string | null
+          priority?: string
+          source?: string
+          task_type?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assignee_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          planning_id?: string | null
+          planning_week?: string | null
+          priority?: string
+          source?: string
+          task_type?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       planning_meeting_notes: {
         Row: {
           ai_decisions: string[]
@@ -1422,6 +1470,30 @@ export type Database = {
       start_planning: {
         Args: { _week_start: string; _days_off?: number[] }
         Returns: string
+      }
+      move_planning_week: {
+        Args: { _planning_id: string; _week_start: string }
+        Returns: undefined
+      }
+      send_drafts_to_inbox: {
+        Args: { _draft_ids: string[] }
+        Returns: number
+      }
+      move_inbox_item_to_project: {
+        Args: { _item_id: string; _project_id: string }
+        Returns: string
+      }
+      create_project_from_inbox: {
+        Args: { _name: string; _description: string; _item_ids: string[] }
+        Returns: string
+      }
+      pull_inbox_to_planning: {
+        Args: { _item_ids: string[] }
+        Returns: number
+      }
+      can_use_project: {
+        Args: { _project_id: string; _user_id: string }
+        Returns: boolean
       }
       sync_planning_carryover: {
         Args: { _planning_id: string }
