@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Inbox, Plus, Clock } from "lucide-react";
+import { Inbox, Plus, Clock, CalendarPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   priorityColors,
@@ -21,10 +21,12 @@ type Item = {
 type Props = {
   items: Item[];
   onCreate: () => void;
-  onOpenTask?: (item: any) => void;
+  onOpenTask?: (item: Item) => void;
+  /** "Planejar na sprint": leva a tarefa do backlog para uma sprint. */
+  onPlan?: (item: Item) => void;
 };
 
-export function ProjectBacklog({ items, onCreate, onOpenTask }: Props) {
+export function ProjectBacklog({ items, onCreate, onOpenTask, onPlan }: Props) {
   return (
     <Card className="p-4 md:p-6 flex flex-col h-full">
       <div className="flex items-center justify-between mb-4">
@@ -47,7 +49,7 @@ export function ProjectBacklog({ items, onCreate, onOpenTask }: Props) {
           <p className="text-sm font-medium">Backlog vazio</p>
           <p className="text-xs text-muted-foreground mt-1 max-w-xs">
             Nenhuma tarefa aguardando entrada em uma sprint. Adicione épicos ou features
-            futuras para planejar o próximo ciclo.
+            futuras e use o botão Planejar de cada uma para levá-la a uma sprint.
           </p>
           <Button size="sm" variant="outline" className="mt-4" onClick={onCreate}>
             <Plus className="h-4 w-4 mr-1.5" /> Adicionar ao backlog
@@ -56,10 +58,24 @@ export function ProjectBacklog({ items, onCreate, onOpenTask }: Props) {
       ) : (
         <ul className="space-y-2 overflow-y-auto max-h-[50vh]">
           {items.map((i) => (
-            <li key={i.id}>
+            <li key={i.id} className="group relative">
+              {onPlan && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="absolute right-2 top-2 z-10 h-7 bg-background px-2 text-xs"
+                  onClick={() => onPlan(i)}
+                  title="Planejar na sprint"
+                >
+                  <CalendarPlus className="mr-1 h-3.5 w-3.5" /> Planejar
+                </Button>
+              )}
               <button
                 onClick={() => onOpenTask?.(i)}
-                className="w-full text-left rounded-lg border bg-card hover:bg-muted/40 transition-colors p-3"
+                className={cn(
+                  "w-full text-left rounded-lg border bg-card hover:bg-muted/40 transition-colors p-3",
+                  onPlan && "pr-24"
+                )}
               >
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-medium truncate">{i.title}</span>

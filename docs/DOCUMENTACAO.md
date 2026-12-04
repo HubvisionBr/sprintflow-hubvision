@@ -2,7 +2,7 @@
 
 > Atualizada em 27/10/2026, a partir do código da branch `main` (commit `0319ce0`) **mais as mudanças locais ainda não commitadas**. O que só existe nessas mudanças locais está marcado com *(local)*: a tela Métricas, os relatórios automáticos, o Hall da Fama e a Disputa da sprint.
 
-O SprintFlow é o gestor de projetos interno da equipe de Inovação da HubVision. Ele organiza projetos em sprints e quadro kanban, registra as horas gastas em cada tarefa, mostra a saúde dos projetos e premia a equipe com troféus. Também recebe tarefas direto das sessões de desenvolvimento com IA e manda resumos automáticos por e-mail e WhatsApp.
+O SprintFlow é o gestor de projetos interno da equipe de Inovação da HubVision. Ele organiza projetos em sprints e quadro kanban, registra o tempo gasto em cada tarefa (em minutos), mostra a saúde dos projetos e premia a equipe com troféus. Também recebe tarefas direto das sessões de desenvolvimento com IA e manda resumos automáticos por e-mail e WhatsApp.
 
 - **Parte 1** explica os papéis, como eles se relacionam e o caminho que uma tarefa percorre.
 - **Parte 2** é o manual de uso, um capítulo por papel.
@@ -18,7 +18,7 @@ O SprintFlow tem só dois perfis de sistema: **Administrador** e **Usuário**. O
 | :-- | :-- | :-- |
 | **ADMIN** | Quem administra o SprintFlow | Vê e edita todos os projetos, mesmo sem ser membro, gerencia os usuários e configura os relatórios automáticos. |
 | **DONO DO PROJETO** | Quem criou o projeto | Tudo o que o membro faz, mais montar a equipe do projeto e excluir o projeto. |
-| **MEMBRO** | Quem foi colocado na equipe de um projeto | Cria e move tarefas, cria e conclui sprints, registra horas, comenta e anexa arquivos. |
+| **MEMBRO** | Quem foi colocado na equipe de um projeto | Cria e move tarefas, cria e conclui sprints, aponta o tempo gasto em minutos, comenta e anexa arquivos. |
 | **INTEGRAÇÃO (IA)** | Assistente de IA ou script do dev | Cria e atualiza tarefas em lote pelo endpoint `dev-tasks-sync`, em nome de um usuário. |
 
 Regras de acesso:
@@ -40,8 +40,10 @@ Regras de acesso:
 | Sprints | `/sprints?project=…` | ✅ | ✅ se for membro |
 | Quadro da sprint | `/sprint-board?project=…&sprint=…` | ✅ | ✅ se for membro |
 | Roadmap | `/roadmap?project=…` | ✅ | ✅ se for membro |
+| Movimentações | `/movimentacoes` | ✅ todos os projetos | ✅ só os seus |
 | Automação IA | `/automacao-ia` | ✅ | ✅ |
 | Usuários | `/admin` | ✅ | — |
+| Planning semanal | `/planning` | ✅ | — |
 
 Fora do menu: `/login`, `/forgot-password`, `/reset-password`. A rota `/project/:projectId` existe, mas só mostra "Em construção".
 
@@ -59,7 +61,7 @@ flowchart LR
 
     ADMIN -- "cria contas, dá perfil Admin,<br/>desativa e exclui usuários" --> DONO
     DONO -- "adiciona à equipe do projeto" --> MEMBRO
-    MEMBRO -- "cria sprints e tarefas,<br/>move no quadro, aponta horas" --> MEMBRO
+    MEMBRO -- "cria sprints e tarefas,<br/>move no quadro, aponta minutos" --> MEMBRO
     IA -- "cria e atualiza tarefas<br/>por nome de projeto e sprint" --> MEMBRO
     MEMBRO -- "conclui a sprint:<br/>troféus e retrospectiva" --> DONO
     ADMIN -- "configura e dispara<br/>os relatórios" --> EQUIPE
@@ -70,7 +72,7 @@ Em palavras:
 1. **Alguém cria a conta.** A tela de login permite criar conta com e-mail e senha. O Admin depois decide quem é Admin e pode desativar ou excluir contas.
 2. **O dono cria o projeto.** Escolhe o tipo (*Padrão*, com sprints e kanban, ou *Diário de atividades*) e monta a equipe buscando colegas por e-mail.
 3. **A equipe planeja.** Cria sprints com objetivo e datas, e tarefas com prioridade, dificuldade, tipo, responsável e dependência.
-4. **A equipe executa.** Move as tarefas no quadro de *A fazer* até *Concluído*. Ao concluir, informa as horas gastas.
+4. **A equipe executa.** Move as tarefas no quadro de *A fazer* até *Concluído*. Ao concluir, informa os minutos gastos.
 5. **A IA também registra.** No fim de uma sessão de desenvolvimento, o assistente de IA manda as tarefas feitas e planejadas para o endpoint, e elas aparecem no projeto.
 6. **A sprint fecha.** Ao concluir a sprint saem os troféus da equipe. O Roadmap mostra a retrospectiva, a velocidade e a saúde do projeto.
 7. **Gestores acompanham.** A Visão geral compara os projetos. *(local)* As Métricas mostram o ritmo da equipe, e os relatórios automáticos mandam um resumo diário no WhatsApp privado dos gestores e um semanal no grupo geral.
@@ -82,11 +84,13 @@ stateDiagram-v2
     [*] --> backlog: tarefa criada
     backlog --> in_progress: começa (dependência precisa estar concluída)
     in_progress --> testing
-    testing --> done: informa as horas gastas
-    in_progress --> done: informa as horas gastas
-    backlog --> done: informa as horas gastas
+    testing --> done: informa os minutos gastos
+    in_progress --> done: informa os minutos gastos
+    backlog --> done: informa os minutos gastos
     done --> in_progress: reaberta
     testing --> in_progress
+    in_progress --> blocked: sinaliza impedimento (justificativa)
+    blocked --> in_progress: resolve (volta de onde saiu)
     done --> [*]
 ```
 
@@ -95,16 +99,56 @@ stateDiagram-v2
 | `backlog` | A fazer | Planejada, ainda não começou. |
 | `in_progress` | Fazendo | Em execução. |
 | `testing` | Testando | Pronta, em validação. Não existe no Diário de atividades. |
-| `done` | Concluído (no Diário: Feito) | Entregue, com horas gastas registradas. |
+| `blocked` | Impedida | Não consegue avançar, com motivo e justificativa registrados. Existe também no Diário. |
+| `done` | Concluído (no Diário: Feito) | Entregue, com os minutos gastos registrados. |
 
 As colunas do quadro não têm ordem obrigatória: dá para mover uma tarefa de qualquer coluna para qualquer outra.
 
+**Impedimentos.** Quando uma tarefa não consegue avançar, alguém da equipe sinaliza o impedimento: arrastando o cartão para *Impedida*, pelo menu do cartão (*Sinalizar impedimento*) ou no detalhe da tarefa. Abre uma janela com o **motivo** (depende de outra pessoa, de outra tarefa, precisa estudar, aguardando cliente/terceiro, problema técnico, outro) e a **justificativa**, obrigatória (mínimo de 10 caracteres). O cartão fica vermelho com "Impedida há N dias" e o motivo. Para destravar, *Resolver impedimento* (ou arrastar para fora da coluna): escreve-se, se quiser, como foi resolvido, e a tarefa volta para a coluna de onde saiu (ou para a coluna onde foi solta; indo para *Concluído*, pede os minutos). O detalhe da tarefa guarda o histórico: quem sinalizou, quando, por quê, quem resolveu, como e por quanto tempo ficou parada.
+
+- Tarefa concluída não pode ser impedida (reabra antes).
+- Impedida não conta como "em andamento" nem como "parada"; nas Métricas e no resumo diário ela aparece à parte.
+- Impedir uma tarefa que nem começou é permitido; começar continua exigindo a dependência concluída.
+- Impedir não marca a tarefa como iniciada (o tempo de ciclo não conta a partir daí).
+- Encerrar a sprint trata a impedida como aberta: ela vai para o destino escolhido ainda impedida.
+- A IA (endpoint) não impede tarefas. Se ela mudar o status de uma tarefa impedida, o impedimento é fechado automaticamente.
+
+**Demanda do impedimento.** Na janela de sinalizar, a opção *Criar demanda para resolver* cria uma tarefa no **backlog do projeto** (sem sprint), com o **responsável** escolhido entre os membros do projeto e o título sugerido "Destravar: …" (editável). A prioridade é a da tarefa impedida, no mínimo *Alta*. Um impedimento já aberto também pode ganhar a demanda depois (*Criar demanda*, no menu do cartão ou no detalhe). As duas ficam ligadas e clicáveis:
+
+- no cartão impedido aparece o selo **Demanda PC-14 · Fulano**, que abre o detalhe da demanda;
+- no detalhe da tarefa impedida, a demanda aparece com status e responsável;
+- no detalhe da demanda, a seção **Esta demanda destrava** leva de volta à tarefa impedida.
+
+Quando a demanda é concluída (por qualquer pessoa ou pela IA), o impedimento é resolvido sozinho, com a nota "Resolvido automaticamente: a demanda … foi concluída", e a tarefa volta para a coluna de onde saiu. Se a volta não for possível (por exemplo, a tarefa depende de outra ainda aberta), o impedimento continua aberto para alguém resolver à mão; a demanda fica concluída normalmente. Excluir a demanda não resolve o impedimento.
+
+**Pessoa e tarefa no impedimento.**
+
+- *Dependo de outra pessoa*: a janela pede **de quem** (obrigatório; só membros do projeto, sem você mesmo). A opção *Criar uma tarefa para essa pessoa resolver* já vem marcada, com ela como responsável. O cartão mostra "Dependo de outra pessoa (Ana)" e o detalhe, "Depende de Ana".
+- *Dependo de outra tarefa*: escolha **uma tarefa que já existe** no projeto (não concluída) **ou crie uma nova** com responsável. Concluir essa tarefa destrava a impedida, como a demanda.
+- Nos outros motivos, criar a demanda continua opcional.
+
+**Avisos (sino).** O sino no topo mostra os avisos da pessoa, com a contagem dos não lidos (confere a cada minuto e ao voltar para a aba). Clicar no aviso marca como lido e abre a tarefa: no quadro da sprint, no Roadmap (tarefa do backlog) ou no Diário. Há *Marcar todos como lidos*. Os avisos nascem no banco, então valem também para o que a IA fizer:
+
+| Aviso | Quem recebe |
+| :-- | :-- |
+| "Fulano depende de você em …" | a pessoa citada em *Dependo de outra pessoa* |
+| "Nova tarefa para você: …" | o responsável pela demanda criada |
+| "Sua tarefa … está travando outra" | o responsável pela tarefa ligada em *Dependo de outra tarefa* |
+| "Sua tarefa foi destravada: …" | quem sinalizou, quando outra pessoa (ou a demanda concluída) resolve |
+
+Ninguém recebe aviso do que ele mesmo fez, nem contas desativadas, e a mesma pessoa não recebe dois avisos pelo mesmo impedimento. Avisos lidos há mais de 90 dias são apagados sozinhos (pg_cron `notifications-cleanup`, 03:30 de Brasília).
+
+**E-mail dos avisos.** Cada aviso também vai por e-mail para a pessoa (assunto = título do aviso, o motivo e o botão *Abrir no SprintFlow*, que leva à tarefa no site publicado). O SprintFlow monta o e-mail e entrega a um webhook do n8n (fluxo `n8n/sprintflow-avisos-email.workflow.json`), que envia como `SprintFlow <agenda@hubvision.com.br>` pelo SMTP da HubVision (credencial *Agenda Skymail*). Não usa a fila de e-mail do Lovable: o banco não tem o schema `pgmq`. Só avisos das últimas 24 h viram e-mail; endereços bloqueados (descadastro ou devolução), contas desativadas e pessoas sem e-mail ficam de fora, com o motivo gravado no aviso. O Admin controla em **Métricas › Disparos › E-mail dos avisos**: webhook e segredo do n8n, liga/desliga (começa desligado e só liga com webhook salvo), *Enviar e-mail de teste para mim* e os últimos envios (Enviado ou Falhou, com o motivo devolvido pelo n8n).
+
 Regras que valem para todos:
 
-- **Concluir exige horas gastas.** Toda tarefa que passa para *Concluído* precisa de horas gastas maiores que zero. A tela pede o número e o banco recusa sem ele (trigger `validate_roadmap_item`). A regra vale só na passagem para *Concluído*: editar uma tarefa já concluída não pede as horas de novo.
+- **Concluir exige minutos gastos.** Toda tarefa que passa para *Concluído* precisa de minutos gastos maiores que zero. A tela pede o número e o banco recusa sem ele (trigger `validate_roadmap_item`). A regra vale só na passagem para *Concluído*: editar uma tarefa já concluída não pede o tempo de novo.
+- **Tempo apontado é sempre em minutos.** O campo aceita minutos (`90`) e, por conveniência, `1h30`, `2h` ou `1:30`. Mostra a conversão ao lado ("= 1h 30min"), tem atalhos de 15, 30, 60, 90 e 120 min e avisa quando o número é tão baixo (menos de 5) que parece ter sido digitado em horas. Somas aparecem como "45 min" ou "2h 30min". Tempo de relógio (há 3h, tempo de ciclo, dias restantes, horário de envio) continua em horas e dias.
 - **Dependência trava o início.** Uma tarefa pode depender de outra do mesmo projeto. Enquanto a outra não estiver concluída, ela não sai de *A fazer*. O banco também recusa dependência de si mesma, de outro projeto ou em círculo.
 - **Quem pode concluir.** Pela tela, só concluem uma tarefa o criador, o responsável, o dono do projeto, o dono da sprint ou um Admin. Essa regra está só na tela, não no banco.
-- **Histórico automático.** Toda criação e toda troca de status ficam registradas em `roadmap_item_activity`, com quem fez e quando. É daí que saem o histórico da tarefa, a chama do dia, os troféus e as métricas.
+- **Histórico automático.** Toda criação e toda troca de status ficam registradas em `roadmap_item_activity`, com quem fez e quando. É daí que saem a chama do dia, os troféus e as métricas.
+- **Movimentações.** Tudo o que muda numa tarefa fica em `task_events`: criação, coluna, sprint, responsável, prioridade, prazo, título, descrição, tempo gasto/estimado, projeto, impedimentos e exclusão — com quem fez, quando, de → para e a justificativa. O registro só cresce (ninguém edita nem apaga) e continua existindo depois que a tarefa é excluída. Aparece no **Histórico** de cada tarefa e na tela **Movimentações** (`/movimentacoes`), com filtros por projeto, sprint, pessoa, tipo e período; clicar leva à tarefa.
+- **Trocar de sprint pede justificativa.** *Mover para outra sprint* (menu do cartão no quadro e *Ações* no detalhe) e *Planejar na sprint* (backlog do Roadmap e *Ações* no detalhe) abrem a janela com o destino e a justificativa. É obrigatória ao sair de uma sprint (para outra ou para o backlog) e, do backlog, quando a sprint de destino já começou; planejar numa sprint que ainda não começou é livre. O banco recusa a troca sem justificativa, e só aceita sprint aberta do mesmo projeto. O *Encerrar sprint* escreve a justificativa sozinho; o endpoint de IA aparece como "Sistema / IA".
 - **Tarefa sem sprint é backlog do projeto.** Ela aparece no Roadmap, em *Backlog do projeto*. Excluir uma sprint não apaga as tarefas: elas voltam para o backlog do projeto.
 - **Tipos de tarefa:** `BE`, `FE`, `DB` e `N8N`. **Prioridades:** Baixa, Média, Alta, Crítica. **Dificuldades:** Fácil, Médio, Difícil.
 
@@ -137,6 +181,34 @@ Menu: Projetos · Visão geral · Métricas *(local)* · Sprints · Roadmap · A
 
 O botão **Equipe** lista as pessoas que você enxerga: você e quem divide projeto com você.
 
+#### Minha semana (`/minhas-tarefas?aba=semana`)
+
+Em **Minhas tarefas**, a aba **Minha semana** mostra o plano da semana feito no Planning (só leitura): a semana, o objetivo, os dias sem trabalho, quantas tarefas você concluiu, o tempo estimado contra as suas horas disponíveis (barra verde, amarela ou vermelha), o tempo gasto nas concluídas e quantas entraram **sem estar planejadas** (selo *Não planejada*). Clicar numa tarefa abre o quadro. O aviso *Sua semana* do sino leva direto para essa aba. Sem planning em andamento, a aba avisa.
+
+**Semana fechada.** Quando o planning seguinte é finalizado, a semana anterior fecha: status, tempo gasto, estimativa e sprint das tarefas dela não mudam mais (excluir também não). O detalhe da tarefa mostra *Semana fechada (30/11 a 04/12)*. Só o **Admin** corrige, pelo botão **Ajustar semana fechada** (status, tempo gasto e motivo obrigatório), e o ajuste fica em Movimentações com o motivo. A Automação IA não é barrada.
+
+#### Sprints da equipe (`/sprints`, fora de um projeto)
+
+Uma sprint pode reunir **vários projetos** (sprint da equipe). Abrir **Sprints** fora de um projeto mostra todas as sprints que a pessoa enxerga:
+
+1. **Números do momento**: em andamento, planejadas, prazo vencido e sobreposições.
+2. Blocos que **abrem e fecham** ao clicar no título:
+   - **Projetos em mais de uma sprint ao mesmo tempo** (fechado): um item por projeto, com as sprints em etiquetas clicáveis. Conta só sprints em andamento ou planejadas.
+   - **Sprints antigas para revisar** (fechado): sprints não encerradas cujo prazo acabou há **mais de 3 meses** (o Admin muda o número no próprio bloco: 2, 3, 4, 6 ou 12 meses; fica em `app_settings.stale_sprint_months`). Cada linha mostra datas, "terminou há N meses", projetos e quantas tarefas foram concluídas. Marque uma ou várias (ou *Selecionar todas*) e escolha:
+     - **Encerrar** (recomendado): as concluídas ficam no histórico da sprint e as abertas voltam para o backlog do projeto. Pede o motivo.
+     - **Excluir**: só para sprints **sem tarefa concluída** (o botão fica bloqueado e explica por quê). Pede o motivo; nenhuma tarefa é apagada.
+     - **Manter**: a sprint sai da revisão e volta para a lista de prazo vencido.
+     Tudo ou nada (`review_old_sprints`): se uma sprint falhar, nenhuma muda. O motivo fica em Movimentações.
+   - **Sprints com prazo vencido sem encerrar** (fechado): as que passaram do fim há menos tempo (ou foram mantidas), com "venceu há N dias" e o botão **Encerrar**. Elas não entram nas sobreposições.
+   - **Linha do tempo** (aberto): sprints em andamento e planejadas, com marcas de mês e a linha de hoje; *Incluir vencidas* mostra também as vencidas recentes (as antigas ficam só no bloco de revisão). Passar o mouse mostra nome, datas e situação; clicar abre o detalhe.
+3. Abas **Abertas** e **Encerradas**, busca, e um cartão por sprint com datas, situação, projetos e progresso.
+4. **Nova sprint**: nome, objetivo, início, fim e os **projetos** (seleção múltipla; diário de atividades não entra). Ao escolher as datas, a janela avisa ao vivo: em vermelho, projeto que já está em outra sprint no mesmo período (só salva com *Entendi, salvar mesmo assim*); em azul, só as datas cruzando, sem projeto em comum. Sprints encerradas não contam.
+5. **Editar**: as mesmas informações. Tirar um projeto da sprint pede o motivo, e as tarefas abertas dele voltam para o backlog do projeto (registrado em Movimentações).
+6. **Ver projetos e tarefas**: por projeto, o progresso e as tarefas que fazem parte da sprint (status e responsável), com **Abrir quadro** daquele projeto. Projeto de que a pessoa não participa aparece só como "um projeto de que você não participa".
+7. **Encerrar** e **Excluir**. Excluir pede o motivo e devolve **todas** as tarefas ao backlog do projeto de cada uma — nenhuma tarefa é apagada. Sprint com **tarefa concluída não pode ser excluída** (perderia o histórico de velocidade e troféus): encerre.
+
+O quadro (`/sprint-board`) continua por projeto: mostra só as tarefas do projeto aberto e, numa sprint da equipe, botões no topo trocam para o quadro de outro projeto da mesma sprint. Na tela de sprints de um projeto, a sprint da equipe aparece com o selo **Equipe · N projetos**. Ao encerrar, a sprint de destino precisa ter ao menos um projeto em comum; as tarefas abertas de projetos que não estão nela voltam para o backlog. A nova sprint criada no encerramento leva os mesmos projetos.
+
 #### Sprints (`/sprints`)
 
 1. A tela separa **Sprints ativas** e **Sprints concluídas**, com busca e filtro *Todas / Ativas / Concluídas*.
@@ -147,8 +219,8 @@ O botão **Equipe** lista as pessoas que você enxerga: você e quem divide proj
 
 #### Quadro da sprint (`/sprint-board`)
 
-1. Quatro colunas: *A fazer*, *Fazendo*, *Testando* e *Concluído*. **Arraste** o cartão para mudar o status, ou use o menu **Mover para** do cartão.
-2. Ao soltar em *Concluído*, abre **Concluir tarefa**, que pede as horas gastas (ex.: 4.5).
+1. Cinco colunas: *A fazer*, *Fazendo*, *Testando*, *Impedida* e *Concluído*. **Arraste** o cartão para mudar o status, ou use o menu **Mover para** do cartão.
+2. Ao soltar em *Concluído*, abre **Concluir tarefa**, que pede os minutos gastos (ex.: 90).
 3. Se a tarefa depende de outra ainda aberta, ela não sai de *A fazer*. Aparece: "Esta tarefa depende de … ser concluída antes de iniciar."
 4. A coluna *Concluído* tem filtro de período (*Toda a sprint*, *Últimos 7 dias*, *Hoje*) e mostra 15 por vez, com botão para carregar mais.
 5. Quando a última tarefa é concluída, aparece "Sprint zerada!" com confete.
@@ -167,17 +239,17 @@ O botão **Equipe** lista as pessoas que você enxerga: você e quem divide proj
 
 Clicar num cartão abre os **detalhes da tarefa**. Ali se edita tudo, e também ficam:
 
-- projeto, prazo, horas gastas e dependências;
+- projeto, prazo, tempo gasto (em minutos) e dependências;
 - **anexos** (até 10 MB cada; imagens, PDF, TXT, CSV, ZIP, XLSX e DOCX);
 - **histórico** de criação e trocas de status;
 - **comentários** (até 2000 caracteres). Só o autor edita o próprio comentário, e só o autor ou um Admin apaga.
 
 #### Diário de atividades (`/log`)
 
-Para projetos do tipo *Diário de atividades*: demandas internas sem sprint, só um registro de horas.
+Para projetos do tipo *Diário de atividades*: demandas internas sem sprint, só um registro do tempo gasto.
 
-1. Três colunas: *A fazer*, *Fazendo* e *Feito*. No topo aparece o total de horas do projeto.
-2. **Nova atividade**: "O que você fez / vai fazer?", detalhes opcionais, status e horas gastas. Para *Feito* as horas são obrigatórias.
+1. Quatro colunas: *A fazer*, *Fazendo*, *Impedida* e *Feito*. O impedimento funciona como no quadro da sprint; na janela da atividade, *Sinalizar impedimento* e *Resolver impedimento* ficam ao lado do status. No topo aparece o tempo total do projeto (ex.: "12h 40min").
+2. **Nova atividade**: "O que você fez / vai fazer?", detalhes opcionais, status e minutos gastos. Para *Feito* os minutos são obrigatórios.
 3. Clique numa atividade para editar ou excluir.
 
 Projetos de diário não aparecem no seletor de Sprints e Roadmap. Na Visão geral eles têm uma seção própria.
@@ -207,10 +279,10 @@ O painel de desempenho de um projeto, de cima para baixo:
 Comparativo entre os projetos que você enxerga.
 
 1. Filtros de período (*Últimos 30 dias*, *Último trimestre*, *Último ano*, *Todo o período*), de status e de projetos.
-2. Indicadores: projetos concluídos no período, tarefas concluídas, tempo médio de entrega, horas gastas e Health Score médio.
-3. Gráfico de horas por projeto.
-4. **Tabela comparativa**: projeto, status, tarefas, duração, horas e health. Ordena por coluna, exporta em CSV e, ao clicar num projeto, abre o Roadmap dele.
-5. **Projetos tipo diário**, à parte, com as horas de cada um.
+2. Indicadores: projetos concluídos no período, tarefas concluídas, tempo médio de entrega, tempo gasto e Health Score médio. O seletor **Minutos | Horas** no topo escolhe como ver o tempo apontado (fica salvo no navegador de cada pessoa).
+3. Gráfico de tempo gasto por projeto.
+4. **Tabela comparativa**: projeto, status, tarefas, duração, tempo gasto e health. Ordena por coluna, exporta em CSV (com minutos e horas) e, ao clicar num projeto, abre o Roadmap dele.
+5. **Projetos tipo diário**, à parte, com o tempo gasto de cada um.
 6. **Histórico global de tarefas concluídas**.
 
 #### Troféus da sprint
@@ -220,7 +292,7 @@ Ao concluir uma sprint (ou pelo botão **Troféus**), o SprintFlow entrega títu
 | Título | Quem leva |
 | :-- | :-- |
 | Imparável | Quem concluiu mais tarefas (mínimo 2). |
-| Incansável | Quem somou mais horas em tarefas concluídas. |
+| Incansável | Quem somou mais minutos em tarefas concluídas (mínimo de 1 hora). Mostrado em horas e minutos. |
 | Terror dos Chefões | Quem concluiu mais tarefas de prioridade alta ou crítica. |
 | Indomável | Quem concluiu mais tarefas difíceis. |
 | Abre-Caminhos | Quem concluiu mais tarefas que travavam outras. |
@@ -237,6 +309,15 @@ Ao concluir uma sprint (ou pelo botão **Troféus**), o SprintFlow entrega títu
 O crédito vai para o responsável da tarefa. Sem responsável, vai para quem a concluiu. Tarefas que já nasceram concluídas (como as que a IA registra) não contam para os títulos de tempo.
 
 *(local)* **Hall da Fama.** Em Projetos, acima dos cartões, fica a **temporada do mês**: todas as entregas do mês, de todos os projetos, disputam os mesmos títulos. Ele mostra quantos títulos você está segurando e os campeões do mês anterior. Os dois títulos de fechamento de sprint não entram na temporada.
+
+#### Backlog sem projeto (`/backlog-sem-projeto`) *(local)*
+
+Para atividades que ainda não têm projeto (muitas vêm da reunião do planning). **Todo mundo vê** e todo mundo pode anotar um item em **Novo item** (título, descrição, responsável, tempo, prioridade, tipo). Cada linha mostra o responsável, o tempo e de onde veio (*Veio do planning 07/12 a 11/12* ou *Anotado por X*). Os itens **não são tarefas**: só ganham código (ex. PC-15) quando vão para um projeto.
+
+- **Mandar para projeto** (na linha, ou marcando vários): a lista mostra os projetos de que você é dono ou membro (o Admin vê todos; os de apontamento ficam de fora). O item vira tarefa no **backlog** do projeto; se o responsável não é da equipe, entra nela (mesma regra do Finalizar planning).
+- **Criar projeto com eles**: marque os itens, dê nome e descrição; você fica como dono e eles viram as primeiras tarefas do backlog.
+- **Puxar para o planning** (só Admin, com um planning em preparação): os itens voltam como atividades novas; o projeto é escolhido lá.
+- **Editar / Excluir**: quem anotou o item ou o Admin.
 
 #### Automação IA (`/automacao-ia`)
 
@@ -261,7 +342,7 @@ O dono faz tudo o que está em 2.1. O que é só dele:
 2. Informe nome (2 a 120 caracteres) e descrição.
 3. Escolha o tipo:
    - **Padrão** — sprints e quadro kanban;
-   - **Diário de atividades** — sem sprints, só registro cronológico de horas.
+   - **Diário de atividades** — sem sprints, só registro cronológico do tempo gasto.
 
    O tipo não muda depois pela tela.
 4. Monte a **equipe** (opcional): busque colegas por e-mail, com pelo menos 2 letras.
@@ -284,11 +365,12 @@ Menu: tudo do Membro, mais **Usuários**. O Admin vê e edita todos os projetos,
 
 #### 1. Usuários (`/admin`)
 
-A tabela lista todas as contas com e-mail, perfil, status e data de criação. Em cada linha:
+A tabela lista todas as contas com e-mail, perfil, status, jornada e data de criação. Em cada linha:
 
 - **Perfil** — *Administrador* ou *Usuário*;
+- **Jornada** — horas disponíveis da pessoa, usadas na carga da semana do Planning: mostra o total da semana (ex.: **40h por semana**) e, embaixo, "8h/dia · seg a sex". Clicar abre a janela **Jornada**: horas por dia (atalhos 4h, 6h, 8h ou digitar — número sozinho é hora: "7,5" ou "7h30"), dias de trabalho (seg a dom) e o total da semana calculado na hora. Padrão de quem já existia: 8h, segunda a sexta. Vale também na sua própria linha;
 - **Ativar / desativar** — desativar bloqueia o login na hora;
-- **Excluir** — apaga a conta, depois de confirmar.
+- **Excluir** — apaga a conta, depois de confirmar. O que a pessoa criou (tarefas, sprints, projetos, comentários, anexos) **não some**: passa para a conta de quem excluiu (antes, apagar a conta apagava junto tudo o que ela tinha criado). Não dá para excluir a própria conta. Se a pessoa só saiu do time, prefira **desativar**.
 
 Na sua própria linha não há ações, só a etiqueta *Você*.
 
@@ -298,18 +380,44 @@ Na sua própria linha não há ações, só a etiqueta *Você*.
 select public.bootstrap_admin_by_email('pessoa@hubvision.com.br');
 ```
 
+#### Planning semanal (`/planning`) *(local)*
+
+Ritual de toda semana (segunda a sexta), só para o Admin. Aparece no menu logo depois de *Projetos*.
+
+1. **Iniciar planning**: escolha a semana e marque feriados ou dias sem trabalho. A **semana atual só aparece na segunda e na terça**; da quarta em diante a lista começa na próxima semana (o padrão é a próxima, ou a atual se hoje for segunda). Só um planning em preparação por vez e um por semana.
+2. No topo ficam a semana, o **objetivo da semana** (vira o objetivo da sprint), os feriados (dá para mudar) e os botões **Trocar semana** (passa o planning em preparação para outra semana livre; atividades, transcrição, pauta e feriados ficam; as pendências da semana anterior são recalculadas), **Excluir planning** (some só com os rascunhos; nenhuma tarefa é mexida) e **Finalizar planning**. Se o planning é de uma semana que já está acabando, aparece o aviso *"Esta semana já está acabando"*. Tudo fica salvo enquanto você monta.
+3. **Reunião** (primeira aba), só para o Admin: a reunião é **dividida por projeto** (a pauta). No topo, *Pauta da reunião* com **+ Adicionar projeto à pauta** (na ordem da conversa; ⋯ sobe/desce e *Tirar da pauta* enquanto o projeto não tem nada) e o botão da IA. Cada projeto vira um cartão numerado, e no fim fica sempre **Assuntos gerais**. Cada cartão junta **partes** da transcrição: **Gravar** (pelo microfone, na hora), *Arquivo de gravação*, *Arquivo de texto* (.txt, .vtt ou .docx) ou *Colar texto*; uma parte nova **não apaga** as outras. **Gravar** abre o gravador do SprintFlow (Chrome ou Edge): a opção *Incluir o som da aba do Meet* grava também quem está online (o navegador pede a aba; com fone de ouvido para não repetir as falas). Enquanto grava, uma **barra fixa no topo** mostra o projeto, o tempo e o volume, com *Pausar*, **Próximo: <projeto seguinte da pauta>** (fecha a gravação atual e já abre a próxima, sem parar o microfone; depois do último projeto vêm os Assuntos gerais) e *Encerrar*; em outro cartão, *Gravar este agora* passa a gravação para ele. A cada **5 minutos** o pedaço (com **2 s repetidos** do anterior, para não cortar palavra) é comprimido, guardado no computador (IndexedDB) e enviado; a transcrição já começa no servidor durante a reunião. Sem internet, os pedaços esperam guardados e sobem sozinhos; se a página fechar, a aba Reunião oferece *Enviar agora* os pedaços guardados, e o cartão mostra *Gravação parada* com *Transcrever o que chegou*. Avisos: 30 s sem som, aba do Meet que parou de ser compartilhada, microfone desconectado e fechar a página com gravação ou envio pendente. A tela fica acesa enquanto grava, e fora do planning um aviso no canto mostra a gravação em andamento. O cartão mostra o estado (*Sem conversa*, *Enviando*, *Envio parado*, *Transcrevendo*, *Esperando a IA*, *IA lendo*, *Pronto*, *Erro*), *Ver transcrição* (busca sem acento, com destaque, e lixeira por parte) e *Gerar atividades de novo*. A **gravação** recebe o vídeo do Meet (MP4/MOV) ou um áudio (M4A, MP3, WAV) de qualquer tamanho, no Chrome ou Edge: o navegador lê **só o áudio**, passa para 16 kHz, comprime em Opus (24 kbit/s, ~0,9 MB a cada 5 min) e sobe em **pedaços de 5 minutos** para o bucket privado `planning-audio`; escolher **o mesmo arquivo** continua de onde parou. A fila é transcrita **no servidor a cada minuto** (pode fechar a página); com erro (3 tentativas por pedaço) mostra o motivo e *Tentar de novo*. Pronta, a gravação vira **uma parte nova do projeto** (com o horário em cada trecho) e o áudio é apagado. Com a IA ligada, **30 s depois** que a transcrição de um projeto muda (e sem gravação dele ainda subindo), a IA **lê só aquele projeto** e sugere as atividades dele; um aviso aparece quando termina. Com a IA desligada, nada é lido e os pedaços esperam na fila.
+   - **Configuração da IA**, parte **2. Montar as atividades**: fornecedor (**O mesmo da transcrição** — padrão —, OpenAI, Google, **Claude (Anthropic)** ou Compatível com OpenAI), modelo (vazio = padrão: `gpt-4.1-mini`, `gemini-3.5-flash-lite` ou `claude-opus-5-5`; atalhos para os outros) e **chave própria opcional** (sem ela, usa a chave da transcrição quando o fornecedor é o mesmo). A linha *"Vai usar: …"* mostra o que vale de fato. Um modelo só de transcrição (ex. `gemini-3.5-transcribe`) não serve aqui: a tela avisa em vermelho e não deixa salvar. *Testar esta parte* faz um pedido pequeno com o que está salvo.
+   - **Configuração da IA** (botão ✨ no topo do planning ou no cartão da gravação): liga/desliga (começa desligada e só liga com chave salva), fornecedor (**OpenAI**, **Google Gemini** ou **Compatível com OpenAI** com endereço próprio), modelo (atalhos: `whisper-1` com horário por fala, `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`; no Google, **`gemini-3.5-transcribe`** — recomendado, recebe o idioma pt-BR e os nomes dos projetos e das pessoas como vocabulário — e `gemini-3.5-flash-lite`). O `gemini-2.5-flash` não é mais liberado para contas novas do Google; o `gemini-3.5-flash` funciona, mas demorou mais de 110 s num teste mínimo, chave (guardada no cofre do Supabase; a tela só mostra o final, ex. ••••1234; *Remover chave*) e *Testar conexão e ver modelos* (mostra a lista de modelos liberados para a chave, clicável, sem gastar transcrição). Os erros do fornecedor aparecem em frase curta (*"O Google recusou a chave…"*, *"…não liberou este modelo…"*, *"A IA demorou demais…"*) por `src/lib/ai-errors.ts`.
+   - **Atividades pela IA** (automático por projeto, ou *Gerar atividades de novo* no cartão): a IA lê a conversa do projeto **em partes de ~30 min de conversa** (no servidor, a cada minuto; pode fechar a página), depois junta tudo e tira as repetidas. Recebe a transcrição, os projetos ativos, as pessoas ativas (nome e apelido do e-mail) os títulos que já estão no planning (para não repetir) e **de qual projeto é a conversa**: a atividade fica nesse projeto, a não ser que outro seja citado (aí vem a observação *"Falado na pauta do X"*). As sugestões entram em **Atividades** com o selo **Sugerida pela IA**, o **trecho e o horário** da conversa de onde saíram e, quando não deu para casar um nome, uma observação (*"Responsável citado: Pedrinho"*, *"Projeto citado: X"*) — projeto e pessoa são escolhidos pelo SprintFlow entre os que existem, nunca inventados; na dúvida ficam *a definir*. Tempo só quando foi falado. **Gerar de novo** troca só as sugestões ainda não revisadas **daquele projeto**.
+   - **Resumo e decisões** (em cada cartão com transcrição): na mesma leitura das atividades, a IA escreve um **resumo** do que foi conversado sobre o projeto (2 a 5 frases) e a lista de **decisões**. *Editar* (ou *Escrever*, se ainda não há) muda os dois; as decisões são uma por linha. A versão editada **vale mesmo se a IA ler de novo**: aí aparece *"A IA leu de novo e tem um resumo novo"* com *Ver o novo* e **Usar o novo**. Reuniões lidas antes desta versão não têm resumo: use *Gerar atividades de novo* ou escreva.
+   - **Revisar**: cada sugestão começa *a revisar* (bloqueia o Finalizar). ✓ confirma uma; **Confirmar todas** confirma o lote; **mudar responsável, projeto, tempo, prioridade ou título** (na linha, em lote ou na janela de edição) também conta como revisada; *Só da IA* filtra. Quando a IA termina um projeto, o aviso traz o botão **Abrir**, que leva para a aba Atividades.
+4. **PDF da ata** (botão no topo do planning e *Ata* em cada linha do histórico): mesmo visual do relatório semanal (faixa azul-marinho, marca Hubvision). Traz semana, situação, quatro números (tarefas, pessoas, projetos, horas estimadas), objetivo e feriados, o **resumo da reunião** (caixinha *Incluir resumo e decisões*, já marcada: resumo e decisões de cada projeto na ordem da pauta, Assuntos gerais no fim; vale a versão editada), **tarefas por pessoa** com a barra de carga (verde/amarela/vermelha), as sem responsável e as pendências que voltaram ao backlog. A caixinha *Incluir a transcrição completa* (desmarcada) coloca o texto da reunião no fim, projeto por projeto, na ordem da pauta. Em preparação, o PDF sai como rascunho. O Admin baixa e compartilha.
+5. **Atividades** — a **mesa de revisão**: tudo o que a IA sugeriu e o que foi criado ou puxado, **agrupado por projeto na ordem da pauta** (depois os projetos fora da pauta e, por último, *Projeto a definir*). Cada grupo mostra quantas atividades tem, o **total de horas**, quantas estão sem tempo e quantas ainda têm algo a resolver; dá para recolher o grupo.
+   - **Na própria linha**: clicar no título muda o título (tarefas que já existem abrem a janela); os botões de **responsável** (com a carga de cada pessoa ao lado do nome, ex. *12h/40h*), **tempo** (atalhos 30 min, 1h, 2h, 4h, 8h ou digitado: 90, 1h30, 4h) e **prioridade** mudam na hora; sem projeto aparece *Projeto a definir* para escolher. O trecho da conversa abre inteiro com um clique. ✏️ abre a janela completa; 🗑️ exclui (o aviso tem **Desfazer**).
+   - **Em lote**: marque as caixas (a do grupo marca todas dele; **Shift + clique** marca um intervalo) e use a **barra de baixo**: *Responsável*, *Projeto*, *Tempo*, *Prioridade*, *Confirmar N* (sugestões da IA) e *Excluir* (pede confirmação e também tem Desfazer). Tarefa que já existe (backlog ou semana anterior) não muda de projeto nem de título. *Esc* limpa a seleção.
+   - **Carga da semana** (ao lado no computador; no celular, recolhida acima da lista): cada pessoa com a barra verde/amarela/vermelha e *"9h de 40h"*, atualizando enquanto você distribui (conta também as pendências da semana anterior); *Responsável a definir* com o número; *Ver N sem atividade* mostra quem está livre. Clicar numa pessoa mostra só as atividades dela.
+   - **Parecidas**: quando uma atividade nova parece uma tarefa que já existe — pelo **código** citado (ex. *"é a HPT-8"*, de qualquer projeto) ou pelas **palavras do título** (no mesmo projeto, sem contar palavras genéricas como *ajustar*, *criar*, *tela*) —, ou outra atividade deste planning (o mesmo assunto falado em dois projetos), aparece uma **linha amarela** (*"Parece a HPT-8 '…', que está no backlog"*) e um aviso no topo com o número. Tarefa do backlog: **Usar a existente** (a atividade vira a tarefa, puxada para a semana, com o título e o projeto dela; responsável e tempo escolhidos aqui valem). Tarefa já neste planning, em outra sprint aberta, ou outra atividade: **Excluir esta** (tem Desfazer). Em todos: **É outra** para de avisar. A IA nunca junta sozinha; a comparação é feita na tela, sem IA, e é rígida para não incomodar.
+   - **Sem projeto**: o grupo *Projeto a definir* tem o botão **Mandar para o Backlog sem projeto** — as atividades novas sem projeto saem do planning (não travam mais o Finalizar) e ficam na página *Backlog sem projeto*, de onde voltam para um projeto ou para o planning.
+   - *Nova atividade* (título, descrição, projeto, responsável, tempo estimado em minutos, prioridade e tipo) e *Puxar do backlog* (escolhe o projeto e marca as tarefas abertas sem sprint). O responsável pode ser **qualquer pessoa ativa da plataforma**: a lista mostra primeiro quem é *Do projeto* e depois *Outras pessoas*. Quem não é do projeto ganha o selo azul *"entra no projeto ao finalizar"* e **entra na equipe do projeto quando o planning é finalizado** (antes disso, nada muda: apagar o rascunho não dá acesso a ninguém). Atividade sem título, projeto ou responsável fica em amarelo, como *a definir*; *Só a definir* filtra essas, e a busca procura também no trecho da conversa.
+6. **Semana anterior**: as tarefas não concluídas da sprint do planning anterior, por pessoa, com o status de agora. Cada uma vai para **Esta semana** (padrão) ou **Backlog**; dá para mudar todas de uma vez e editar responsável, tempo e prioridade das que ficam.
+7. **Revisão por pessoa**: uma coluna por pessoa com a barra **"18h de 32h"** — verde até 80%, amarela até 100%, vermelha acima. As horas são a jornada de *Usuários* menos os feriados; o botão *Horas* muda só para esta semana (férias, folga). Atividades sem tempo estimado não entram na soma (a coluna avisa). Uma coluna separada junta as atividades sem responsável, e o topo lista as pessoas ativas da plataforma que ficaram sem atividade (clicar cria uma atividade para a pessoa).
+8. **Finalizar planning**: mostra o resumo (novas, puxadas do backlog, pendências que vêm, pendências que voltam ao backlog, total de horas), bloqueia se houver atividade a definir, mostra quem **entra em quais projetos** (*Bia Costa → HoraPoint*), avisa quem passou das horas e quais projetos ainda têm sprint própria aberta na semana (as tarefas delas ficam onde estão). Ao confirmar, de uma vez só: cria a sprint **"Semana 07/12 a 11/12"** (sprint da equipe com todos os projetos envolvidos), cria as tarefas novas em *A fazer*, puxa as do backlog, **fecha a semana anterior** (as pendências escolhidas vêm para a nova semana e o resto volta para o backlog), registra tudo em Movimentações e manda para cada pessoa o aviso **"Sua semana: N tarefas, ~Xh"** no sino e por e-mail.
+9. **Não planejada**: na sprint de um planning, toda tarefa que entrar depois de finalizar ganha o selo de *entrou depois* (inclusive as que vêm da Automação IA). Pendência puxada da semana anterior não conta.
+10. **Histórico de plannings**: cada semana finalizada com situação (*Em andamento* / *Fechada*), % concluído e quantas tarefas não planejadas; *Ver sprint* abre o detalhe.
+
 #### 2. Métricas e relatórios automáticos *(local)*
 
 Na tela **Métricas** todos veem o ritmo da equipe nos projetos de que participam. O período pode ser *Últimos 7*, *30* ou *90 dias*.
 
 - Indicadores:
   - tarefas concluídas, comparadas com o período anterior;
-  - horas apontadas nas tarefas concluídas;
+  - tempo apontado nas tarefas concluídas, em minutos ou horas conforme o seletor **Minutos | Horas** do topo (salvo no navegador de cada pessoa);
   - tarefas em andamento agora (fazendo e testando);
   - tarefas atrasadas agora (prazo vencido e não concluídas);
   - tempo médio da criação à conclusão, em dias.
-- Gráfico de **entregas por dia**, com as horas.
-- Tabela **por pessoa**: concluídas, horas, em andamento e atrasadas.
+- Gráfico de **entregas por dia**, com o tempo apontado.
+- Tabela **por pessoa**: concluídas, tempo apontado, em andamento e atrasadas.
 
 A data de conclusão vem do histórico de atividades. Por isso, editar o título de uma tarefa antiga não a faz contar como entrega nova.
 
@@ -317,7 +425,7 @@ Só o Admin vê, abaixo, a seção **Relatórios automáticos**, com dois relat�
 
 | Relatório | Canal | Conteúdo | Padrão |
 | :-- | :-- | :-- | :-- |
-| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e horas) e, por pessoa, quantas concluiu com as horas e a lista do que está em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
+| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e tempo registrado, ex.: "7h 30min registradas") e, por pessoa, quantas concluiu com o tempo e a lista do que está impedido (🚫, com o motivo e há quantos dias), em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". | 8h, de segunda a sexta |
 | **Relatório semanal** | WhatsApp, no grupo geral | Um **PDF de acompanhamento do Time Inovação** (A4, nas cores e com a marca da Hubvision), mandado como documento com uma legenda curta. Traz o progresso médio, quantos projetos são acompanhados e quantos avançaram; depois, em *Em andamento*, cada projeto com barra, % e a variação da semana, do mais avançado ao menos; e os que estão em 100% em *Concluídos*. Se o campo **Texto complementar do PDF** do cartão estiver preenchido, ele sai no fim como uma seção de destaques: a 1ª linha (sem ":") vira o título e cada linha "Título: descrição" vira um item; apague depois do envio para não repetir. O % é o da sprint ativa (tarefas dela concluídas) ou, sem sprint, o do projeto inteiro. Sem lista de tarefas e sem nomes. Uma versão em texto (barra de 10 blocos) fica no histórico e serve de reserva. | 17h, sexta |
 | **Mensagem personalizada** | WhatsApp, no grupo escolhido | O texto digitado no campo **Mensagem** do cartão, do jeito que foi escrito (o WhatsApp aceita `*negrito*` e `_itálico_`). Sai como texto. O botão *Usar o grupo do semanal* copia o grupo do relatório semanal. | 17h, sexta |
 
@@ -404,7 +512,7 @@ sprintflow-hubvision/
 │   ├── components/
 │   │   ├── dashboard/             # Minhas pendências, Hall da Fama (local)
 │   │   ├── metrics/               # (local) Relatórios automáticos e histórico de envios
-│   │   ├── portfolio/             # Gráfico de horas e tabela comparativa da Visão geral
+│   │   ├── portfolio/             # Gráfico de tempo por projeto e tabela comparativa
 │   │   ├── roadmap/               # KPIs, timeline, velocidade, retrospectiva, backlog, marcos
 │   │   ├── ui/                    # Componentes base (shadcn)
 │   │   ├── AppLayout.tsx          # Topo, menu de ícones e chama do dia
@@ -456,7 +564,7 @@ flowchart TD
 
 - **Não há servidor de aplicação próprio.** O frontend fala direto com o Supabase. O que precisa de privilégio (gerenciar usuários, receber tarefas da IA, montar relatórios) roda em edge functions com a `service_role`, que checam quem chamou antes de agir.
 - **A segurança está na RLS.** A guarda de rota do frontend só confere se há login. Quem pode ver e mudar cada linha é decidido pelas políticas do banco.
-- **Regras de negócio no banco:** horas obrigatórias ao concluir, dependências e histórico de status são triggers. Os indicadores da Visão geral são RPCs (`portfolio_projects`, `portfolio_kpis`) com `SECURITY INVOKER`, ou seja, respeitam a RLS de quem chama.
+- **Regras de negócio no banco:** minutos obrigatórios ao concluir, sincronização minutos ↔ horas, dependências e histórico de status são triggers. Os indicadores da Visão geral são RPCs (`portfolio_projects`, `portfolio_kpis`) com `SECURITY INVOKER`, ou seja, respeitam a RLS de quem chama.
 - **Métricas, troféus e roadmap são calculados no navegador**, a partir das tarefas e do histórico de atividades.
 - **Carregamento sob demanda.** Só o login vai no pacote inicial. Cada página é um `lazy()` e as demais são baixadas em segundo plano depois de 1,5 s. Um erro numa página não derruba o menu.
 
@@ -483,8 +591,9 @@ erDiagram
 | Grupo | Tabelas |
 | :-- | :-- |
 | Acesso | `profiles`, `user_roles` |
+| Avisos | `notifications` |
 | Projetos | `projects`, `project_members` |
-| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `sprint_items` |
+| Trabalho | `sprints`, `roadmap_items`, `roadmap_item_activity`, `task_comments`, `task_attachments`, `task_impediments`, `task_events`, `sprint_projects`, `sprint_items` |
 | Relatórios *(local)* | `report_settings`, `report_runs` |
 | E-mail | `email_send_log`, `email_send_state`, `email_unsubscribe_tokens`, `suppressed_emails` |
 
@@ -496,7 +605,8 @@ Colunas que valem conhecer:
 - `projects.status` — `active`, `completed` ou `suspended`.
 - `projects.mascot` — mascote escolhido para o projeto (os mascotes estão desligados no código).
 - `projects.in_weekly_report` *(local)* — o projeto entra no relatório semanal.
-- `roadmap_items.status`, `priority`, `difficulty_level`, `task_type`, `estimated_hours`, `actual_hours`, `due_date`, `assignee_id`, `depends_on_task_id`.
+- `roadmap_items.status`, `priority`, `difficulty_level`, `task_type`, `actual_minutes`, `estimated_minutes`, `due_date`, `assignee_id`, `depends_on_task_id`.
+- `roadmap_items.actual_hours` e `estimated_hours` — as mesmas medidas em horas, preenchidas pelo gatilho `roadmap_item_sync_minutes_trg` (minutos ↔ horas, nos dois sentidos; se a gravação mudar os dois, valem os minutos). **Não remover:** a edge function `team-reports` lê `actual_hours`.
 - `sprints.status` e `sprints.finished_at` — o padrão no banco é `planning`, mas a tela cria a sprint já como `active`.
 - `profiles.is_active` — conta ativa ou desativada pelo Admin.
 
@@ -508,7 +618,10 @@ Triggers:
 | :-- | :-- |
 | `on_auth_user_created` | Cria o `profiles` de cada conta nova. |
 | `projects_add_owner_member` | Coloca o dono na equipe do projeto. |
-| `validate_roadmap_item_trigger` | Valida dificuldade e tipo, e exige horas gastas ao concluir. |
+| `roadmap_item_sync_minutes_trg` | Mantém `actual_minutes`/`actual_hours` e `estimated_minutes`/`estimated_hours` iguais. Roda antes dos outros (ordem alfabética). |
+| `validate_roadmap_item_trigger` | Valida dificuldade e tipo, e exige minutos gastos ao concluir. |
+| `roadmap_item_demand_done_trg` | Quando uma demanda é concluída, resolve o impedimento ligado e devolve a tarefa para onde estava. |
+| `roadmap_item_impediment_guard_trg` | Só deixa a tarefa ir para `blocked` com um impedimento aberto, e fecha o impedimento quando ela sai de `blocked` por outro caminho. |
 | `validate_roadmap_item_dependency_trg` | Barra dependência inválida ou em círculo e o início de tarefa com dependência aberta. |
 | `roadmap_item_activity_trigger` | Grava criação e troca de status no histórico. |
 | `update_*_updated_at` | Atualiza `updated_at`. |
@@ -518,6 +631,7 @@ Funções:
 | Função | Para quê |
 | :-- | :-- |
 | `has_role`, `is_project_member`, `users_share_project`, `can_access_roadmap_item` | Auxiliares das políticas de RLS. |
+| `block_roadmap_item`, `resolve_roadmap_item_impediment`, `create_impediment_demand` | Sinalizar (com demanda opcional), resolver e criar a demanda de um impedimento. São o único jeito de escrever em `task_impediments` (que o app só lê); conferem se quem chama tem acesso à tarefa. |
 | `search_profiles` | Busca colegas por e-mail ao montar a equipe (mínimo 2 letras, até 20 resultados). |
 | `portfolio_projects`, `portfolio_kpis` | Indicadores da Visão geral. |
 | `bootstrap_admin_by_email` | Dá o perfil Admin a uma conta. Só a `service_role` executa. |
@@ -544,6 +658,7 @@ Resumo das políticas em vigor (migrations):
 | `profiles` | você e quem divide projeto com você | — | o próprio | — |
 | `user_roles` | o próprio | — | — | — |
 | `report_settings`, `report_runs` *(local)* | Admin | — | Admin (settings) | — |
+| `task_impediments` | membros | só pela função `block_roadmap_item` | só pela função `resolve_roadmap_item_impediment` | — |
 
 O Admin tem acesso total a `projects`, `project_members`, `sprints`, `roadmap_items`, `sprint_items`, `task_comments` e `task_attachments`, e lê todos os `profiles`. Sprint ou tarefa sem projeto só é vista por quem a criou.
 
@@ -570,6 +685,9 @@ O Admin tem acesso total a `projects`, `project_members`, `sprints`, `roadmap_it
 | `dev-tasks-sync` | Assistente de IA, `POST` com `x-api-key` | Cria ou atualiza tarefas em lote num projeto. | não |
 | `team-reports` *(local)* | pg_cron de hora em hora, e a tela Métricas | Monta o resumo diário ou semanal, entrega ao webhook do n8n e registra o envio. | não |
 | `auth-email-hook` | Supabase Auth | Monta os e-mails de cadastro, convite, link mágico, recuperação e troca de e-mail e os põe na fila. | não |
+| `planning-transcribe` | pg_cron a cada minuto (só com a IA ligada e pedaço na fila) e a tela Planning (Admin) | Pega os pedaços de áudio da fila (`claim_audio_chunks`), manda para a IA configurada (OpenAI / Gemini / compatível), guarda o texto com o horário da reunião, apaga o arquivo e, com todos prontos, grava **uma parte nova da transcrição do projeto** (`finish_recording_if_ready`). No Gemini Transcribe manda `audioTranscriptionConfig` (pt-BR + vocabulário com projetos e pessoas ativos) e, se a API recusar (400), tenta de novo só com o áudio. Modos `cron`, `run` (Transcrever agora) e `test` (Testar conexão, devolve a lista de modelos). | não |
+| `planning-ai` | pg_cron a cada minuto (só com a IA ligada e pedido na fila) e a tela Planning (Admin) | Lê a transcrição em blocos (`claim_ai_block`), pede à IA as atividades em JSON (OpenAI com esquema, Gemini em JSON, Claude pelo SDK oficial com saída estruturada e *fallback* de recusa no servidor), junta e tira repetidas, casa projeto e pessoa (`logic.ts`) e grava as sugestões *a revisar*. Trabalha **por projeto** (`planning_id` + `project_id`): o cron começa sozinho os projetos devolvidos por `planning_ai_due()` (até 5 por vez) e cada pedido troca só as sugestões pendentes do mesmo projeto. Recusa modelo de transcrição na parte das atividades. Modos `start` (com `project_id`), `run`, `cron` e `test`. Só começa uma chamada à IA nos primeiros 30 s de cada execução (limite de ~150 s da função). | não |
+| `notifications-email` | pg_cron a cada minuto (só com o e-mail ligado e aviso pendente) e a tela Disparos | Monta o e-mail de cada aviso e entrega ao webhook do n8n, que envia por SMTP; modos `test` e `status` para o Admin. | não |
 | `process-email-queue` | pg_cron a cada 5 segundos | Envia a fila de e-mails pela API de e-mail do Lovable, respeitando limites e tentativas. | sim |
 
 Nas funções com `verify_jwt = false`, a autenticação é feita dentro da própria função.
@@ -583,8 +701,8 @@ Nas funções com `verify_jwt = false`, a autenticação é feita dentro da pró
   "author_email": "dev@hubvision.com.br",
   "tasks": [
     { "title": "…", "description": "…", "status": "done", "priority": "high",
-      "task_type": "BE", "difficulty_level": "medium", "estimated_hours": 3,
-      "actual_hours": 2.5, "assignee_email": "colega@hubvision.com.br" }
+      "task_type": "BE", "difficulty_level": "medium", "estimated_minutes": 180,
+      "actual_minutes": 150, "assignee_email": "colega@hubvision.com.br" }
   ]
 }
 ```
@@ -592,7 +710,8 @@ Nas funções com `verify_jwt = false`, a autenticação é feita dentro da pró
 - Projeto e sprint são achados pelo nome exato, sem diferenciar maiúsculas. Nome que não existe ou que bate com mais de um dá erro.
 - `author_email` precisa ser de alguém que já logou no SprintFlow. Ele vira o criador das tarefas.
 - **Sem duplicar:** se já existe tarefa com o mesmo título no projeto, ela é atualizada, e só os campos enviados mudam.
-- Passar para `done` exige `actual_hours` maior que zero.
+- Passar para `done` exige `actual_minutes` maior que zero.
+- **Tempo em minutos.** `actual_minutes` e `estimated_minutes` são minutos inteiros. Os campos antigos `actual_hours` e `estimated_hours` continuam aceitos, do mesmo jeito de antes; o banco converte. Se vierem os dois, valem os minutos.
 - A resposta traz o total de `created`, `updated` e `failed` e o resultado de cada tarefa.
 
 **Relatórios no n8n** *(local)*. O fluxo exportado está em `n8n/sprintflow-relatorios.workflow.json`, com exemplos de payload em `n8n/exemplos/`. Ele tem:
@@ -645,8 +764,44 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
 ### Anexo — em andamento
 
+- **Backlog sem projeto + Trocar semana + Excluir usuário sem perder dados** (migration `20261221000000_backlog_sem_projeto.sql`, rollback em `supabase/rollbacks/`; **republicar `admin-users`**). Tabela `inbox_items` (todos leem; insere quem está logado; edita/exclui quem criou ou Admin). Funções: `send_drafts_to_inbox` e `pull_inbox_to_planning` (Admin), `move_inbox_item_to_project` (Admin, dono ou membro — `can_use_project`), `create_project_from_inbox`, `move_planning_week` (Admin, planning em preparação, recalcula `previous_planning_id` e as pendências) e `transfer_user_data(_from, _to)` (só `service_role`: passa toda coluna uuid do schema public com o id da conta, menos `user_roles`; repetidas são descartadas). Tela: `src/pages/InboxPage.tsx`, `src/lib/inbox.ts`, `ChangeWeekDialog`, botão no grupo *Projeto a definir* do `DraftsStep`, `upcomingWeeks` só oferece a semana atual na segunda e na terça. Scripts de dados de uma vez só em `supabase/scripts/` (planning de teste e contas antigas).
+
 **Mudanças locais, ainda não commitadas na `main`:**
 
+- **Resumo e decisões por projeto + tarefas parecidas** (migration `20261220000000_planning_resumo_parecidas.sql`, rollback em `supabase/rollbacks/`; **republicar `planning-ai`**). Tabela `planning_meeting_notes` (um por projeto da pauta; `ai_summary`/`ai_decisions` da IA, `summary`/`decisions` editados — NULL = usar o da IA —, `edited_at` × `ai_updated_at` para o aviso de resumo novo; só Admin). `planning_drafts.similar_ignored uuid[]` guarda os "É outra". Na função, o esquema da resposta ganhou `resumo` e `decisoes` (blocos e junção, sem chamada extra); o resultado de cada bloco passou a ser `{atividades, resumo, decisoes}` (`blockReading` aceita o formato antigo); `finishJob` grava só os campos `ai_*` (`saveNotes`). Tela: `TopicNotes` no cartão da Reunião (`src/lib/meeting-notes.ts`); parecidas em `src/lib/similar.ts` (`findSimilar`, pura) + `fetchOpenTasks`, `linkExistingTask`, `ignoreSimilar` em `planning.ts`, linha amarela no `DeskRow`; PDF com `pdfNotes` e a seção *Resumo da reunião*. Etapa 3B.
+
+- **Mesa de revisão das atividades** (sem migration nem edge function). A aba *Atividades* do planning (`DraftsStep`) agrupa por projeto na ordem da pauta, com seleção em lote (`BulkBar`), edição na linha (`DeskRow` e os seletores de `desk-pickers.tsx`) e a carga de cada pessoa ao lado (`LoadPanel`). Regras sem banco em `src/lib/review-desk.ts` (`groupDrafts`, `planDraftChange`, `batchUpdates`, `applyPatches`): mexer numa sugestão da IA conta como revisada, tarefa que já existe não muda de projeto nem de título e atualizações iguais vão ao banco numa chamada só. A tela muda na hora e volta atrás se o banco recusar. `deleteDrafts`, `restoreDrafts` (Desfazer) e `applyDraftBatches` em `src/lib/planning.ts`. A caixa de seleção (`ui/checkbox`) ganhou o estado parcial (traço). Gravação curta mostra segundos (`durationLabel`). Etapa A3.
+
+- **Gravador da reunião dentro do SprintFlow** (migration `20261219000000_planning_gravador.sql`, rollback em `supabase/rollbacks/`; as edge functions não mudam). `planning_recordings.source` (`file` | `live`); `claim_audio_chunks` e o agendamento `planning-transcribe` passam a pegar pedaços de gravação ainda `uploading`, então a transcrição corre durante a reunião (a gravação só fecha quando vai para `queued`). Navegador: `src/lib/audio/live-capture.ts` (microfone + aba do Meet num AudioWorklet a 16 kHz), `chunker.ts` (pedaços de 5 min com 2 s de sobreposição), `encode.ts` (Ogg Opus), `chunk-store.ts` (cópia em IndexedDB) e `src/lib/live-recorder.ts` (um gravador por página, fila de envio com nova tentativa a cada 15 s, Wake Lock, aviso ao fechar). Tela: `LiveRecorderBar`, `StartRecordingDialog`, `RecordingPill` (no `AppLayout`). Etapa A2.
+
+- **Finalizar planning corrigido** (migration `20261218000000_planning_finalizar_corrige.sql`, rollback em `supabase/rollbacks/`). Em `finalize_planning` a variável do laço se chamava `d`, o mesmo apelido das consultas a `planning_drafts`; o PL/pgSQL lia `d.assignee_id` como campo da variável vazia e todo Finalizar falhava com *record "d" is not assigned yet*. A variável virou `dr`; a regra não muda. Junto: projeto fora da pauta só aparece se ainda tem parte ou gravação em andamento (um pedido antigo da IA não segura o cartão) e o Gemini padrão das atividades passa a ser `gemini-3.5-flash-lite` (republicar `planning-ai`).
+
+- **Reunião por projeto e Gemini 3.5 Transcribe** (migration `20261217000000_planning_reuniao_por_projeto.sql`, rollback em `supabase/rollbacks/`, republicar `planning-transcribe` e `planning-ai`). `weekly_plannings.agenda` (uuid[], ordem da pauta). `planning_transcripts` deixa de ser uma por planning: ganha `id` (nova chave), `project_id` (nulo = Assuntos gerais), `recording_id` (única quando preenchida) e `created_at`; cada gravação, arquivo ou texto colado é uma parte. `planning_recordings.project_id` e `planning_ai_jobs.project_id`. `finish_recording_if_ready` insere a parte do projeto. Nova `planning_ai_due()` (só `service_role`): projetos com transcrição mais nova que o último pedido da IA, parados há 30 s e sem gravação subindo; o agendamento `planning-ai` também roda quando ela tem linhas. Pedaços de áudio passam de 10 para 5 minutos (`CHUNK_SECONDS = 300`). Tela: `TranscriptStep`, `MeetingTopicCard`, `RecordingRow`, `TranscriptViewer` e `src/lib/meeting.ts` (saem `RecordingPanel` e `AiSuggestPanel`). Etapa A1.
+
+- **IA monta as atividades** (migration `20261216000000_planning_ia_atividades.sql`, edge function `planning-ai` com `index.ts` e `logic.ts`, rollback em `supabase/rollbacks/`). `ai_settings` ganha `plan_provider` / `plan_model` / `plan_base_url` / `plan_key_hint` (chave própria no vault `ai_plan_api_key`, `set_ai_plan_key`, lida só pela função via `ai_plan_key`). `planning_drafts` ganha `source` (manual/ai), `review_status` (pending/confirmed), `ai_evidence`, `ai_timestamp`, `ai_note`, `ai_job_id`. Tabelas `planning_ai_jobs` e `planning_ai_blocks` (só leitura para o Admin), `claim_ai_block`, segredo `planning_ai_cron_secret` e agendamento `planning-ai`. `finalize_planning` recusa sugestão ainda a revisar. Etapa 3A do Planning semanal.
+
+- **Planning: responsável livre** (migration `20261215000000_planning_responsavel_livre.sql`, rollback em `supabase/rollbacks/`). `finalize_planning` deixa de recusar responsável fora do projeto: antes de criar as tarefas, insere em `project_members` quem vai trabalhar num projeto de que não participa (só contas ativas) e devolve `joined`. Na tela, `draftIssues` não aponta mais "fora do projeto"; `joinsProject` / `projectJoins` mostram o selo e a lista no Finalizar.
+
+- **Gravação da reunião transcrita pela IA** (migration `20261214000000_planning_gravacao.sql`, edge function `planning-transcribe`, rollback em `supabase/rollbacks/`). Tabela `ai_settings` (linha única, só Admin; começa desligada), chave no vault (`ai_transcribe_api_key`, gravada por `set_ai_transcribe_key`, lida só pela função via `ai_transcribe_key`), bucket privado `planning-audio` (só `audio/ogg`, até 25 MB por arquivo, só Admin), tabelas `planning_recordings` e `planning_audio_chunks` (fila), funções `claim_audio_chunks` e `finish_recording_if_ready`, segredo `planning_transcribe_cron_secret` e agendamento `planning-transcribe`. Preparo do áudio no navegador sem biblioteca: `src/lib/audio/` (leitor de MP4 que só lê o índice e as amostras de áudio, WAV/MP3, troca de taxa, Ogg Opus com CRC próprio). MP4 fragmentado (gravado por MediaRecorder) ainda não é lido. Etapa 2B do Planning semanal.
+
+- **Transcrição da reunião e PDF da ata** (migration `20261213000000_planning_transcricao.sql`, rollback em `supabase/rollbacks/`). Tabela `planning_transcripts` (uma por planning, `source` paste/file/audio, só Admin; apagar o planning apaga o texto). Leitura de .txt/.vtt/.docx em `src/lib/transcript.ts` (o .docx é aberto como zip com `DecompressionStream`). PDF gerado no navegador com pdf-lib (`src/lib/planning-pdf.ts`), reaproveitando as fontes e a marca de `supabase/functions/team-reports/pdf-assets.ts`; o gerador só é baixado quando alguém pede o PDF (pacote separado de ~1,2 MB). Etapa 2A do Planning semanal.
+
+- **Minha semana e semana fechada** (migration `20261212000000_minha_semana_trava.sql`, rollback em `supabase/rollbacks/`). Funções `my_week()` (planning em andamento e horas da pessoa logada, sem abrir as tabelas do planning), `closed_week_of_sprint()` e `admin_adjust_closed_task()` (só Admin, motivo obrigatório). Gatilho `roadmap_item_closed_week_guard_trg` (BEFORE UPDATE/DELETE, roda antes dos outros pela ordem alfabética) trava status, tempos e sprint das tarefas de semana fechada para quem não é Admin; Admin precisa de justificativa (`sprintflow.reason`); sem usuário logado passa. `track_task_events` passa a guardar a justificativa também nas mudanças de status, tempo gasto e estimativa. Etapa 1D do Planning semanal.
+
+- **Planning semanal** (migration `20261211000000_planning_semanal.sql`, rollback em `supabase/rollbacks/`). Tabelas `weekly_plannings` (uma por semana; `preparing` → `active` → `closed`), `planning_drafts` (`new`, `existing`, `carryover` com `decision` include/backlog) e `planning_capacity` (horas só desta semana), todas só Admin; rascunho só muda com o planning em preparação. Funções `start_planning`, `sync_planning_carryover` e `finalize_planning` (tudo ou nada: `create_team_sprint`, `complete_sprint` da semana anterior, tarefas com justificativa em `sprintflow.reason`, avisos). `track_roadmap_item` passa a marcar `added_after_sprint_start` nas sprints de planning pelo `finalized_at`. Aviso novo `planning_week` (o e-mail usa o fluxo de sempre, sem republicar nada). Tela `/planning` (Etapa 1C).
+- **Mensagens de erro**: as frases das regras do banco (códigos 23514, 42501, P0001, P0002, 22023) aparecem como foram escritas, em vez de "Algum valor informado não é válido". Mensagens técnicas do Postgres continuam escondidas (`src/lib/errors.ts`).
+
+- **Jornada das pessoas** (migration `20261210000000_jornada_pessoas.sql`, rollback em `supabase/rollbacks/`). Colunas `profiles.work_minutes_per_day` (padrão 480) e `profiles.work_days` (ISO, 1 = segunda; padrão seg a sex) e função `set_work_capacity` (só Admin). A pessoa continua mudando só apelido e foto. O total da semana é calculado (`weeklyCapacityMinutes` em `src/lib/work-capacity.ts`), descontando feriados/folgas quando o Planning informar. Etapa 1B do Planning semanal.
+
+- **Sprints antigas para revisar** (migration `20261209000000_sprints_antigas.sql`, rollback em `supabase/rollbacks/`). Tabela `app_settings` (linha única; todos leem, só Admin muda; `stale_sprint_months` começa em 3), colunas `sprints.review_kept_at`/`review_kept_by` (decisão de manter), `delete_sprint` passa a recusar sprint com tarefa concluída e função `review_old_sprints(_action, _sprint_ids, _justification)` para encerrar (`complete_sprint` + abertas ao backlog com o motivo), excluir ou manter várias de uma vez. Etapa 1A do Planning semanal. Sem a migration a tela de sprints continua abrindo, mas os botões do bloco de revisão falham: aplique a migration antes de publicar.
+
+- **Impedimentos — Fase 1** (migration `20261202000000_impedimentos.sql`, rollback em `supabase/rollbacks/`). Status `blocked` (*Impedida*), tabela `task_impediments`, funções de sinalizar e resolver, coluna nova no quadro e no Diário, seção no detalhe da tarefa, grupo em *Minhas tarefas*, contagem nas Métricas e linha 🚫 no texto do resumo diário (os números enviados ao n8n não mudam). Aplicar a migration **antes** de publicar o frontend. 
+- **Sprint da equipe** (migration `20261208000000_sprints_equipe.sql`, rollback em `supabase/rollbacks/`). Tabela `sprint_projects` (projetos de cada sprint; `sprints.project_id` vira o projeto principal), acesso pela sprint quando a pessoa participa de qualquer projeto dela (`can_access_sprint`), funções `create_team_sprint`, `set_sprint_projects` e `delete_sprint`, `complete_sprint` com vários projetos (agora `SECURITY DEFINER`, com checagem de acesso), regra de entrada na sprint pelo projeto e `portfolio_projects` contando por projeto. As edge functions `dev-tasks-sync` e `team-reports` buscam as sprints por `sprint_projects` e precisam ser republicadas depois da migration.
+- **Movimentações** (migration `20261207000000_movimentacoes.sql`, rollback em `supabase/rollbacks/`). Tabela `task_events` (sem chave estrangeira para a tarefa, de propósito), gatilhos `task_events_trg`, `task_impediment_events_trg` e `roadmap_item_sprint_move_guard_trg`, função `move_task_to_sprint` (a justificativa vai em `sprintflow.reason` só durante a transação) e `complete_sprint` com justificativa automática. O histórico antigo de criação e coluna foi copiado. Fase 1 do cadastro de sprints; a Fase 2 é a sprint da equipe com vários projetos.
+- **E-mail dos avisos** (migrations `20261205000000_email_avisos.sql` e `20261206000000_email_avisos_n8n.sql`, edge function `notifications-email`, fluxo `n8n/sprintflow-avisos-email.workflow.json`, rollback em `supabase/rollbacks/`). O envio é pelo n8n (`notification_settings.webhook_url` e `webhook_secret`, header `x-sprintflow-secret`). Tabela `notification_settings` (linha única, só Admin; e-mail começa desligado), colunas `email_status`/`email_error` nos avisos, segredo `notifications_email_cron_secret` no vault e o agendamento `notifications-email`. A função precisa ser publicada no Supabase.
+- **Avisos e impedimento com pessoa/tarefa** (migration `20261204000000_avisos_impedimentos.sql`, rollback em `supabase/rollbacks/`). Tabela `notifications` (só o dono lê e marca como lido; o app não cria avisos), sino no topo, pessoa e tarefa ligada no impedimento. `email_sent_at` fica reservado para o envio por e-mail. Aplicar a migration **antes** de publicar o frontend.
+- **Impedimentos — Fase 2** (migration `20261203000000_impedimentos_demanda.sql`, rollback em `supabase/rollbacks/`). O impedimento pode gerar uma demanda no backlog do projeto, atribuída a um membro, com link clicável nos dois sentidos; concluir a demanda resolve o impedimento sozinho. Aplicar a migration **antes** de publicar o frontend.
+- **Tempo apontado em minutos** (migration `20261201000000_minutos_apontados.sql`, rollback em `supabase/rollbacks/`). Colunas `actual_minutes` e `estimated_minutes`, conversão do que já existia (2,5 h → 150 min) e o gatilho que mantém minutos e horas iguais. Ordem do deploy: **aplicar a migration antes** de publicar o frontend novo; o site antigo continua funcionando com ela, porque o gatilho converte as horas que ele grava. Disparos do WhatsApp e dados do n8n seguem lendo e enviando horas; só o texto da mensagem passou a escrever "7h 30min".
 - **Meu perfil** (clique na sua foto/nome no topo): apelido e foto. O apelido substitui o e-mail no app inteiro e nos relatórios do WhatsApp; a foto é reduzida para 256×256 no navegador e vai para o bucket público `avatars`, na pasta de cada pessoa. Precisa da migration `20261104000000_profile_nickname_avatar.sql`.
 - **Tela Métricas** (`/metricas`) e o item no menu.
 - **Relatórios automáticos**:
@@ -662,7 +817,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
   - **Regras de conclusão no banco**: só concluem o criador, o responsável, o dono do projeto ou da sprint, ou um Admin (`can_complete_roadmap_item`); concluir também exige a dependência concluída. O endpoint de IA (sem usuário logado) continua liberado, mas ainda precisa das horas.
   - **Encerrar sprint**: o menu da sprint abre um diálogo com o placar e o destino das tarefas abertas (outra sprint aberta, uma nova sprint criada ali, backlog ou ficar). A função `complete_sprint` grava `sprints.close_snapshot` e soma `carry_over_count` ("sobrou de N sprints"). O job `sprint-start-snapshot` (pg_cron, 00:05 de Brasília) grava `start_snapshot` no dia seguinte ao início, e `added_after_sprint_start` marca o que entrou depois.
   - **Tarefa parada**: 3+ dias sem trocar de status em *Fazendo*/*Testando*. O cartão desbota com "Parada há Nd" e o resumo diário do WhatsApp mostra ⏸️ primeiro.
-  - **Minhas tarefas** (`/minhas-tarefas`): tudo que está com você em todos os projetos (atrasadas, em andamento, a fazer, concluídas na semana). Clicar abre a tarefa no quadro (`?task=`).
+  - **Minhas tarefas** (`/minhas-tarefas`): tudo que está com você em todos os projetos (atrasadas, impedidas, em andamento, a fazer, concluídas na semana). Clicar abre a tarefa no quadro (`?task=`).
 
 **Desligado ou incompleto no código:**
 

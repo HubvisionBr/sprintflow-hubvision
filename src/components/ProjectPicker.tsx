@@ -93,12 +93,14 @@ export function ProjectPicker({
   const { data: sprints = [] } = useQuery({
     queryKey: ["project-picker-sprints"],
     queryFn: async () => {
+      // Uma linha por projeto da sprint (a sprint da equipe conta em cada projeto dela).
       const { data, error } = await supabase
-        .from("sprints")
-        .select("project_id, title, status, end_date")
-        .not("project_id", "is", null);
+        .from("sprint_projects")
+        .select("project_id, sprints(title, status, end_date)");
       if (error) throw error;
-      return (data ?? []) as PickerSprint[];
+      return ((data ?? []) as unknown as { project_id: string; sprints: Omit<PickerSprint, "project_id"> | null }[])
+        .filter((r) => r.sprints)
+        .map((r) => ({ project_id: r.project_id, ...r.sprints! })) as PickerSprint[];
     },
   });
 

@@ -1,3 +1,4 @@
+import { workedMinutes } from "@/lib/work-time";
 import { supabase } from "@/integrations/supabase/client";
 
 /**
@@ -7,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
  */
 
 const ITEM_COLUMNS =
-  "id, title, project_id, assignee_id, user_id, status, actual_hours, estimated_hours, due_date, created_at";
+  "id, title, project_id, assignee_id, user_id, status, actual_hours, actual_minutes, estimated_hours, due_date, created_at";
 
 export type MetricsItem = {
   id: string;
@@ -17,6 +18,7 @@ export type MetricsItem = {
   user_id: string;
   status: string;
   actual_hours: number | null;
+  actual_minutes?: number | null;
   estimated_hours: number | null;
   due_date: string | null;
   created_at: string;
@@ -30,6 +32,8 @@ export type TeamMetricsData = {
   done: DoneMetricsItem[];
   previousDoneCount: number;
   open: MetricsItem[];
+  /** Agora, na coluna Impedida (não entram em "em andamento"). */
+  blocked: MetricsItem[];
   overdue: MetricsItem[];
 };
 
@@ -87,12 +91,21 @@ export async function fetchTeamMetrics(days: number, now: Date): Promise<TeamMet
   const from = new Date(now.getTime() - days * 86400_000).toISOString();
   const prevFrom = new Date(now.getTime() - 2 * days * 86400_000).toISOString();
 
-  const [doneBothPeriods, open, overdue] = await Promise.all([
+  const [doneBothPeriods, open, blocked, overdue] = await Promise.all([
     fetchDoneSince(prevFrom, to),
     supabase
       .from("roadmap_items")
       .select(ITEM_COLUMNS)
       .in("status", ["in_progress", "testing"])
+      .limit(1000)
+      .then(({ data, error }) => {
+        if (error) throw error;
+        return (data ?? []) as MetricsItem[];
+      }),
+    supabase
+      .from("roadmap_items")
+      .select(ITEM_COLUMNS)
+      .eq("status", "blocked")
       .limit(1000)
       .then(({ data, error }) => {
         if (error) throw error;
@@ -113,7 +126,7 @@ export async function fetchTeamMetrics(days: number, now: Date): Promise<TeamMet
 
   const fromMs = new Date(from).getTime();
   const done = doneBothPeriods.filter((it) => new Date(it.done_at).getTime() >= fromMs);
-  return { done, previousDoneCount: doneBothPeriods.length - done.length, open, overdue };
+  return { done, previousDoneCount: doneBothPeriods.length - done.length, open, blocked, overdue };
 }
 
 export const ownerOf = (it: MetricsItem & { done_by?: string | null }) =>
@@ -132,7 +145,8 @@ export type PersonMetrics = {
   id: string;
   name: string;
   done: number;
-  hours: number;
+  /** Minutos apontados nas tarefas concluídas. */
+  minutes: number;
   open: number;
   overdue: number;
 };
@@ -141,24 +155,24 @@ export function metricsByPerson(data: TeamMetricsData, emails: Map<string, strin
   const rows = new Map<string, PersonMetrics>();
   const row = (id: string) => {
     if (!rows.has(id)) {
-      rows.set(id, { id, name: personName(emails.get(id)), done: 0, hours: 0, open: 0, overdue: 0 });
+      rows.set(id, { id, name: personName(emails.get(id)), done: 0, minutes: 0, open: 0, overdue: 0 });
     }
     return rows.get(id)!;
   };
   for (const it of data.done) {
     const r = row(ownerOf(it));
     r.done++;
-    r.hours += Number(it.actual_hours ?? 0);
+    r.minutes += workedMinutes(it) ?? 0;
   }
   for (const it of data.open) row(ownerOf(it)).open++;
   for (const it of data.overdue) row(ownerOf(it)).overdue++;
-  return [...rows.values()].sort((a, b) => b.done - a.done || b.hours - a.hours || a.name.localeCompare(b.name));
+  return [...rows.values()].sort((a, b) => b.done - a.done || b.minutes - a.minutes || a.name.localeCompare(b.name));
 }
 
-/** Entregas e horas por dia, com todos os dias do período (inclusive os zerados). */
+/** Entregas e minutos apontados por dia, com todos os dias do período (inclusive os zerados). */
 export function dailySeries(done: DoneMetricsItem[], days: number, now: Date) {
   const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-  const buckets = new Map<string, { label: string; done: number; hours: number }>();
+  const buckets = new Map<string, { label: string; done: number; minutes: number }>();
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(now);
     d.setHours(0, 0, 0, 0);
@@ -166,16 +180,16 @@ export function dailySeries(done: DoneMetricsItem[], days: number, now: Date) {
     buckets.set(key(d), {
       label: `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`,
       done: 0,
-      hours: 0,
+      minutes: 0,
     });
   }
   for (const it of done) {
     const b = buckets.get(key(new Date(it.done_at)));
     if (!b) continue;
     b.done++;
-    b.hours += Number(it.actual_hours ?? 0);
+    b.minutes += workedMinutes(it) ?? 0;
   }
-  return [...buckets.values()].map((b) => ({ ...b, hours: Math.round(b.hours * 10) / 10 }));
+  return [...buckets.values()];
 }
 
 /** Média de dias entre criar a tarefa e concluí-la. */

@@ -11,7 +11,7 @@ export async function uploadTaskAttachment(taskId: string, userId: string, file:
     .upload(path, file, { cacheControl: "3600", upsert: false });
   if (upErr) throw upErr;
 
-  const { error: dbErr } = await (supabase as any).from("task_attachments").insert({
+  const { error: dbErr } = await supabase.from("task_attachments").insert({
     roadmap_item_id: taskId,
     uploaded_by: userId,
     storage_path: path,

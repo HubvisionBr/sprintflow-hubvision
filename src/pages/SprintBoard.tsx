@@ -3,6 +3,10 @@ import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
+
+type RoadmapItem = Tables<"roadmap_items">;
+type Sprint = Tables<"sprints">;
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -27,6 +31,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { DatePicker } from "@/components/DatePicker";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -44,11 +50,24 @@ import {
   Trash2,
   CheckCircle2,
   Settings2,
+  Ban,
+  Unlock,
+  ClipboardList,
+  ArrowRightLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
+import { useImpedimentActions } from "@/hooks/useImpedimentActions";
+import { useMoveToSprint } from "@/hooks/useMoveToSprint";
+import {
+  blockedForLabel,
+  fetchLinkedTasks,
+  fetchOpenImpedimentsByProject,
+  impedimentCategoryLabel,
+  impedimentReasonLabel,
+} from "@/lib/impediments";
 import { TaskCreateModal, type NewTaskDraft } from "@/components/TaskCreateModal";
 import { uploadTaskAttachment } from "@/lib/attachments";
 import {
@@ -68,6 +87,7 @@ const kanbanColumns = [
   { key: "backlog", label: "A fazer", colorClass: "bg-muted-foreground" },
   { key: "in_progress", label: "Fazendo", colorClass: "bg-info" },
   { key: "testing", label: "Testando", colorClass: "bg-warning" },
+  { key: "blocked", label: "Impedida", colorClass: "bg-destructive" },
   { key: "done", label: "Concluído", colorClass: "bg-success" },
 ];
 
@@ -83,8 +103,8 @@ export default function SprintBoard() {
 
   const profileMap = useProfileMap();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<any>(null);
-  const [editingSprint, setEditingSprint] = useState<any>(null);
+  const [selectedTask, setSelectedTask] = useState<RoadmapItem | null>(null);
+  const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
   const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
   const [doneLimit, setDoneLimit] = useState(15);
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
@@ -117,8 +137,8 @@ export default function SprintBoard() {
         .eq("project_id", projectId);
       if (error) throw error;
       return data
-        .filter((member: any) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
-        .map((member: any) => ({
+        .filter((member) => member.profiles?.id && !isRetiredAccount(member.profiles?.email))
+        .map((member) => ({
           id: member.profiles?.id,
           email: member.profiles?.email,
         })) as { id: string; email: string | null }[];
@@ -149,16 +169,36 @@ export default function SprintBoard() {
   }, [projectMembers, projectOwnerProfile]);
 
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ["roadmap_items", sprintId],
+    queryKey: ["roadmap_items", sprintId, projectId],
     queryFn: async () => {
       const { data } = await supabase
         .from("roadmap_items")
         .select("*")
         .eq("sprint_id", sprintId!)
+        // Sprint da equipe: o quadro mostra só as tarefas do projeto aberto.
+        .eq("project_id", projectId!)
         .order("created_at", { ascending: false });
       return data || [];
     },
+    enabled: !!sprintId && !!projectId,
+  });
+
+  // Outros projetos desta sprint (sprint da equipe): botões para trocar de quadro.
+  const { data: sprintProjects = [] } = useQuery({
+    queryKey: ["sprint-projects", sprintId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("sprint_projects")
+        .select("project_id, projects(id, name)")
+        .eq("sprint_id", sprintId!);
+      if (error) throw error;
+      return ((data ?? []) as unknown as { project_id: string; projects: { id: string; name: string } | null }[])
+        .map((r) => ({ id: r.project_id, name: r.projects?.name ?? "Outro projeto" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
     enabled: !!sprintId,
+    retry: false,
+    meta: { silent: true },
   });
 
   // Link direto para uma tarefa (?task=<id>, usado por "Minhas tarefas"): abre o detalhe
@@ -192,6 +232,37 @@ export default function SprintBoard() {
     enabled: !!projectId,
   });
 
+  // Impedimentos abertos das tarefas do projeto (motivo e há quanto tempo, no cartão).
+  const { data: openImpediments = new Map() } = useQuery({
+    queryKey: ["impediments-open", projectId],
+    queryFn: () => fetchOpenImpedimentsByProject(projectId!),
+    enabled: !!projectId,
+  });
+  // Demandas ligadas aos impedimentos abertos (para o link no cartão).
+  const demandIds = [...openImpediments.values()].map((i) => i.demand_task_id).filter(Boolean) as string[];
+  const { data: demandTasks = new Map() } = useQuery({
+    queryKey: ["impediment-demands", demandIds.join(",")],
+    queryFn: () => fetchLinkedTasks(demandIds),
+    enabled: demandIds.length > 0,
+  });
+
+  // Abre o detalhe de qualquer tarefa do projeto (a demanda fica no backlog, fora da sprint).
+  const openTaskById = async (id: string) => {
+    const local = items.find((i) => i.id === id);
+    if (local) return setSelectedTask(local);
+    const { data, error } = await supabase.from("roadmap_items").select("*").eq("id", id).maybeSingle();
+    if (error) return notifyError(error);
+    if (data) setSelectedTask(data);
+  };
+
+  const sprintMove = useMoveToSprint({
+    // A tarefa saiu desta sprint: fecha o detalhe se estava aberto nela.
+    onMoved: (id) => setSelectedTask((cur) => (cur?.id === id ? null : cur)),
+  });
+  const impediments = useImpedimentActions({
+    members: profiles.map((p) => ({ id: p.id, label: profileMap.get(p.id) ?? p.email ?? "Sem nome" })),
+  });
+
   const taskById = new Map(projectTasks.map((t) => [t.id, t]));
   const getBlocker = (item: { depends_on_task_id?: string | null }) => {
     if (!item?.depends_on_task_id) return null;
@@ -216,7 +287,7 @@ export default function SprintBoard() {
           sprint_id: sprintId,
           user_id: user.id,
           assignee_id: data.assignee_id === "none" ? null : data.assignee_id,
-          estimated_hours: data.estimated_hours ? parseFloat(data.estimated_hours) : null,
+          estimated_minutes: data.estimated_minutes ? parseInt(data.estimated_minutes, 10) : null,
           depends_on_task_id: data.depends_on_task_id,
         })
         .select("id")
@@ -234,7 +305,7 @@ export default function SprintBoard() {
       return { imageFailed };
     },
     onSuccess: ({ imageFailed }) => {
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       setDialogOpen(false);
@@ -251,29 +322,29 @@ export default function SprintBoard() {
     mutationFn: async ({
       id,
       status,
-      actual_hours,
+      actual_minutes,
     }: {
       id: string;
       status: string;
-      actual_hours?: number;
+      actual_minutes?: number;
     }) => {
-      const patch: { status: string; actual_hours?: number } =
-        actual_hours !== undefined ? { status, actual_hours } : { status };
+      const patch: { status: string; actual_minutes?: number } =
+        actual_minutes !== undefined ? { status, actual_minutes } : { status };
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
     onSuccess: (_data, variables) => {
-      queryClient.setQueryData<any[]>(["roadmap_items", sprintId], (items) =>
+      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) =>
         items?.map((item) => item.id === variables.id ? { ...item, status: variables.status } : item) ?? []
       );
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
 
       // Última tarefa foi para "Concluído": a sprint zerou.
       if (variables.status === "done") {
-        const list = queryClient.getQueryData<any[]>(["roadmap_items", sprintId]) ?? [];
+        const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId]) ?? [];
         if (list.length > 0 && list.every((item) => item.status === "done")) {
           fireConfetti();
           toast.success("Sprint zerada! Todas as tarefas concluídas.");
@@ -290,10 +361,10 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: (_data, id) => {
-      queryClient.setQueryData<any[]>(["roadmap_items", sprintId], (items) =>
+      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) =>
         items?.filter((item) => item.id !== id) ?? items ?? []
       );
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       toast.success("Tarefa excluída!");
     },
@@ -301,7 +372,7 @@ export default function SprintBoard() {
   });
 
   const updateSprintMutation = useMutation({
-    mutationFn: async (data: any) => {
+    mutationFn: async (data: Pick<Sprint, "id" | "title" | "goal" | "start_date" | "end_date">) => {
       const { error } = await supabase
         .from("sprints")
         .update({
@@ -353,6 +424,7 @@ export default function SprintBoard() {
     backlog: items.filter((i) => i.status === "backlog").length,
     in_progress: items.filter((i) => i.status === "in_progress").length,
     testing: items.filter((i) => i.status === "testing").length,
+    blocked: items.filter((i) => i.status === "blocked").length,
     done: doneItemsAll.length,
   };
 
@@ -371,7 +443,16 @@ export default function SprintBoard() {
   const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
     const canComplete = canCompleteFor(item.user_id, item.assignee_id);
     const blocker = getBlocker(item);
+    const impediment = openImpediments.get(item.id) ?? null;
     const moveTo = (status: string) => {
+      if (status === "blocked") {
+        impediments.startBlock(item);
+        return;
+      }
+      if (item.status === "blocked") {
+        impediments.startResolve(item, impediment, status);
+        return;
+      }
       if (blocker && item.status === "backlog" && status !== "backlog") {
         blockedToast(blocker.title);
         return;
@@ -393,6 +474,25 @@ export default function SprintBoard() {
       blockedBy: blocker?.title,
       keyLabel: taskKey(project?.task_prefix, item.task_number),
       staleDays: staleDays(item.status, item.status_changed_at),
+      impediment:
+        item.status === "blocked" && impediment
+          ? {
+              since: blockedForLabel(impediment.created_at),
+              reason: impedimentReasonLabel(impediment, profileMap),
+              justification: impediment.justification,
+              demand: (() => {
+                const d = impediment.demand_task_id ? demandTasks.get(impediment.demand_task_id) : null;
+                if (!d) return null;
+                const who = d.assignee_id ? profileMap.get(d.assignee_id)?.split("@")[0] : null;
+                const key = taskKey(project?.task_prefix, d.task_number);
+                return {
+                  label: ["Demanda", key, who && `· ${who}`].filter(Boolean).join(" "),
+                  done: d.status === "done",
+                  onOpen: () => openTaskById(d.id),
+                };
+              })(),
+            }
+          : null,
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
@@ -436,6 +536,20 @@ export default function SprintBoard() {
                   Testando
                 </DropdownMenuItem>
               )}
+              {item.status === "blocked" && impediment && !impediment.demand_task_id && impediments.canCreateDemand && (
+                <DropdownMenuItem onClick={() => impediments.startDemand(item)}>
+                  <ClipboardList className="mr-2 h-4 w-4" /> Criar demanda
+                </DropdownMenuItem>
+              )}
+              {item.status === "blocked" ? (
+                <DropdownMenuItem onClick={() => impediments.startResolve(item, impediment)}>
+                  <Unlock className="mr-2 h-4 w-4" /> Resolver impedimento
+                </DropdownMenuItem>
+              ) : item.status !== "done" ? (
+                <DropdownMenuItem onClick={() => moveTo("blocked")} className="text-destructive focus:text-destructive">
+                  <Ban className="mr-2 h-4 w-4" /> Sinalizar impedimento
+                </DropdownMenuItem>
+              ) : null}
               {item.status !== "done" && (
                 <DropdownMenuItem
                   onSelect={(e) => {
@@ -453,6 +567,11 @@ export default function SprintBoard() {
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
+              {item.status !== "done" && (
+                <DropdownMenuItem onClick={() => sprintMove.startMove(item)}>
+                  <ArrowRightLeft className="mr-2 h-4 w-4" /> Mover para outra sprint
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setSelectedTask(item)}>
                 <Pencil className="mr-2 h-4 w-4" /> Abrir e editar
               </DropdownMenuItem>
@@ -506,6 +625,28 @@ export default function SprintBoard() {
           }
         />
 
+        {sprintProjects.length > 1 && (
+          <nav aria-label="Projetos desta sprint" className="-mt-1 flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs font-medium text-muted-foreground">Sprint da equipe ·</span>
+            {sprintProjects.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => navigate(`/sprint-board?project=${p.id}&sprint=${sprintId}`)}
+                aria-current={p.id === projectId ? "page" : undefined}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  p.id === projectId
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                )}
+              >
+                {p.name}
+              </button>
+            ))}
+          </nav>
+        )}
+
         <div className="flex-1 min-h-0">
           {!isLoading && items.length > 0 ? (
             <KanbanBoard
@@ -513,9 +654,19 @@ export default function SprintBoard() {
               items={kanbanItems}
               getItemStatus={(item) => items.find((i) => i.id === item.id)?.status ?? "backlog"}
               onStatusChange={(id, status) => {
+                const item = items.find((i) => i.id === id);
+                if (!item) return;
+                // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
+                if (status === "blocked") {
+                  impediments.startBlock(item);
+                  return;
+                }
+                if (item.status === "blocked") {
+                  impediments.startResolve(item, openImpediments.get(item.id) ?? null, status);
+                  return;
+                }
                 if (status === "done") {
-                  const item = items.find((i) => i.id === id);
-                  if (item) setPendingComplete({ id: item.id, title: item.title });
+                  setPendingComplete({ id: item.id, title: item.title });
                   return;
                 }
                 handleStatusChange.mutate({ id, status });
@@ -523,7 +674,8 @@ export default function SprintBoard() {
               canDrop={(item, colKey) => {
                 const orig = items.find((i) => i.id === item.id);
                 if (!orig) return false;
-                if (orig.status === "backlog" && colKey !== "backlog" && getBlocker(orig)) return false;
+                // Impedir é livre; começar (sair de A fazer) ainda exige a dependência concluída.
+                if (orig.status === "backlog" && colKey !== "backlog" && colKey !== "blocked" && getBlocker(orig)) return false;
                 if (colKey !== "done") return true;
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
@@ -592,39 +744,45 @@ export default function SprintBoard() {
         onOpenChange={setDialogOpen}
         onSubmit={(draft, imageFile) => createMutation.mutate({ data: draft, imageFile })}
         submitting={createMutation.isPending}
-        profiles={profiles as any}
-        dependencyOptions={projectTasks as any}
+        profiles={profiles}
+        dependencyOptions={projectTasks}
 
       />
 
       {/* Novo modal de detalhe com edição inline */}
       <TaskDetailModal
-        task={selectedTask}
+        task={items.find((i) => i.id === selectedTask?.id) ?? selectedTask}
         open={!!selectedTask}
         onOpenChange={(v) => !v && setSelectedTask(null)}
-        profiles={profiles as any}
+        profiles={profiles}
         canEdit={selectedCanEdit}
         canComplete={selectedCanComplete}
-        queryKey={["roadmap_items", sprintId]}
+        queryKey={["roadmap_items", sprintId, projectId]}
         onUpdated={() => {
           // Re-sync selectedTask from cache after mutations
-          const list = queryClient.getQueryData<any[]>(["roadmap_items", sprintId]);
+          const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId]);
           const fresh = list?.find((i) => i.id === selectedTask?.id);
           if (fresh) setSelectedTask(fresh);
+          // Tarefa de fora da sprint (ex.: demanda no backlog): busca de novo no banco.
+          else if (selectedTask) void openTaskById(selectedTask.id);
         }}
+        onOpenTask={openTaskById}
         onDeleted={() => setSelectedTask(null)}
       />
 
-      {/* Exige horas gastas ao concluir a tarefa */}
+      {impediments.dialogs}
+      {sprintMove.dialog}
+
+      {/* Exige minutos gastos ao concluir a tarefa */}
       <CompleteTaskDialog
         open={!!pendingComplete}
         taskTitle={pendingComplete?.title ?? ""}
         loading={handleStatusChange.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
-        onConfirm={(hours) => {
+        onConfirm={(minutes) => {
           if (!pendingComplete) return;
           handleStatusChange.mutate(
-            { id: pendingComplete.id, status: "done", actual_hours: hours },
+            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) }
           );
         }}
@@ -634,7 +792,7 @@ export default function SprintBoard() {
       <Dialog open={!!editingSprint} onOpenChange={(open) => !open && setEditingSprint(null)}>
         <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Editar Sprint</DialogTitle>
+            <DialogTitle>Editar sprint</DialogTitle>
           </DialogHeader>
           {editingSprint && (
             <div className="space-y-4 py-4">
@@ -656,18 +814,18 @@ export default function SprintBoard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Início</Label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={editingSprint.start_date || ""}
-                    onChange={(e) => setEditingSprint({ ...editingSprint, start_date: e.target.value })}
+                    onChange={(v) => setEditingSprint({ ...editingSprint, start_date: v })}
+                    placeholder="Data de início"
                   />
                 </div>
                 <div className="space-y-2">
                   <Label>Fim</Label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={editingSprint.end_date || ""}
-                    onChange={(e) => setEditingSprint({ ...editingSprint, end_date: e.target.value })}
+                    onChange={(v) => setEditingSprint({ ...editingSprint, end_date: v })}
+                    placeholder="Data de fim"
                   />
                 </div>
               </div>

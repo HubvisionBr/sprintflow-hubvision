@@ -61,7 +61,7 @@ export interface NewTaskDraft {
   status: string;
   priority: string;
   difficulty_level: string;
-  estimated_hours: string;
+  estimated_minutes: string;
   assignee_id: string;
   task_type: string;
   depends_on_task_id: string | null;
@@ -73,7 +73,7 @@ const DEFAULT_DRAFT: NewTaskDraft = {
   status: "backlog",
   priority: "medium",
   difficulty_level: "medium",
-  estimated_hours: "",
+  estimated_minutes: "",
   assignee_id: "none",
   task_type: "none",
   depends_on_task_id: null,
@@ -189,7 +189,7 @@ export function TaskCreateModal({
   const validation = taskDraftSchema.safeParse({
     title: draft.title,
     description: draft.description,
-    estimated_hours: draft.estimated_hours,
+    estimated_minutes: draft.estimated_minutes,
   });
   const validationError = validation.success ? null : firstZodMessage(validation.error);
   const canSubmit = validation.success && !submitting;

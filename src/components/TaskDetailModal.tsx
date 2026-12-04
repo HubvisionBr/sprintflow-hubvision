@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesUpdate } from "@/integrations/supabase/types";
 import {
   Dialog,
   DialogContent,
@@ -56,8 +57,10 @@ import {
   GitBranch,
   RotateCcw,
   Timer,
+  ArrowRightLeft,
 } from "lucide-react";
 import { branchName, taskKey } from "@/lib/task-key";
+import { workedMinutes } from "@/lib/work-time";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -73,6 +76,11 @@ import {
 } from "@/lib/task-constants";
 import { TaskActivityLog } from "./TaskActivityLog";
 import { TaskComments } from "./TaskComments";
+import { DemandUnblocks, TaskImpediments } from "./TaskImpediments";
+import { ClosedWeekNotice } from "./ClosedWeekNotice";
+import { useImpedimentActions } from "@/hooks/useImpedimentActions";
+import { useMoveToSprint } from "@/hooks/useMoveToSprint";
+import { fetchImpedimentHistory, fetchLinkedTasks, fetchUnblockedByDemand } from "@/lib/impediments";
 import { TaskAttachments } from "./TaskAttachments";
 import { CompleteTaskDialog } from "./CompleteTaskDialog";
 import { notifyError } from "@/lib/errors";
@@ -80,6 +88,8 @@ import { notifyError } from "@/lib/errors";
 interface Task {
   id: string;
   title: string;
+  project_id?: string | null;
+  sprint_id?: string | null;
   description: string | null;
   status: string;
   priority: string;
@@ -87,7 +97,9 @@ interface Task {
   task_type: string | null;
   assignee_id: string | null;
   estimated_hours: number | null;
+  estimated_minutes?: number | null;
   actual_hours: number | null;
+  actual_minutes?: number | null;
   user_id: string;
 }
 
@@ -247,6 +259,7 @@ export function TaskDetailModal({
   canComplete,
   onUpdated,
   onDeleted,
+  onOpenTask,
   queryKey,
 }: {
   task: Task | null;
@@ -257,7 +270,9 @@ export function TaskDetailModal({
   canComplete: boolean;
   onUpdated?: () => void;
   onDeleted?: () => void;
-  queryKey: any[];
+  /** Abre outra tarefa do projeto (links entre tarefa impedida e demanda). */
+  onOpenTask?: (id: string) => void;
+  queryKey: readonly unknown[];
 }) {
   const qc = useQueryClient();
   const profileMap = useProfileMap();
@@ -269,21 +284,29 @@ export function TaskDetailModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [completeDialogOpen, setCompleteDialogOpen] = useState(false);
 
+  // Trocar de tarefa fecha as edições abertas.
+  const taskId = task?.id;
   useEffect(() => {
-    if (task) {
-      setTitleDraft(task.title);
-      setDescDraft(task.description ?? "");
-      setEditingTitle(false);
-      setEditingDesc(false);
-      
-    }
-  }, [task?.id]);
+    setEditingTitle(false);
+    setEditingDesc(false);
+  }, [taskId]);
+
+  // Fora de edição, os rascunhos acompanham a tarefa: se ela mudar (outra pessoa editou,
+  // refetch), a próxima edição começa do valor atual, não de um valor antigo.
+  const taskTitle = task?.title ?? "";
+  const taskDescription = task?.description ?? "";
+  useEffect(() => {
+    if (!editingTitle) setTitleDraft(taskTitle);
+  }, [taskTitle, editingTitle]);
+  useEffect(() => {
+    if (!editingDesc) setDescDraft(taskDescription);
+  }, [taskDescription, editingDesc]);
 
   const { data: meta } = useQuery<TaskMeta | null>({
     queryKey: ["task-meta", task?.id],
     enabled: !!task?.id && open,
     queryFn: async () => {
-      const { data: row, error } = await (supabase.from("roadmap_items") as any)
+      const { data: row, error } = await supabase.from("roadmap_items")
         // "*": funciona antes e depois da migration da Onda 1 (chave e datas do fluxo).
         .select("*")
         .eq("id", task!.id)
@@ -293,15 +316,15 @@ export function TaskDetailModal({
 
       const [projectRes, depRes, dependentsRes] = await Promise.all([
         row.project_id
-          ? (supabase.from("projects") as any).select("*").eq("id", row.project_id).maybeSingle()
+          ? supabase.from("projects").select("*").eq("id", row.project_id).maybeSingle()
           : Promise.resolve({ data: null }),
         row.depends_on_task_id
-          ? (supabase.from("roadmap_items") as any)
+          ? supabase.from("roadmap_items")
               .select("id, title, status")
               .eq("id", row.depends_on_task_id)
               .maybeSingle()
           : Promise.resolve({ data: null }),
-        (supabase.from("roadmap_items") as any)
+        supabase.from("roadmap_items")
           .select("id, title, status")
           .eq("depends_on_task_id", task!.id)
           .order("created_at", { ascending: true }),
@@ -323,18 +346,52 @@ export function TaskDetailModal({
   });
 
   const patchMutation = useMutation({
-    mutationFn: async (patch: Record<string, any>) => {
-      const { error } = await (supabase.from("roadmap_items") as any).update(patch).eq("id", task!.id);
+    mutationFn: async (patch: TablesUpdate<"roadmap_items">) => {
+      const { error } = await supabase.from("roadmap_items").update(patch).eq("id", task!.id);
       if (error) throw error;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey });
       qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
+      qc.invalidateQueries({ queryKey: ["task-events"] });
       qc.invalidateQueries({ queryKey: ["done-today"] });
       onUpdated?.();
       toast.success("Salvo", { duration: 1500 });
     },
     onError: (err) => notifyError(err),
+  });
+
+  // Impedimentos: histórico da tarefa e as janelas de sinalizar/resolver.
+  const { data: impedimentHistory = [] } = useQuery({
+    queryKey: ["impediment-history", task?.id],
+    queryFn: () => fetchImpedimentHistory(task!.id),
+    enabled: !!task?.id && open,
+  });
+  const openImpediment = impedimentHistory.find((i) => !i.resolved_at) ?? null;
+  const demandIds = impedimentHistory.map((i) => i.demand_task_id).filter(Boolean) as string[];
+  const { data: demandTasks = new Map() } = useQuery({
+    queryKey: ["impediment-demands", demandIds.join(",")],
+    queryFn: () => fetchLinkedTasks(demandIds),
+    enabled: open && demandIds.length > 0,
+  });
+  // Se esta tarefa é a demanda de algum impedimento: quais tarefas ela destrava.
+  const { data: unblocks = [] } = useQuery({
+    queryKey: ["unblocked-by-demand", task?.id],
+    queryFn: () => fetchUnblockedByDemand(task!.id),
+    enabled: !!task?.id && open,
+  });
+  const sprintMove = useMoveToSprint({
+    onMoved: () => {
+      qc.invalidateQueries({ queryKey });
+      onUpdated?.();
+    },
+  });
+  const impediments = useImpedimentActions({
+    members: profiles.map((p) => ({ id: p.id, label: profileMap.get(p.id) ?? p.email ?? "Sem nome" })),
+    onChanged: () => {
+      qc.invalidateQueries({ queryKey });
+      onUpdated?.();
+    },
   });
 
   const deleteMutation = useMutation({
@@ -343,7 +400,7 @@ export function TaskDetailModal({
       if (error) throw error;
     },
     onSuccess: () => {
-      qc.setQueryData<any[]>(queryKey, (items) =>
+      qc.setQueryData<{ id: string }[]>(queryKey, (items) =>
         items?.filter((item) => item.id !== task?.id) ?? []
       );
       qc.invalidateQueries({ queryKey });
@@ -357,6 +414,19 @@ export function TaskDetailModal({
   if (!task) return null;
 
   const handleStatusChange = (v: string) => {
+    // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
+    if (v === "blocked") {
+      impediments.startBlock(task);
+      return;
+    }
+    if (task.status === "blocked") {
+      if (v === "done" && !canComplete) {
+        toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
+        return;
+      }
+      impediments.startResolve(task, openImpediment, v);
+      return;
+    }
     if (v === "done") {
       if (!canComplete) {
         toast.error("Apenas o criador da tarefa, do projeto ou da sprint pode concluí-la.");
@@ -501,6 +571,9 @@ export function TaskDetailModal({
                       {statusLabels[k]}
                     </SelectItem>
                   ))}
+                  <SelectItem value="blocked" disabled={task.status === "done"}>
+                    {statusLabels.blocked}
+                  </SelectItem>
                 </SelectContent>
               </Select>
 
@@ -539,6 +612,12 @@ export function TaskDetailModal({
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Ações</DropdownMenuLabel>
                     <DropdownMenuSeparator />
+                    {task.project_id && task.status !== "done" && (
+                      <DropdownMenuItem disabled={!canEdit} onClick={() => sprintMove.startMove(task)}>
+                        <ArrowRightLeft className="mr-2 h-4 w-4" />
+                        {task.sprint_id ? "Mover para outra sprint" : "Planejar na sprint"}
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
                       disabled={!canEdit}
@@ -573,6 +652,13 @@ export function TaskDetailModal({
 
           {/* ---------- Body ---------- */}
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
+            <ClosedWeekNotice
+              task={task}
+              onAdjusted={() => {
+                qc.invalidateQueries({ queryKey });
+                onUpdated?.();
+              }}
+            />
             {/* 1. Descrição */}
             <SectionCard
               icon={AlignLeft}
@@ -682,9 +768,9 @@ export function TaskDetailModal({
                   </Select>
                 </DetailRow>
 
-                {task.actual_hours != null && (
-                  <DetailRow icon={Clock} label="Horas gastas">
-                    <span className="text-[15px]">{task.actual_hours}h</span>
+                {workedMinutes(task) != null && (
+                  <DetailRow icon={Clock} label="Tempo gasto">
+                    <span className="text-[15px]">{workedMinutes(task)} min</span>
                   </DetailRow>
                 )}
 
@@ -725,6 +811,21 @@ export function TaskDetailModal({
                 )}
               </div>
             </SectionCard>
+
+            {/* Impedimentos (aberto + histórico) */}
+            <TaskImpediments
+              history={impedimentHistory}
+              status={task.status}
+              canEdit={canEdit}
+              onBlock={() => impediments.startBlock(task)}
+              onResolve={(imp) => impediments.startResolve(task, imp)}
+              demandTasks={demandTasks}
+              canCreateDemand={impediments.canCreateDemand}
+              onCreateDemand={() => impediments.startDemand(task)}
+              onOpenTask={onOpenTask}
+            />
+
+            {unblocks.length > 0 && <DemandUnblocks rows={unblocks} onOpenTask={onOpenTask} />}
 
             {/* 3. Dependências */}
             <SectionCard icon={Link2} title="Dependências">
@@ -785,14 +886,17 @@ export function TaskDetailModal({
         </DialogContent>
       </Dialog>
 
+      {impediments.dialogs}
+      {sprintMove.dialog}
+
       <CompleteTaskDialog
         open={completeDialogOpen}
         taskTitle={task.title}
         loading={patchMutation.isPending}
         onOpenChange={setCompleteDialogOpen}
-        onConfirm={(hours) => {
+        onConfirm={(minutes) => {
           patchMutation.mutate(
-            { status: "done", actual_hours: hours },
+            { status: "done", actual_minutes: minutes },
             { onSuccess: () => setCompleteDialogOpen(false) }
           );
         }}

@@ -60,13 +60,18 @@ export function CompleteSprintDialog({
     queryKey: ["complete-sprint", sprint?.id],
     enabled: open,
     queryFn: async () => {
+      // Projetos desta sprint (a da equipe pode ter vários).
+      const { data: links } = await supabase.from("sprint_projects").select("project_id").eq("sprint_id", sprint!.id);
+      const projectIds = (links ?? []).map((l) => l.project_id);
+      if (!projectIds.length && sprint!.project_id) projectIds.push(sprint!.project_id);
+
       const [tasksRes, sprintsRes] = await Promise.all([
         supabase.from("roadmap_items").select("*").eq("sprint_id", sprint!.id),
-        sprint!.project_id
+        projectIds.length
           ? supabase
               .from("sprints")
-              .select("id, title, start_date, end_date, status")
-              .eq("project_id", sprint!.project_id)
+              .select("id, title, start_date, end_date, status, sprint_projects!inner(project_id)")
+              .in("sprint_projects.project_id", projectIds)
               .neq("status", "completed")
               .neq("id", sprint!.id)
               .order("start_date", { ascending: true })
@@ -75,11 +80,17 @@ export function CompleteSprintDialog({
       if (tasksRes.error) throw tasksRes.error;
       if (sprintsRes.error) throw sprintsRes.error;
       const tasks = tasksRes.data ?? [];
+      // A mesma sprint aparece uma vez por projeto em comum: deixa uma só.
+      const unique = new Map<string, { id: string; title: string; start_date: string; end_date: string }>();
+      for (const s of (sprintsRes.data ?? []) as unknown as { id: string; title: string; start_date: string; end_date: string }[]) {
+        unique.set(s.id, s);
+      }
       return {
         done: tasks.filter((t) => t.status === "done").length,
         open: tasks.filter((t) => t.status !== "done").length,
         addedAfterStart: tasks.filter((t) => (t as { added_after_sprint_start?: boolean }).added_after_sprint_start).length,
-        openSprints: (sprintsRes.data ?? []) as { id: string; title: string; start_date: string; end_date: string }[],
+        openSprints: [...unique.values()],
+        projectIds,
       };
     },
   });
@@ -110,20 +121,16 @@ export function CompleteSprintDialog({
 
       if (data?.open && destination === "new") {
         if (!newTitle.trim()) throw new Error("Dê um nome para a nova sprint.");
-        const { data: auth } = await supabase.auth.getUser();
-        const { data: created, error } = await supabase
-          .from("sprints")
-          .insert({
-            title: newTitle.trim(),
-            project_id: sprint.project_id ?? undefined,
-            user_id: auth.user!.id,
-            status: "active",
-            ...newDates!,
-          })
-          .select("id")
-          .single();
+        // A sprint nova leva os mesmos projetos desta.
+        const { data: created, error } = await supabase.rpc("create_team_sprint", {
+          _title: newTitle.trim(),
+          _goal: null,
+          _start_date: newDates!.start_date,
+          _end_date: newDates!.end_date,
+          _project_ids: data.projectIds,
+        });
         if (error) throw error;
-        target = created.id;
+        target = created as string;
       }
       if (!data?.open) {
         dest = "keep";
@@ -154,6 +161,8 @@ export function CompleteSprintDialog({
       queryClient.invalidateQueries({ queryKey: ["sprint"] });
       queryClient.invalidateQueries({ queryKey: ["roadmap_items"] });
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary"] });
+      queryClient.invalidateQueries({ queryKey: ["team-sprints"] });
+      queryClient.invalidateQueries({ queryKey: ["task-events"] });
       const closed = sprint!;
       onOpenChange(false);
       onCompleted?.(closed);

@@ -561,7 +561,7 @@ export default function Dashboard() {
                     >
                       <p className="text-sm font-medium">Diário de atividades</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Sem sprints — só registrar o que foi feito e as horas.
+                        Sem sprints — só registrar o que foi feito e o tempo gasto.
                       </p>
                     </button>
                   </div>

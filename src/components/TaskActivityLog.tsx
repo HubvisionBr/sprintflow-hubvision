@@ -1,30 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
+import { History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfileMap } from "@/hooks/useProfiles";
-import { History, ArrowRight, Plus, Pencil } from "lucide-react";
+import { TaskEventText } from "@/components/TaskEventText";
+import { fetchTaskEvents, type TaskEvent } from "@/lib/task-events";
 
-interface ActivityRow {
-  id: string;
-  user_id: string | null;
-  action: string;
-  from_value: string | null;
-  to_value: string | null;
-  created_at: string;
-}
-
-const statusLabels: Record<string, string> = {
-  backlog: "A fazer",
-  todo: "A fazer",
-  in_progress: "Fazendo",
-  testing: "Testando",
-  review: "Em Revisão",
-  done: "Concluído",
-};
-
-function initials(email?: string | null) {
-  if (!email) return "SY";
-  const base = email.split("@")[0];
-  return base.slice(0, 2).toUpperCase();
+function initials(name?: string | null) {
+  if (!name) return "SY";
+  return name.split("@")[0].slice(0, 2).toUpperCase();
 }
 
 function dayLabel(d: Date) {
@@ -38,31 +21,57 @@ function dayLabel(d: Date) {
   return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-function timeLabel(d: Date) {
-  return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const timeLabel = (d: Date) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/**
+ * Banco sem a migration das movimentações: usa o histórico antigo (criação e troca de
+ * coluna), no mesmo formato.
+ */
+async function fetchLegacy(taskId: string): Promise<TaskEvent[]> {
+  const { data, error } = await supabase
+    .from("roadmap_item_activity")
+    .select("*")
+    .eq("roadmap_item_id", taskId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((a) => ({
+    id: a.id,
+    roadmap_item_id: a.roadmap_item_id,
+    created_at: a.created_at,
+    user_id: a.user_id,
+    event_type: a.action === "created" ? "created" : "status",
+    from_value: a.from_value,
+    to_value: a.to_value,
+    from_label: null,
+    to_label: null,
+    justification: null,
+    project_id: null,
+    sprint_id: null,
+    task_title: null,
+    task_number: null,
+    source: a.user_id ? "app" : "sistema",
+  }));
 }
 
+/** Histórico da tarefa: tudo o que mudou nela, com quem, quando e por quê. */
 export function TaskActivityLog({ taskId }: { taskId: string }) {
   const profileMap = useProfileMap();
 
-  const { data: activities = [], isLoading } = useQuery({
-    queryKey: ["task-activity", taskId],
+  const { data: events = [], isLoading } = useQuery({
+    queryKey: ["task-events", "item", taskId],
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("roadmap_item_activity")
-        .select("*")
-        .eq("roadmap_item_id", taskId)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as ActivityRow[];
+      try {
+        return await fetchTaskEvents({ itemId: taskId });
+      } catch {
+        return fetchLegacy(taskId);
+      }
     },
     enabled: !!taskId,
   });
 
-  // Group by day
-  const groups = activities.reduce<Record<string, ActivityRow[]>>((acc, a) => {
-    const key = dayLabel(new Date(a.created_at));
-    (acc[key] ??= []).push(a);
+  const groups = events.reduce<Record<string, TaskEvent[]>>((acc, e) => {
+    const key = dayLabel(new Date(e.created_at));
+    (acc[key] ??= []).push(e);
     return acc;
   }, {});
 
@@ -71,60 +80,24 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
       <h4 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-foreground">
         <History className="h-3.5 w-3.5" /> Histórico
       </h4>
-      <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
+      <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
         {isLoading && <p className="text-xs text-muted-foreground">Carregando...</p>}
-        {!isLoading && activities.length === 0 && (
-          <p className="text-xs text-muted-foreground">Sem registros ainda.</p>
-        )}
+        {!isLoading && events.length === 0 && <p className="text-xs text-muted-foreground">Sem registros ainda.</p>}
         {Object.entries(groups).map(([day, rows]) => (
           <div key={day}>
-            <p className="text-xs font-semibold text-muted-foreground mb-1.5">
-              {day}
-            </p>
-            <div className="relative space-y-2 before:absolute before:bottom-2 before:left-3 before:top-2 before:w-px before:bg-border/60">
-              {rows.map((a) => {
-                const email = a.user_id ? profileMap.get(a.user_id) : null;
-                const who = email ?? "Sistema";
-                const isCreate = a.action === "created";
-                const isEdit = a.action === "edited";
+            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{day}</p>
+            <div className="space-y-2.5">
+              {rows.map((e) => {
+                const name = e.user_id ? profileMap.get(e.user_id) ?? null : null;
+                const who = name ? name.split("@")[0] : e.source === "sistema" ? "Sistema / IA" : "Alguém";
                 return (
-                  <div key={a.id} className="text-xs flex items-start gap-2">
-                    <div className="h-6 w-6 shrink-0 rounded-full bg-primary/15 text-primary text-xs font-semibold flex items-center justify-center">
-                      {initials(email)}
+                  <div key={e.id} className="flex items-start gap-2">
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+                      {initials(name)}
                     </div>
-                    <div className="mt-0.5 shrink-0">
-                      {isCreate ? (
-                        <Plus className="h-3.5 w-3.5 text-success" />
-                      ) : isEdit ? (
-                        <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
-                      ) : (
-                        <ArrowRight className="h-3.5 w-3.5 text-primary" />
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="break-words">
-                        <span className="font-medium">{who}</span>{" "}
-                        {isCreate ? (
-                          <>
-                            criou a tarefa em{" "}
-                            <span className="font-medium">{statusLabels[a.to_value ?? ""] ?? a.to_value}</span>
-                          </>
-                        ) : isEdit ? (
-                          <>editou a tarefa</>
-                        ) : (
-                          <>
-                            moveu de{" "}
-                            <span className="font-medium">
-                              {statusLabels[a.from_value ?? ""] ?? a.from_value}
-                            </span>{" "}
-                            para{" "}
-                            <span className="font-medium">
-                              {statusLabels[a.to_value ?? ""] ?? a.to_value}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                      <p className="text-muted-foreground text-xs">{timeLabel(new Date(a.created_at))}</p>
+                    <div className="min-w-0 flex-1">
+                      <TaskEventText event={e} who={who} />
+                      <p className="text-xs text-muted-foreground">{timeLabel(new Date(e.created_at))}</p>
                     </div>
                   </div>
                 );

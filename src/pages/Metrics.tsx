@@ -41,8 +41,12 @@ import { ReportRunsTable } from "@/components/metrics/ReportRunsTable";
 import { WeeklyProjectsPicker, type ReportProject } from "@/components/metrics/WeeklyProjectsPicker";
 import { DispatchOverview } from "@/components/metrics/DispatchOverview";
 import { N8nSetupCard } from "@/components/metrics/N8nSetupCard";
+import { NotificationEmailCard } from "@/components/metrics/NotificationEmailCard";
 import { ReportPreviewDialog, type PreviewContent } from "@/components/metrics/ReportPreviewDialog";
 import { cn } from "@/lib/utils";
+import { WorkTimeUnitToggle } from "@/components/WorkTimeUnitToggle";
+import { useWorkTimeUnit } from "@/hooks/useWorkTimeUnit";
+import { formatWorkTime, formatWorkTimeValue, workTimeValue, workedMinutes } from "@/lib/work-time";
 import { notifyError } from "@/lib/errors";
 import {
   averageLeadTimeDays,
@@ -133,6 +137,7 @@ export default function Metrics() {
   const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
   const [period, setPeriod] = useState<PeriodKey>("30");
+  const [unit, setUnit] = useWorkTimeUnit();
   // Aba na URL (?aba=disparos): recarregar ou mandar o link mantém a aba aberta.
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = isAdmin && searchParams.get("aba") === "disparos" ? "disparos" : "metricas";
@@ -253,20 +258,25 @@ export default function Metrics() {
 
   const data = metricsQuery.data;
   const people = useMemo(() => (data ? metricsByPerson(data, emails) : []), [data, emails]);
-  const series = useMemo(() => (data ? dailySeries(data.done, days, now) : []), [data, days, now]);
-  const totalHours = useMemo(
-    () => (data ? data.done.reduce((s, it) => s + Number(it.actual_hours ?? 0), 0) : 0),
+  const series = useMemo(
+    () =>
+      (data ? dailySeries(data.done, days, now) : []).map((d) => ({ ...d, worked: workTimeValue(d.minutes, unit) })),
+    [data, days, now, unit]
+  );
+  const totalMinutes = useMemo(
+    () => (data ? data.done.reduce((s, it) => s + (workedMinutes(it) ?? 0), 0) : 0),
     [data]
   );
   const leadTime = useMemo(() => (data ? averageLeadTimeDays(data.done) : null), [data]);
   const cycleTime = useMemo(() => (data ? medianCycleTimeHours(data.done) : null), [data]);
-  const hoursByProject = useMemo(() => {
+  const minutesByProject = useMemo(() => {
     const totals = new Map<string, number>();
     for (const it of data?.done ?? []) {
-      if (!it.project_id || it.actual_hours == null) continue;
-      totals.set(it.project_id, (totals.get(it.project_id) ?? 0) + Number(it.actual_hours));
+      const mins = workedMinutes(it);
+      if (!it.project_id || mins == null) continue;
+      totals.set(it.project_id, (totals.get(it.project_id) ?? 0) + mins);
     }
-    return projects.map((p) => ({ project_id: p.id, name: p.name, hours: totals.get(p.id) ?? 0 }));
+    return projects.map((p) => ({ project_id: p.id, name: p.name, minutes: totals.get(p.id) ?? 0 }));
   }, [data, projects]);
 
 
@@ -287,6 +297,8 @@ export default function Metrics() {
           actions={
             // O período só vale para as métricas; nos disparos não muda nada.
             tab === "metricas" ? (
+              <div className="flex flex-wrap items-center gap-2">
+              <WorkTimeUnitToggle value={unit} onChange={setUnit} />
               <Select value={period} onValueChange={(v) => setPeriod(v as PeriodKey)}>
                 <SelectTrigger className="h-9 w-[170px] text-xs">
                   <SelectValue />
@@ -299,6 +311,7 @@ export default function Metrics() {
                   ))}
                 </SelectContent>
               </Select>
+              </div>
             ) : undefined
           }
         />
@@ -332,12 +345,22 @@ export default function Metrics() {
                       extra={<Delta current={data.done.length} previous={data.previousDoneCount} />}
                     />
                     <Kpi
-                      label="Horas apontadas"
-                      value={hoursFmt.format(totalHours)}
-                      unit="h"
-                      title="Soma das horas registradas nas tarefas concluídas no período"
+                      label="Tempo apontado"
+                      value={formatWorkTime(totalMinutes, unit)}
+                                            title="Soma do tempo apontado (em minutos) nas tarefas concluídas no período"
                     />
-                    <Kpi label="Em andamento" value={data.open.length} title="Agora, em Fazendo ou Testando" />
+                    <Kpi
+                    label="Em andamento"
+                    value={data.open.length}
+                    title="Agora, em Fazendo ou Testando. Impedidas são contadas à parte."
+                    extra={
+                      data.blocked.length ? (
+                        <span className="truncate text-xs font-medium text-destructive">
+                          {data.blocked.length} {data.blocked.length === 1 ? "impedida" : "impedidas"}
+                        </span>
+                      ) : undefined
+                    }
+                  />
                     <Kpi
                       label="Atrasadas"
                       value={data.overdue.length}
@@ -361,7 +384,7 @@ export default function Metrics() {
                     <div className="mb-4">
                       <h3 className="font-semibold">Entregas por dia</h3>
                       <p className="text-xs text-muted-foreground">
-                        Tarefas que chegaram em “Concluído” em cada dia, e as horas apontadas nelas.
+                        Tarefas que chegaram em “Concluído” em cada dia, e o tempo apontado nelas.
                       </p>
                     </div>
                     <div className="h-64">
@@ -376,7 +399,7 @@ export default function Metrics() {
                             minTickGap={16}
                           />
                           <YAxis yAxisId="done" allowDecimals={false} tick={{ fontSize: 11 }} className="fill-muted-foreground" />
-                          <YAxis yAxisId="hours" orientation="right" tick={{ fontSize: 11 }} className="fill-muted-foreground" />
+                          <YAxis yAxisId="worked" orientation="right" tick={{ fontSize: 11 }} className="fill-muted-foreground" />
                           <Tooltip
                             cursor={{ fill: "hsl(var(--muted))" }}
                             contentStyle={{
@@ -386,13 +409,13 @@ export default function Metrics() {
                               fontSize: "12px",
                             }}
                             formatter={(value: number, name: string) =>
-                              name === "hours" ? [`${value}h`, "Horas"] : [value, "Concluídas"]
+                              name === "worked" ? [formatWorkTimeValue(value, unit), "Tempo apontado"] : [value, "Concluídas"]
                             }
                           />
                           <Bar yAxisId="done" dataKey="done" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={28} />
                           <Line
-                            yAxisId="hours"
-                            dataKey="hours"
+                            yAxisId="worked"
+                            dataKey="worked"
                             type="monotone"
                             stroke="hsl(var(--info))"
                             strokeWidth={2}
@@ -408,7 +431,7 @@ export default function Metrics() {
                       <div className="mb-4">
                         <h3 className="font-semibold">Por pessoa</h3>
                         <p className="text-xs text-muted-foreground">
-                          Concluídas e horas no período; em andamento e atrasadas são de agora.
+                          Concluídas e tempo apontado no período; em andamento e atrasadas são de agora.
                         </p>
                       </div>
                       {people.length === 0 ? (
@@ -420,7 +443,7 @@ export default function Metrics() {
                               <TableRow>
                                 <TableHead>Pessoa</TableHead>
                                 <TableHead className="text-right">Concluídas</TableHead>
-                                <TableHead className="text-right">Horas</TableHead>
+                                <TableHead className="text-right">{unit === "min" ? "Minutos" : "Horas"}</TableHead>
                                 <TableHead className="text-right">Andamento</TableHead>
                                 <TableHead className="text-right">Atrasadas</TableHead>
                               </TableRow>
@@ -432,7 +455,7 @@ export default function Metrics() {
                                     {p.name}
                                   </TableCell>
                                   <TableCell className="text-right tabular-nums">{p.done}</TableCell>
-                                  <TableCell className="text-right tabular-nums">{hoursFmt.format(p.hours)}h</TableCell>
+                                  <TableCell className="text-right tabular-nums">{formatWorkTime(p.minutes, unit)}</TableCell>
                                   <TableCell className="text-right tabular-nums">{p.open}</TableCell>
                                   <TableCell className={cn("text-right tabular-nums", p.overdue > 0 && "font-medium text-destructive")}>
                                     {p.overdue}
@@ -444,7 +467,7 @@ export default function Metrics() {
                         </div>
                       )}
                     </Card>
-                    <HoursByProjectChart data={hoursByProject} />
+                    <HoursByProjectChart data={minutesByProject} unit={unit} />
                   </div>
                 </div>
               )}
@@ -506,6 +529,9 @@ export default function Metrics() {
               {/* 3. O que já saiu. */}
               <ReportRunsTable onOpen={openRun} />
 
+              {/* E-mail dos avisos do sino (impedimentos e demandas). */}
+              <NotificationEmailCard />
+
               {/* 4. Ajuda técnica, recolhida: só importa na hora de montar o n8n. */}
               <N8nSetupCard />
             </TabsContent>
@@ -530,12 +556,22 @@ export default function Metrics() {
                     extra={<Delta current={data.done.length} previous={data.previousDoneCount} />}
                   />
                   <Kpi
-                    label="Horas apontadas"
-                    value={hoursFmt.format(totalHours)}
-                    unit="h"
-                    title="Soma das horas registradas nas tarefas concluídas no período"
+                    label="Tempo apontado"
+                    value={formatWorkTime(totalMinutes, unit)}
+                                        title="Soma do tempo apontado (em minutos) nas tarefas concluídas no período"
                   />
-                  <Kpi label="Em andamento" value={data.open.length} title="Agora, em Fazendo ou Testando" />
+                  <Kpi
+                    label="Em andamento"
+                    value={data.open.length}
+                    title="Agora, em Fazendo ou Testando. Impedidas são contadas à parte."
+                    extra={
+                      data.blocked.length ? (
+                        <span className="truncate text-xs font-medium text-destructive">
+                          {data.blocked.length} {data.blocked.length === 1 ? "impedida" : "impedidas"}
+                        </span>
+                      ) : undefined
+                    }
+                  />
                   <Kpi
                     label="Atrasadas"
                     value={data.overdue.length}
@@ -559,7 +595,7 @@ export default function Metrics() {
                   <div className="mb-4">
                     <h3 className="font-semibold">Entregas por dia</h3>
                     <p className="text-xs text-muted-foreground">
-                      Tarefas que chegaram em “Concluído” em cada dia, e as horas apontadas nelas.
+                      Tarefas que chegaram em “Concluído” em cada dia, e o tempo apontado nelas.
                     </p>
                   </div>
                   <div className="h-64">
@@ -574,7 +610,7 @@ export default function Metrics() {
                           minTickGap={16}
                         />
                         <YAxis yAxisId="done" allowDecimals={false} tick={{ fontSize: 11 }} className="fill-muted-foreground" />
-                        <YAxis yAxisId="hours" orientation="right" tick={{ fontSize: 11 }} className="fill-muted-foreground" />
+                        <YAxis yAxisId="worked" orientation="right" tick={{ fontSize: 11 }} className="fill-muted-foreground" />
                         <Tooltip
                           cursor={{ fill: "hsl(var(--muted))" }}
                           contentStyle={{
@@ -584,13 +620,13 @@ export default function Metrics() {
                             fontSize: "12px",
                           }}
                           formatter={(value: number, name: string) =>
-                            name === "hours" ? [`${value}h`, "Horas"] : [value, "Concluídas"]
+                            name === "worked" ? [formatWorkTimeValue(value, unit), "Tempo apontado"] : [value, "Concluídas"]
                           }
                         />
                         <Bar yAxisId="done" dataKey="done" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={28} />
                         <Line
-                          yAxisId="hours"
-                          dataKey="hours"
+                          yAxisId="worked"
+                          dataKey="worked"
                           type="monotone"
                           stroke="hsl(var(--info))"
                           strokeWidth={2}
@@ -606,7 +642,7 @@ export default function Metrics() {
                     <div className="mb-4">
                       <h3 className="font-semibold">Por pessoa</h3>
                       <p className="text-xs text-muted-foreground">
-                        Concluídas e horas no período; em andamento e atrasadas são de agora.
+                        Concluídas e tempo apontado no período; em andamento e atrasadas são de agora.
                       </p>
                     </div>
                     {people.length === 0 ? (
@@ -618,7 +654,7 @@ export default function Metrics() {
                             <TableRow>
                               <TableHead>Pessoa</TableHead>
                               <TableHead className="text-right">Concluídas</TableHead>
-                              <TableHead className="text-right">Horas</TableHead>
+                              <TableHead className="text-right">{unit === "min" ? "Minutos" : "Horas"}</TableHead>
                               <TableHead className="text-right">Andamento</TableHead>
                               <TableHead className="text-right">Atrasadas</TableHead>
                             </TableRow>
@@ -630,7 +666,7 @@ export default function Metrics() {
                                   {p.name}
                                 </TableCell>
                                 <TableCell className="text-right tabular-nums">{p.done}</TableCell>
-                                <TableCell className="text-right tabular-nums">{hoursFmt.format(p.hours)}h</TableCell>
+                                <TableCell className="text-right tabular-nums">{formatWorkTime(p.minutes, unit)}</TableCell>
                                 <TableCell className="text-right tabular-nums">{p.open}</TableCell>
                                 <TableCell className={cn("text-right tabular-nums", p.overdue > 0 && "font-medium text-destructive")}>
                                   {p.overdue}
@@ -642,7 +678,7 @@ export default function Metrics() {
                       </div>
                     )}
                   </Card>
-                  <HoursByProjectChart data={hoursByProject} />
+                  <HoursByProjectChart data={minutesByProject} unit={unit} />
                 </div>
               </div>
             )}

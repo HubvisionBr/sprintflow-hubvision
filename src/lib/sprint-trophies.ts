@@ -15,6 +15,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
+import { formatMinutes, workedMinutes } from "@/lib/work-time";
 
 export type TrophyTask = {
   id: string;
@@ -26,6 +27,7 @@ export type TrophyTask = {
   assignee_id: string | null;
   user_id: string;
   actual_hours: number | null;
+  actual_minutes?: number | null;
   depends_on_task_id: string | null;
   created_at: string;
   updated_at: string;
@@ -78,9 +80,9 @@ function topBy(done: Done[], score: (d: Done) => number, min: number): Ranking |
   return { id: first[0], value: first[1], runnerUp: second && { id: second[0], value: second[1] } };
 }
 
-const roundHours = (h: number) => Math.round(h * 10) / 10;
+
 const countOf = (one: string, many: string) => (n: number) => plural(n, one, many);
-const hoursOf = (n: number) => `${roundHours(n).toLocaleString("pt-BR")}h`;
+const minutesOf = (n: number) => formatMinutes(n);
 
 /** Campos de placar de um título ganho por `topBy`. */
 const standing = (r: Ranking, formatScore: (n: number) => string) => ({
@@ -135,14 +137,14 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
     reason: `Concluiu ${plural(most.value, "tarefa", "tarefas")}, mais que qualquer pessoa na sprint.`,
   });
 
-  const hours = topBy(done, (d) => d.actual_hours ?? 0, 1);
+  // Soma em minutos; mínimo de 1 hora para valer o título.
+  const hours = topBy(done, (d) => workedMinutes(d) ?? 0, 60);
   add(hours && {
     id: "maratonista",
     title: "Incansável",
     icon: Timer,
-    ...standing(hours, hoursOf),
-    // soma de decimais gera restos como 31.849999…; mostra com no máximo uma casa
-    reason: `${hoursOf(hours.value)} apontadas em tarefas concluídas.`,
+    ...standing(hours, minutesOf),
+    reason: `${minutesOf(hours.value)} apontados em tarefas concluídas.`,
   });
 
   const bosses = topBy(done, (d) => (d.priority === "critical" || d.priority === "high" ? 1 : 0), 1);

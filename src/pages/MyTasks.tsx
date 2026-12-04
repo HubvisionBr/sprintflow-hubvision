@@ -1,18 +1,26 @@
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, isBefore, parseISO, startOfDay, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { AlertTriangle, CheckCircle2, CircleDot, Hourglass, ListTodo, PlayCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, CircleDot, Hourglass, ListTodo, PlayCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MyWeek } from "@/components/MyWeek";
 import { cn } from "@/lib/utils";
 import { priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays, taskKey } from "@/lib/task-key";
+import {
+  blockedForLabel,
+  fetchOpenImpedimentsByItems,
+  impedimentCategoryLabel,
+  type Impediment,
+} from "@/lib/impediments";
 
 type MyTask = {
   id: string;
@@ -28,7 +36,12 @@ type MyTask = {
   completed_at?: string | null;
 };
 
-type Lookup = { projects: Map<string, { name: string; task_prefix?: string | null }>; sprints: Map<string, string> };
+type Lookup = {
+  projects: Map<string, { name: string; task_prefix?: string | null }>;
+  sprints: Map<string, string>;
+  /** Impedimento aberto das tarefas impedidas. */
+  impediments: Map<string, Impediment>;
+};
 
 const priorityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
@@ -40,6 +53,8 @@ const priorityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, 
 export default function MyTasks() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("aba") === "semana" ? "semana" : "comigo";
 
   const { data, isPending, isError } = useQuery({
     queryKey: ["my-tasks", user?.id],
@@ -70,7 +85,10 @@ export default function MyTasks() {
       ]);
       if (projectsRes.error) throw projectsRes.error;
       if (sprintsRes.error) throw sprintsRes.error;
+      const blockedIds = tasks.filter((t) => t.status === "blocked").map((t) => t.id);
+      const impediments = blockedIds.length ? await fetchOpenImpedimentsByItems(blockedIds) : new Map<string, Impediment>();
       const lookup: Lookup = {
+        impediments,
         projects: new Map(
           ((projectsRes.data ?? []) as { id: string; name: string; task_prefix?: string | null }[]).map((p) => [p.id, p])
         ),
@@ -83,12 +101,16 @@ export default function MyTasks() {
   const groups = useMemo(() => {
     const today = startOfDay(new Date());
     const tasks = data?.tasks ?? [];
-    const overdue = (t: MyTask) => t.status !== "done" && !!t.due_date && isBefore(parseISO(t.due_date), today);
+    const overdue = (t: MyTask) => t.status !== "done" && t.status !== "blocked" && !!t.due_date && isBefore(parseISO(t.due_date), today);
     const byPriority = (a: MyTask, b: MyTask) =>
       (priorityRank[a.priority] ?? 9) - (priorityRank[b.priority] ?? 9) ||
       (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
     return {
       overdue: tasks.filter(overdue).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? "")),
+      // Impedidas aparecem à parte, mesmo com prazo vencido: o que falta é destravar.
+      blocked: tasks
+        .filter((t) => t.status === "blocked")
+        .sort((a, b) => (a.status_changed_at ?? "").localeCompare(b.status_changed_at ?? "")),
       doing: tasks
         .filter((t) => (t.status === "in_progress" || t.status === "testing") && !overdue(t))
         .sort(
@@ -107,7 +129,7 @@ export default function MyTasks() {
     else navigate(`/roadmap?project=${t.project_id}`);
   };
 
-  const total = groups.overdue.length + groups.doing.length + groups.todo.length;
+  const total = groups.overdue.length + groups.blocked.length + groups.doing.length + groups.todo.length;
 
   return (
     <AppLayout>
@@ -123,38 +145,61 @@ export default function MyTasks() {
           }
         />
 
-        {isError ? (
-          <Card className="p-6 text-center text-sm text-destructive">Não foi possível carregar suas tarefas.</Card>
-        ) : isPending ? (
-          <div className="space-y-4" aria-busy="true" aria-label="Carregando tarefas">
-            <Skeleton className="h-32 rounded-xl" />
-            <Skeleton className="h-48 rounded-xl" />
-          </div>
-        ) : (
-          <div className="space-y-6">
-            <Group
-              title="Atrasadas"
-              icon={AlertTriangle}
-              tone="danger"
-              tasks={groups.overdue}
-              lookup={data!.lookup}
-              onOpen={open}
-              hideWhenEmpty
-            />
-            <Group title="Em andamento" icon={PlayCircle} tasks={groups.doing} lookup={data!.lookup} onOpen={open} empty="Nada em andamento agora." />
-            <Group title="A fazer" icon={ListTodo} tasks={groups.todo} lookup={data!.lookup} onOpen={open} empty="Nenhuma tarefa esperando você." />
-            <Group
-              title="Concluídas nos últimos 7 dias"
-              icon={CheckCircle2}
-              tone="success"
-              tasks={groups.done}
-              lookup={data!.lookup}
-              onOpen={open}
-              hideWhenEmpty
-              muted
-            />
-          </div>
-        )}
+        <Tabs
+          value={tab}
+          onValueChange={(v) => setSearchParams(v === "semana" ? { aba: "semana" } : {}, { replace: true })}
+        >
+          <TabsList>
+            <TabsTrigger value="comigo">Tudo comigo</TabsTrigger>
+            <TabsTrigger value="semana">Minha semana</TabsTrigger>
+          </TabsList>
+          <TabsContent value="semana" className="mt-4">
+            <MyWeek />
+          </TabsContent>
+          <TabsContent value="comigo" className="mt-4">
+            {isError ? (
+              <Card className="p-6 text-center text-sm text-destructive">Não foi possível carregar suas tarefas.</Card>
+            ) : isPending ? (
+              <div className="space-y-4" aria-busy="true" aria-label="Carregando tarefas">
+                <Skeleton className="h-32 rounded-xl" />
+                <Skeleton className="h-48 rounded-xl" />
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <Group
+                  title="Atrasadas"
+                  icon={AlertTriangle}
+                  tone="danger"
+                  tasks={groups.overdue}
+                  lookup={data!.lookup}
+                  onOpen={open}
+                  hideWhenEmpty
+                />
+                <Group
+                  title="Impedidas"
+                  icon={Ban}
+                  tone="danger"
+                  tasks={groups.blocked}
+                  lookup={data!.lookup}
+                  onOpen={open}
+                  hideWhenEmpty
+                />
+                <Group title="Em andamento" icon={PlayCircle} tasks={groups.doing} lookup={data!.lookup} onOpen={open} empty="Nada em andamento agora." />
+                <Group title="A fazer" icon={ListTodo} tasks={groups.todo} lookup={data!.lookup} onOpen={open} empty="Nenhuma tarefa esperando você." />
+                <Group
+                  title="Concluídas nos últimos 7 dias"
+                  icon={CheckCircle2}
+                  tone="success"
+                  tasks={groups.done}
+                  lookup={data!.lookup}
+                  onOpen={open}
+                  hideWhenEmpty
+                  muted
+                />
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     </AppLayout>
   );
@@ -203,6 +248,7 @@ function Group({
             const key = taskKey(project?.task_prefix, t.task_number);
             const stale = staleDays(t.status, t.status_changed_at);
             const sprint = t.sprint_id ? lookup.sprints.get(t.sprint_id) : null;
+            const impediment = t.status === "blocked" ? lookup.impediments.get(t.id) : undefined;
             return (
               <button
                 key={t.id}
@@ -222,6 +268,11 @@ function Group({
                     {sprint ? ` · ${sprint}` : " · backlog"}
                     {t.due_date && t.status !== "done" ? ` · prazo ${format(parseISO(t.due_date), "dd/MM", { locale: ptBR })}` : ""}
                   </p>
+                  {impediment && (
+                    <p className="mt-0.5 truncate text-xs text-destructive" title={impediment.justification}>
+                      {blockedForLabel(impediment.created_at)} · {impedimentCategoryLabel(impediment.category)}: {impediment.justification}
+                    </p>
+                  )}
                 </div>
                 {stale && (
                   <span

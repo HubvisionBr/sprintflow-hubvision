@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link, useLocation } from "react-router-dom";
@@ -7,6 +7,7 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { profileLabel, useProfileIndex } from "@/hooks/useProfiles";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ProfileDialog } from "@/components/ProfileDialog";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   LayoutDashboard,
   BarChart3,
@@ -18,10 +19,16 @@ import {
   Bot,
   Activity,
   ListChecks,
+  History,
+  CalendarCheck,
+  Inbox,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { rememberLastProject } from "@/lib/last-project";
+
+// Aviso de gravação da reunião em andamento (só o Admin grava; carrega à parte).
+const RecordingPill = lazy(() => import("@/components/planning/RecordingPill").then((m) => ({ default: m.RecordingPill })));
 
 type NavItem = {
   to: string;
@@ -36,14 +43,17 @@ type NavItem = {
 const navItems: NavItem[] = [
   { to: "/dashboard", label: "Projetos", icon: LayoutDashboard, contextual: false, match: ["/dashboard", "/log", "/project"] },
   { to: "/minhas-tarefas", label: "Minhas tarefas", icon: ListChecks, contextual: false, match: ["/minhas-tarefas"] },
+  { to: "/backlog-sem-projeto", label: "Backlog sem projeto", icon: Inbox, contextual: false, match: ["/backlog-sem-projeto"] },
   { to: "/visao-geral", label: "Visão geral", icon: BarChart3, contextual: false, match: ["/visao-geral", "/portfolio"] },
   { to: "/metricas", label: "Métricas", icon: Activity, contextual: false, match: ["/metricas"] },
   { to: "/sprints", label: "Sprints", icon: Zap, contextual: true, match: ["/sprints", "/sprint-board"] },
   { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true, match: ["/roadmap"] },
+  { to: "/movimentacoes", label: "Movimentações", icon: History, contextual: false, match: ["/movimentacoes"] },
   { to: "/automacao-ia", label: "Automação IA", icon: Bot, contextual: false, match: ["/automacao-ia"] },
 ];
 
 const adminItem: NavItem = { to: "/admin", label: "Usuários", icon: Shield, contextual: false, match: ["/admin"] };
+const planningItem: NavItem = { to: "/planning", label: "Planning", icon: CalendarCheck, contextual: false, match: ["/planning"] };
 
 // Ícones flutuantes, sem caixa nem fundo. Com o mouse em qualquer ponto da coluna (grupo
 // "rail") todos os nomes aparecem ao lado, menores e em tom apagado; o item sob o ponteiro
@@ -99,7 +109,7 @@ export function AppLayout({
   const buildHref = (item: NavItem) =>
     item.contextual && projectId ? `${item.to}?project=${projectId}` : item.to;
 
-  const items = isAdmin ? [...navItems, adminItem] : navItems;
+  const items = isAdmin ? [navItems[0], planningItem, ...navItems.slice(1), adminItem] : navItems;
   const isActive = (item: NavItem) =>
     item.match.some((m) => location.pathname === m || location.pathname.startsWith(`${m}/`));
 
@@ -160,6 +170,7 @@ export function AppLayout({
               {doneToday}
             </span>
           )}
+          <NotificationBell />
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
@@ -225,6 +236,11 @@ export function AppLayout({
           <div className="mx-auto w-full max-w-[1600px] animate-fade-in px-4 pb-10 pt-2 sm:px-6 md:pt-4 lg:px-8">{children}</div>
         )}
       </main>
+      {isAdmin && (
+        <Suspense fallback={null}>
+          <RecordingPill />
+        </Suspense>
+      )}
       </div>
     </div>
   );

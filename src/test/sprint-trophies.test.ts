@@ -103,8 +103,10 @@ describe("computeTrophies", () => {
     expect(most.formatScore!(3)).toBe("3 tarefas");
 
     const hours = trophies.find((t) => t.id === "maratonista")!;
-    expect(hours).toMatchObject({ winnerId: "bia", score: 5, runnerUp: { id: "ana", score: 3.25 } });
-    expect(hours.formatScore!(3.25)).toBe("3,3h");
+    // Soma em minutos (actual_hours 5 = 300 min; 2,25 + 1 = 195 min), exibida em horas e minutos.
+    expect(hours).toMatchObject({ winnerId: "bia", score: 300, runnerUp: { id: "ana", score: 195 } });
+    expect(hours.formatScore!(195)).toBe("3h 15min");
+    expect(hours.reason).toBe("5h apontados em tarefas concluídas.");
   });
 
   it("usa 'último suspiro' quando a sprint fecha com tarefas em aberto", () => {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Hourglass, Lock } from "lucide-react";
+import { Ban, ClipboardList, Hourglass, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface KanbanItem {
@@ -14,6 +14,14 @@ export interface KanbanItem {
   keyLabel?: string | null;
   /** Dias sem trocar de status (tarefa parada em Fazendo/Testando). */
   staleDays?: number | null;
+  /** Tarefa impedida: há quanto tempo ("Impedida há 2 dias"), motivo e justificativa. */
+  impediment?: {
+    since: string;
+    reason: string;
+    justification: string;
+    /** Demanda criada para resolver: rótulo e ação de abrir o detalhe dela. */
+    demand?: { label: string; done: boolean; onOpen: () => void } | null;
+  } | null;
   meta?: React.ReactNode;
   userId: string;
   actions?: React.ReactNode;
@@ -141,11 +149,12 @@ export function KanbanBoard({
                       item.onClick && "hover:border-primary",
                       // Tarefa parada "desbota" (como o Card Aging do Trello) até alguém mexer.
                       item.staleDays && "border-dashed bg-card/70 [&_p]:text-muted-foreground",
+                      item.impediment && "border-destructive/40 bg-destructive/5",
                       draggingId === item.id && "opacity-40"
                     )}
                   >
                     <div className="pr-7">
-                      {(item.tag || item.blockedBy || item.keyLabel || item.staleDays) && (
+                      {(item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
                         <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                           {item.keyLabel && (
                             <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
@@ -172,6 +181,15 @@ export function KanbanBoard({
                               <span className="truncate">Aguarda: {item.blockedBy}</span>
                             </span>
                           )}
+                          {item.impediment && (
+                            <span
+                              title={`${item.impediment.reason}: ${item.impediment.justification}`}
+                              className="inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium bg-destructive/15 text-destructive border border-destructive/30"
+                            >
+                              <Ban className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{item.impediment.since}</span>
+                            </span>
+                          )}
                           {item.staleDays && (
                             <span
                               title={`Sem trocar de status há ${item.staleDays} dias`}
@@ -190,6 +208,31 @@ export function KanbanBoard({
                       >
                         {item.title}
                       </p>
+                      {item.impediment && (
+                        <p
+                          className="mt-1 line-clamp-2 text-xs text-destructive/90"
+                          title={item.impediment.justification}
+                        >
+                          {item.impediment.reason}: {item.impediment.justification}
+                        </p>
+                      )}
+                      {item.impediment?.demand && (
+                        <button
+                          type="button"
+                          draggable={false}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            item.impediment?.demand?.onOpen();
+                          }}
+                          title="Abrir a demanda"
+                          className="mt-1.5 inline-flex max-w-full items-center gap-1 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
+                        >
+                          <ClipboardList className="h-3 w-3 shrink-0" />
+                          <span className={cn("truncate", item.impediment.demand.done && "line-through")}>
+                            {item.impediment.demand.label}
+                          </span>
+                        </button>
+                      )}
                     </div>
 
                     <div className="mt-2 flex items-center justify-between gap-2">

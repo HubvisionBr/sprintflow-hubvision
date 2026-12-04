@@ -26,7 +26,10 @@ const pageLoaders = {
   ActivityLog: () => import("./pages/ActivityLog"),
   Metrics: () => import("./pages/Metrics"),
   MyTasks: () => import("./pages/MyTasks"),
+  Movements: () => import("./pages/Movements"),
   NotFound: () => import("./pages/NotFound"),
+  Planning: () => import("./pages/Planning"),
+  InboxPage: () => import("./pages/InboxPage"),
 };
 
 const ForgotPassword = lazy(pageLoaders.ForgotPassword);
@@ -42,7 +45,10 @@ const DevTasksSync = lazy(pageLoaders.DevTasksSync);
 const ActivityLog = lazy(pageLoaders.ActivityLog);
 const Metrics = lazy(pageLoaders.Metrics);
 const MyTasks = lazy(pageLoaders.MyTasks);
+const Movements = lazy(pageLoaders.Movements);
 const NotFound = lazy(pageLoaders.NotFound);
+const Planning = lazy(pageLoaders.Planning);
+const InboxPage = lazy(pageLoaders.InboxPage);
 
 // Depois que a primeira tela aparece, baixa as demais em segundo plano.
 // Assim, trocar de página não precisa esperar o código dela chegar.
@@ -57,7 +63,11 @@ const preloadPages = () => {
 const queryClient = new QueryClient({
   // Falhas de leitura viram mensagens amigáveis em vez de telas vazias silenciosas.
   queryCache: new QueryCache({
-    onError: (error) => notifyError(error, "Não foi possível carregar os dados. Tente novamente."),
+    onError: (error, query) => {
+      // Consultas de fundo (ex.: o sino, a cada minuto) marcam meta.silent para não encher a tela de avisos.
+      if (query.meta?.silent) return;
+      notifyError(error, "Não foi possível carregar os dados. Tente novamente.");
+    },
   }),
   defaultOptions: {
     queries: {
@@ -116,6 +126,9 @@ const App = () => {
                 <Route path="/log" element={<ProtectedRoute><ActivityLog /></ProtectedRoute>} />
                 <Route path="/minhas-tarefas" element={<ProtectedRoute><MyTasks /></ProtectedRoute>} />
                 <Route path="/metricas" element={<ProtectedRoute><Metrics /></ProtectedRoute>} />
+                <Route path="/movimentacoes" element={<ProtectedRoute><Movements /></ProtectedRoute>} />
+                <Route path="/backlog-sem-projeto" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
+                <Route path="/planning" element={<ProtectedRoute><Planning /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

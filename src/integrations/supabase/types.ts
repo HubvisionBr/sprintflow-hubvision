@@ -109,6 +109,8 @@ export type Database = {
           email: string | null
           id: string
           is_active: boolean
+          work_days: number[]
+          work_minutes_per_day: number
         }
         Insert: {
           avatar_url?: string | null
@@ -117,6 +119,8 @@ export type Database = {
           email?: string | null
           id: string
           is_active?: boolean
+          work_days?: number[]
+          work_minutes_per_day?: number
         }
         Update: {
           avatar_url?: string | null
@@ -125,6 +129,8 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean
+          work_days?: number[]
+          work_minutes_per_day?: number
         }
         Relationships: []
       }
@@ -150,6 +156,13 @@ export type Database = {
             columns: ["project_id"]
             isOneToOne: false
             referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "project_members_user_id_profiles_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -342,6 +355,7 @@ export type Database = {
           carry_over_count: number
           added_after_sprint_start: boolean
           actual_hours: number | null
+          actual_minutes: number | null
           assignee_id: string | null
           attachment_path: string | null
           created_at: string
@@ -350,6 +364,7 @@ export type Database = {
           difficulty_level: string | null
           due_date: string | null
           estimated_hours: number | null
+          estimated_minutes: number | null
           id: string
           priority: string
           project_id: string | null
@@ -369,6 +384,7 @@ export type Database = {
           carry_over_count?: number
           added_after_sprint_start?: boolean
           actual_hours?: number | null
+          actual_minutes?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string
@@ -377,6 +393,7 @@ export type Database = {
           difficulty_level?: string | null
           due_date?: string | null
           estimated_hours?: number | null
+          estimated_minutes?: number | null
           id?: string
           priority?: string
           project_id?: string | null
@@ -396,6 +413,7 @@ export type Database = {
           carry_over_count?: number
           added_after_sprint_start?: boolean
           actual_hours?: number | null
+          actual_minutes?: number | null
           assignee_id?: string | null
           attachment_path?: string | null
           created_at?: string
@@ -404,6 +422,7 @@ export type Database = {
           difficulty_level?: string | null
           due_date?: string | null
           estimated_hours?: number | null
+          estimated_minutes?: number | null
           id?: string
           priority?: string
           project_id?: string | null
@@ -482,6 +501,39 @@ export type Database = {
           },
         ]
       }
+      sprint_projects: {
+        Row: {
+          created_at: string
+          project_id: string
+          sprint_id: string
+        }
+        Insert: {
+          created_at?: string
+          project_id: string
+          sprint_id: string
+        }
+        Update: {
+          created_at?: string
+          project_id?: string
+          sprint_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sprint_projects_sprint_id_fkey"
+            columns: ["sprint_id"]
+            isOneToOne: false
+            referencedRelation: "sprints"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sprint_projects_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sprints: {
         Row: {
           start_snapshot: Json | null
@@ -492,6 +544,8 @@ export type Database = {
           goal: string | null
           id: string
           project_id: string | null
+          review_kept_at: string | null
+          review_kept_by: string | null
           start_date: string
           status: string
           title: string
@@ -507,6 +561,8 @@ export type Database = {
           goal?: string | null
           id?: string
           project_id?: string | null
+          review_kept_at?: string | null
+          review_kept_by?: string | null
           start_date: string
           status?: string
           title: string
@@ -522,6 +578,8 @@ export type Database = {
           goal?: string | null
           id?: string
           project_id?: string | null
+          review_kept_at?: string | null
+          review_kept_by?: string | null
           start_date?: string
           status?: string
           title?: string
@@ -603,6 +661,710 @@ export type Database = {
           },
         ]
       }
+      weekly_plannings: {
+        Row: {
+          agenda: string[]
+          closed_at: string | null
+          created_at: string
+          created_by: string | null
+          days_off: number[]
+          finalized_at: string | null
+          finalized_by: string | null
+          id: string
+          notes: string | null
+          previous_planning_id: string | null
+          sprint_id: string | null
+          status: string
+          week_end: string
+          week_start: string
+        }
+        Insert: {
+          agenda?: string[]
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          days_off?: number[]
+          finalized_at?: string | null
+          finalized_by?: string | null
+          id?: string
+          notes?: string | null
+          previous_planning_id?: string | null
+          sprint_id?: string | null
+          status?: string
+          week_end: string
+          week_start: string
+        }
+        Update: {
+          agenda?: string[]
+          closed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          days_off?: number[]
+          finalized_at?: string | null
+          finalized_by?: string | null
+          id?: string
+          notes?: string | null
+          previous_planning_id?: string | null
+          sprint_id?: string | null
+          status?: string
+          week_end?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
+      inbox_items: {
+        Row: {
+          assignee_id: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          estimated_minutes: number | null
+          id: string
+          planning_id: string | null
+          planning_week: string | null
+          priority: string
+          source: string
+          task_type: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assignee_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          planning_id?: string | null
+          planning_week?: string | null
+          priority?: string
+          source?: string
+          task_type?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assignee_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          planning_id?: string | null
+          planning_week?: string | null
+          priority?: string
+          source?: string
+          task_type?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_meeting_notes: {
+        Row: {
+          ai_decisions: string[]
+          ai_job_id: string | null
+          ai_summary: string | null
+          ai_updated_at: string | null
+          created_at: string
+          decisions: string[] | null
+          edited_at: string | null
+          edited_by: string | null
+          id: string
+          planning_id: string
+          project_id: string | null
+          summary: string | null
+          updated_at: string
+        }
+        Insert: {
+          ai_decisions?: string[]
+          ai_job_id?: string | null
+          ai_summary?: string | null
+          ai_updated_at?: string | null
+          created_at?: string
+          decisions?: string[] | null
+          edited_at?: string | null
+          edited_by?: string | null
+          id?: string
+          planning_id: string
+          project_id?: string | null
+          summary?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ai_decisions?: string[]
+          ai_job_id?: string | null
+          ai_summary?: string | null
+          ai_updated_at?: string | null
+          created_at?: string
+          decisions?: string[] | null
+          edited_at?: string | null
+          edited_by?: string | null
+          id?: string
+          planning_id?: string
+          project_id?: string | null
+          summary?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_drafts: {
+        Row: {
+          ai_evidence: string | null
+          ai_job_id: string | null
+          ai_note: string | null
+          ai_timestamp: string | null
+          review_status: string | null
+          source: string
+          assignee_id: string | null
+          created_at: string
+          decision: string
+          description: string | null
+          estimated_minutes: number | null
+          id: string
+          kind: string
+          planning_id: string
+          priority: string
+          project_id: string | null
+          task_id: string | null
+          task_type: string | null
+          similar_ignored: string[]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          ai_evidence?: string | null
+          ai_job_id?: string | null
+          ai_note?: string | null
+          ai_timestamp?: string | null
+          review_status?: string | null
+          source?: string
+          assignee_id?: string | null
+          created_at?: string
+          decision?: string
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          kind?: string
+          planning_id: string
+          priority?: string
+          project_id?: string | null
+          task_id?: string | null
+          task_type?: string | null
+          similar_ignored?: string[]
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          ai_evidence?: string | null
+          ai_job_id?: string | null
+          ai_note?: string | null
+          ai_timestamp?: string | null
+          review_status?: string | null
+          source?: string
+          assignee_id?: string | null
+          created_at?: string
+          decision?: string
+          description?: string | null
+          estimated_minutes?: number | null
+          id?: string
+          kind?: string
+          planning_id?: string
+          priority?: string
+          project_id?: string | null
+          task_id?: string | null
+          task_type?: string | null
+          similar_ignored?: string[]
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_transcripts: {
+        Row: {
+          content: string
+          created_at: string
+          created_by: string | null
+          file_name: string | null
+          id: string
+          planning_id: string
+          project_id: string | null
+          recording_id: string | null
+          source: string
+          updated_at: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          created_by?: string | null
+          file_name?: string | null
+          id?: string
+          planning_id: string
+          project_id?: string | null
+          recording_id?: string | null
+          source: string
+          updated_at?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          file_name?: string | null
+          id?: string
+          planning_id?: string
+          project_id?: string | null
+          recording_id?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_capacity: {
+        Row: {
+          available_minutes: number
+          note: string | null
+          planning_id: string
+          user_id: string
+        }
+        Insert: {
+          available_minutes: number
+          note?: string | null
+          planning_id: string
+          user_id: string
+        }
+        Update: {
+          available_minutes?: number
+          note?: string | null
+          planning_id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ai_settings: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          key_hint: string | null
+          plan_base_url: string | null
+          plan_key_hint: string | null
+          plan_model: string
+          plan_provider: string
+          transcribe_base_url: string | null
+          transcribe_model: string
+          transcribe_provider: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          key_hint?: string | null
+          plan_base_url?: string | null
+          plan_key_hint?: string | null
+          plan_model?: string
+          plan_provider?: string
+          transcribe_base_url?: string | null
+          transcribe_model?: string
+          transcribe_provider?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          key_hint?: string | null
+          plan_base_url?: string | null
+          plan_key_hint?: string | null
+          plan_model?: string
+          plan_provider?: string
+          transcribe_base_url?: string | null
+          transcribe_model?: string
+          transcribe_provider?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      planning_recordings: {
+        Row: {
+          chunk_count: number | null
+          created_at: string
+          created_by: string | null
+          duration_seconds: number | null
+          error: string | null
+          file_name: string
+          file_size: number
+          finished_at: string | null
+          id: string
+          planning_id: string
+          project_id: string | null
+          source: string
+          status: string
+        }
+        Insert: {
+          chunk_count?: number | null
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          error?: string | null
+          file_name: string
+          file_size?: number
+          finished_at?: string | null
+          id?: string
+          planning_id: string
+          project_id?: string | null
+          source?: string
+          status?: string
+        }
+        Update: {
+          chunk_count?: number | null
+          created_at?: string
+          created_by?: string | null
+          duration_seconds?: number | null
+          error?: string | null
+          file_name?: string
+          file_size?: number
+          finished_at?: string | null
+          id?: string
+          planning_id?: string
+          project_id?: string | null
+          source?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      planning_audio_chunks: {
+        Row: {
+          attempts: number
+          duration_seconds: number
+          error: string | null
+          idx: number
+          recording_id: string
+          start_seconds: number
+          status: string
+          storage_path: string
+          text: string | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          duration_seconds: number
+          error?: string | null
+          idx: number
+          recording_id: string
+          start_seconds: number
+          status?: string
+          storage_path: string
+          text?: string | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          duration_seconds?: number
+          error?: string | null
+          idx?: number
+          recording_id?: string
+          start_seconds?: number
+          status?: string
+          storage_path?: string
+          text?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_ai_jobs: {
+        Row: {
+          attempts: number
+          blocks_total: number
+          created_at: string
+          created_by: string | null
+          error: string | null
+          finished_at: string | null
+          id: string
+          model: string | null
+          planning_id: string
+          project_id: string | null
+          provider: string | null
+          replaced: number | null
+          status: string
+          suggestions: number | null
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          blocks_total?: number
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          model?: string | null
+          planning_id: string
+          project_id?: string | null
+          provider?: string | null
+          replaced?: number | null
+          status?: string
+          suggestions?: number | null
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          blocks_total?: number
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          model?: string | null
+          planning_id?: string
+          project_id?: string | null
+          provider?: string | null
+          replaced?: number | null
+          status?: string
+          suggestions?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      planning_ai_blocks: {
+        Row: {
+          attempts: number
+          content: string
+          error: string | null
+          idx: number
+          job_id: string
+          result: Json | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          content: string
+          error?: string | null
+          idx: number
+          job_id: string
+          result?: Json | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          content?: string
+          error?: string | null
+          idx?: number
+          job_id?: string
+          result?: Json | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      app_settings: {
+        Row: {
+          id: boolean
+          stale_sprint_months: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          id?: boolean
+          stale_sprint_months?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          id?: boolean
+          stale_sprint_months?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      notification_settings: {
+        Row: {
+          app_url: string
+          email_enabled: boolean
+          id: boolean
+          updated_at: string
+          updated_by: string | null
+          webhook_secret: string | null
+          webhook_url: string | null
+        }
+        Insert: {
+          app_url?: string
+          email_enabled?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          webhook_secret?: string | null
+          webhook_url?: string | null
+        }
+        Update: {
+          app_url?: string
+          email_enabled?: boolean
+          id?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          webhook_secret?: string | null
+          webhook_url?: string | null
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          actor_id: string | null
+          body: string | null
+          created_at: string
+          email_error: string | null
+          email_sent_at: string | null
+          email_status: string | null
+          id: string
+          read_at: string | null
+          roadmap_item_id: string | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          email_status?: string | null
+          id?: string
+          read_at?: string | null
+          roadmap_item_id?: string | null
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          body?: string | null
+          created_at?: string
+          email_error?: string | null
+          email_sent_at?: string | null
+          email_status?: string | null
+          id?: string
+          read_at?: string | null
+          roadmap_item_id?: string | null
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      task_events: {
+        Row: {
+          created_at: string
+          event_type: string
+          from_label: string | null
+          from_value: string | null
+          id: string
+          justification: string | null
+          project_id: string | null
+          roadmap_item_id: string
+          source: string
+          sprint_id: string | null
+          task_number: number | null
+          task_title: string | null
+          to_label: string | null
+          to_value: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          event_type: string
+          from_label?: string | null
+          from_value?: string | null
+          id?: string
+          justification?: string | null
+          project_id?: string | null
+          roadmap_item_id: string
+          source?: string
+          sprint_id?: string | null
+          task_number?: number | null
+          task_title?: string | null
+          to_label?: string | null
+          to_value?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          event_type?: string
+          from_label?: string | null
+          from_value?: string | null
+          id?: string
+          justification?: string | null
+          project_id?: string | null
+          roadmap_item_id?: string
+          source?: string
+          sprint_id?: string | null
+          task_number?: number | null
+          task_title?: string | null
+          to_label?: string | null
+          to_value?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      task_impediments: {
+        Row: {
+          blocking_user_id: string | null
+          category: string
+          created_at: string
+          created_by: string | null
+          demand_task_id: string | null
+          id: string
+          justification: string
+          previous_status: string
+          project_id: string | null
+          resolution_note: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          roadmap_item_id: string
+        }
+        Insert: {
+          blocking_user_id?: string | null
+          category: string
+          created_at?: string
+          created_by?: string | null
+          demand_task_id?: string | null
+          id?: string
+          justification: string
+          previous_status: string
+          project_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          roadmap_item_id: string
+        }
+        Update: {
+          blocking_user_id?: string | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          demand_task_id?: string | null
+          id?: string
+          justification?: string
+          previous_status?: string
+          project_id?: string | null
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          roadmap_item_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_impediments_roadmap_item_id_fkey"
+            columns: ["roadmap_item_id"]
+            isOneToOne: false
+            referencedRelation: "roadmap_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_comments: {
         Row: {
           author_id: string
@@ -661,6 +1423,102 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      block_roadmap_item: {
+        Args: {
+          _item_id: string
+          _category: string
+          _justification: string
+          _demand_assignee_id?: string
+          _demand_title?: string
+          _blocking_user_id?: string
+          _linked_task_id?: string
+        }
+        Returns: Database["public"]["Tables"]["task_impediments"]["Row"]
+      }
+      create_team_sprint: {
+        Args: { _title: string; _goal: string | null; _start_date: string; _end_date: string; _project_ids: string[] }
+        Returns: string
+      }
+      set_sprint_projects: {
+        Args: { _sprint_id: string; _project_ids: string[]; _justification?: string }
+        Returns: number
+      }
+      delete_sprint: {
+        Args: { _sprint_id: string; _justification?: string }
+        Returns: number
+      }
+      set_ai_transcribe_key: {
+        Args: { _key: string }
+        Returns: string
+      }
+      set_ai_plan_key: {
+        Args: { _key: string }
+        Returns: string
+      }
+      my_week: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      closed_week_of_sprint: {
+        Args: { _sprint_id: string }
+        Returns: string
+      }
+      admin_adjust_closed_task: {
+        Args: { _task_id: string; _status: string | null; _actual_minutes: number | null; _justification: string }
+        Returns: undefined
+      }
+      start_planning: {
+        Args: { _week_start: string; _days_off?: number[] }
+        Returns: string
+      }
+      move_planning_week: {
+        Args: { _planning_id: string; _week_start: string }
+        Returns: undefined
+      }
+      send_drafts_to_inbox: {
+        Args: { _draft_ids: string[] }
+        Returns: number
+      }
+      move_inbox_item_to_project: {
+        Args: { _item_id: string; _project_id: string }
+        Returns: string
+      }
+      create_project_from_inbox: {
+        Args: { _name: string; _description: string; _item_ids: string[] }
+        Returns: string
+      }
+      pull_inbox_to_planning: {
+        Args: { _item_ids: string[] }
+        Returns: number
+      }
+      can_use_project: {
+        Args: { _project_id: string; _user_id: string }
+        Returns: boolean
+      }
+      sync_planning_carryover: {
+        Args: { _planning_id: string }
+        Returns: number
+      }
+      finalize_planning: {
+        Args: { _planning_id: string }
+        Returns: Json
+      }
+      review_old_sprints: {
+        Args: { _action: string; _sprint_ids: string[]; _justification?: string }
+        Returns: Json
+      }
+      move_task_to_sprint: {
+        Args: { _item_id: string; _sprint_id: string | null; _justification?: string }
+        Returns: undefined
+      }
+      create_impediment_demand: {
+        Args: { _item_id: string; _assignee_id: string; _title?: string }
+        Returns: string
+      }
+      resolve_roadmap_item_impediment: {
+        Args: { _item_id: string; _note?: string; _to_status?: string; _actual_minutes?: number }
+        Returns: string
+      }
       complete_sprint: {
         Args: { _sprint_id: string; _destination?: string; _target_sprint_id?: string }
         Returns: Json
@@ -745,6 +1603,10 @@ export type Database = {
           msg_id: number
           read_ct: number
         }[]
+      }
+      set_work_capacity: {
+        Args: { _user_id: string; _minutes_per_day: number; _work_days: number[] }
+        Returns: undefined
       }
       search_profiles: {
         Args: { _search: string }
