@@ -18,7 +18,6 @@ import {
   pinnedInOrder,
   saveProjectPins,
   shiftPin,
-  sortLabels,
   sortProjects,
   togglePin,
   type ProjectFilters,
@@ -90,7 +89,6 @@ import {
   Zap,
   Ban,
   CalendarClock,
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
 } from "lucide-react";
@@ -131,7 +129,6 @@ const projectGrid = MASCOTS_ENABLED
 const LOCAL_MASCOTS_KEY = "sprintflow:project-mascots";
 // Preferências da tela guardadas só neste navegador (comodidade; nada depende delas).
 const SCOPE_KEY = "sprintflow:projetos-escopo";
-const SORT_KEY = "sprintflow:projetos-ordem";
 
 function readPref<T extends string>(key: string, allowed: readonly T[]): T | null {
   try {
@@ -174,26 +171,18 @@ export default function Dashboard() {
   );
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState<ProjectKind>("all");
-  const [attention, setAttention] = useState(false);
-  const [sort, setSortState] = useState<ProjectSort>(
-    () => readPref<ProjectSort>(SORT_KEY, ["recent", "name", "newest"]) ?? "recent"
-  );
+  const sort: ProjectSort = "recent";
   const scope: ProjectScope = isAdmin ? scopeChoice ?? defaultScope : "all";
-  const filters: ProjectFilters = { search, scope, kind, attention };
+  const filters: ProjectFilters = { search, scope, kind, attention: false };
   const filtering = hasFilters(filters, defaultScope);
   const setScope = (v: ProjectScope) => {
     setScopeChoice(v);
     writePref(SCOPE_KEY, v);
   };
-  const setSort = (v: ProjectSort) => {
-    setSortState(v);
-    writePref(SORT_KEY, v);
-  };
   const clearFilters = () => {
     const base = emptyFilters(defaultScope);
     setSearch(base.search);
     setKind(base.kind);
-    setAttention(base.attention);
     if (isAdmin) setScope(defaultScope);
   };
 
@@ -495,14 +484,9 @@ export default function Dashboard() {
   };
 
 
-  return (
-    <AppLayout>
-        <PageHeader
-          className="mb-6"
-          title="Meus projetos"
-          description="Fixe os projetos que você mais usa e abra um para ver as sprints e o roadmap."
-          actions={
-            <>
+  // Equipe e Novo projeto: ficam na linha das abas (no cabeçalho só quando não há projeto).
+  const headerActions = (
+    <>
             <Dialog>
               <DialogTrigger asChild>
                 <Button variant="outline">
@@ -681,8 +665,16 @@ export default function Dashboard() {
               </div>
             </DialogContent>
           </Dialog>
-            </>
-          }
+    </>
+  );
+
+  return (
+    <AppLayout>
+        <PageHeader
+          className="mb-6"
+          title="Meus projetos"
+          description="Fixe os projetos que você mais usa e abra um para ver as sprints e o roadmap."
+          actions={!isLoading && projects.length === 0 ? headerActions : undefined}
         />
 
         {isLoading ? (
@@ -1067,8 +1059,8 @@ export default function Dashboard() {
 
           return (
             <Tabs defaultValue="active" className="w-full">
-              <div className="mb-6 space-y-3">
-                <TabsList className="self-start">
+              <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <TabsList className="self-start shrink-0">
                   <TabsTrigger value="active" className="gap-2">
                     Ativos
                     <span className="font-semibold tabular-nums text-primary">{grouped.active.length}</span>
@@ -1083,8 +1075,8 @@ export default function Dashboard() {
                   </TabsTrigger>
                 </TabsList>
 
-                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                  <div className="relative w-full sm:w-64">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                  <div className="relative w-full sm:w-52">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={search}
@@ -1104,11 +1096,11 @@ export default function Dashboard() {
                       </button>
                     )}
                   </div>
-                  {/* No celular, os filtros ficam numa linha que rola de lado. */}
-                  <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:contents">
+                  {(isAdmin || hasLog) && (
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
                   {isAdmin && (
                     <Select value={scope} onValueChange={(v) => setScope(v as ProjectScope)}>
-                      <SelectTrigger className="h-9 shrink-0 w-[180px] text-sm" aria-label="Quais projetos">
+                      <SelectTrigger className="h-9 w-full text-sm sm:w-[170px]" aria-label="Quais projetos">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -1119,7 +1111,7 @@ export default function Dashboard() {
                   )}
                   {hasLog && (
                     <Select value={kind} onValueChange={(v) => setKind(v as ProjectKind)}>
-                      <SelectTrigger className="h-9 shrink-0 w-[170px] text-sm" aria-label="Tipo de projeto">
+                      <SelectTrigger className="h-9 w-full text-sm sm:w-[150px]" aria-label="Tipo de projeto">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -1129,54 +1121,23 @@ export default function Dashboard() {
                       </SelectContent>
                     </Select>
                   )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-pressed={attention}
-                    onClick={() => setAttention((v) => !v)}
-                    className={cn(
-                      "h-9 shrink-0",
-                      attention && "border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
-                    )}
-                    title="Só projetos com tarefa atrasada ou impedida"
-                  >
-                    <AlertTriangle className="mr-2 h-4 w-4" /> Atrasados ou impedidos
-                  </Button>
-                  {filtering && (
-                    <Button variant="ghost" size="sm" className="h-9 shrink-0" onClick={clearFilters}>
-                      Limpar filtros
-                    </Button>
-                  )}
-                  <Select value={sort} onValueChange={(v) => setSort(v as ProjectSort)}>
-                    <SelectTrigger className="h-9 shrink-0 w-[200px] text-sm sm:ml-auto" aria-label="Ordenar">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent align="end">
-                      {(Object.keys(sortLabels) as ProjectSort[]).map((k) => (
-                        <SelectItem key={k} value={k}>
-                          {sortLabels[k]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                   </div>
+                  )}
+                  <div className="flex items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">{headerActions}</div>
                 </div>
               </div>
 
+              {/* Hall da Fama: logo acima dos Fixados (abre e fecha no próprio card). */}
+              <HallOfFame />
+
               <TabsContent value="active" className="mt-0 space-y-8">
                 {/* Fixados: Bugs e Backlog sem projeto sempre primeiro, depois os da pessoa. */}
-                {(!filtering || activePinned.length > 0) && (
-                  <section aria-labelledby="projetos-fixados">
-                    {sectionTitle(
-                      "projetos-fixados",
-                      "Fixados",
-                      activePinned.length > 1 ? (
-                        <p className="hidden text-xs text-muted-foreground sm:block">Arraste os cards para mudar a ordem</p>
-                      ) : undefined
-                    )}
+                {/* Bugs e Backlog sem projeto ficam sempre fixos, com qualquer filtro. */}
+                <section aria-labelledby="projetos-fixados">
+                    {sectionTitle("projetos-fixados", "Fixados")}
                     <div className={projectGrid}>
-                      {!filtering && <BugsProjectCard />}
-                      {!filtering && <InboxProjectCard />}
+                      <BugsProjectCard />
+                      <InboxProjectCard />
                       {activePinned.map((p) => renderCard(p, true))}
                       {!filtering && pinsAvailable && pins.length === 0 && (
                         <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-6 text-center">
@@ -1187,8 +1148,7 @@ export default function Dashboard() {
                         </div>
                       )}
                     </div>
-                  </section>
-                )}
+                </section>
 
                 <section aria-labelledby="projetos-todos">
                   {sectionTitle(
@@ -1228,11 +1188,6 @@ export default function Dashboard() {
             </Tabs>
           );
         })()}
-
-        {/* Hall da Fama: recolhido, no fim da tela. */}
-        <div className="mt-10">
-          <HallOfFame />
-        </div>
 
         {/* Edit Dialog */}
         <Dialog

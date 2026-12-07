@@ -40,7 +40,7 @@ export function ProgressRing({ percent, size = 22 }: { percent: number; size?: n
         strokeLinecap="round"
         strokeDasharray={c}
         strokeDashoffset={c - (c * Math.min(100, percent)) / 100}
-        className="stroke-success transition-[stroke-dashoffset] duration-500"
+        className="stroke-primary transition-[stroke-dashoffset] duration-500"
       />
     </svg>
   );
@@ -49,7 +49,7 @@ export function ProgressRing({ percent, size = 22 }: { percent: number; size?: n
 function Bar({ percent, className }: { percent: number; className?: string }) {
   return (
     <div className={cn("h-2 overflow-hidden rounded-full bg-muted", className)}>
-      <div className="h-full rounded-full bg-success transition-[width] duration-500" style={{ width: `${percent}%` }} />
+      <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${percent}%` }} />
     </div>
   );
 }
@@ -217,7 +217,7 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
                   <span>
                     <strong className="tabular-nums">{total.done}</strong> de <strong className="tabular-nums">{total.total}</strong> concluídas
                   </span>
-                  <span className="text-xs font-semibold tabular-nums text-success">{total.percent}%</span>
+                  <span className="text-xs font-semibold tabular-nums text-primary">{total.percent}%</span>
                 </div>
                 <Bar percent={total.percent} />
                 {total.plannedMinutes > 0 && (
