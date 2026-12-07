@@ -204,7 +204,7 @@ function PullFromInboxDialog({
             shown.map((item) => {
               const isOpen = expanded.has(item.id);
               const assignee = item.assignee_id ? profileIndex.get(item.assignee_id) : null;
-              const showPriority = item.priority === "high" || item.priority === "urgent";
+              const showPriority = item.priority === "high" || item.priority === "critical";
               return (
                 <li key={item.id} className={cn("px-6 py-2.5", selected.has(item.id) && "bg-primary/5")}>
                   <div className="flex items-center gap-3">

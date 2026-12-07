@@ -181,6 +181,18 @@ Menu: Projetos · Visão geral · Métricas *(local)* · Sprints · Roadmap · A
 
 O botão **Equipe** lista as pessoas que você enxerga: você e quem divide projeto com você.
 
+#### Minhas tarefas (`/minhas-tarefas`) *(local)*
+
+Tudo que está com você, de todos os projetos. No topo, os **contadores** de cada situação — *Atrasadas*, *Impedidas*, *Em andamento*, *A fazer*, *Sem projeto*, *Previstas no planning* e *Concluídas (7 dias)* — que também servem de filtro (clicar mostra só aquela; *Todas* volta). Embaixo, busca (título, código ou projeto, sem acento) e filtro por projeto, com *Limpar filtros*.
+
+- Cada situação é um cartão, **de 10 em 10** (*1–10 de 35 · Anterior / Próxima*). Seções vazias não aparecem; sem nada, um aviso *Tudo em dia*.
+- Linha: código, título, selo Bug, projeto · sprint (ou *Backlog do projeto*) · prazo. O status só aparece onde há mais de um (Atrasadas, Em andamento); a prioridade só quando é **Alta** ou **Crítica**. Clicar abre a tarefa (quadro da sprint, Diário ou Roadmap).
+- **Concluídas nos últimos 7 dias**: fechada por padrão (clique para mostrar); conta pela **data de conclusão**; cada linha com ✓, o dia em que foi concluída e o tempo gasto.
+- **Sem projeto**: itens do Backlog sem projeto em que você é o responsável, com **Escolher projeto** (abre o item no Backlog sem projeto já com a janela *Mandar para um projeto*).
+- **Previstas no planning**: atividades do planning **em preparação** que já estão com você (só leitura; viram tarefas quando o Admin finalizar).
+
+**Avisos no sino:** ao **finalizar o planning**, cada responsável recebe **um aviso por atividade** (*Nova tarefa para você: HP-42 Ajustar triagem*), que abre a tarefa — inclusive quem finalizou, se for responsável. Quando um item do **Backlog sem projeto** fica com você (veio do planning, ou alguém anotou/editou com você de responsável), chega o aviso *Atividade sem projeto para você*, que abre o item no Backlog sem projeto; se ele já virou tarefa, o aviso abre a tarefa.
+
 #### Minha semana (`/minhas-tarefas?aba=semana`)
 
 Em **Minhas tarefas**, a aba **Minha semana** mostra o plano da semana feito no Planning (só leitura): a semana, o objetivo, os dias sem trabalho, quantas tarefas você concluiu, o tempo estimado contra as suas horas disponíveis (barra verde, amarela ou vermelha), o tempo gasto nas concluídas e quantas entraram **sem estar planejadas** (selo *Não planejada*). Clicar numa tarefa abre o quadro. O aviso *Sua semana* do sino leva direto para essa aba. Sem planning em andamento, a aba avisa.
@@ -784,6 +796,8 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 ---
 
 ### Anexo — em andamento
+
+- **Minhas tarefas v2 + avisos por atividade** (migration `20261224000000_avisos_minhas_tarefas.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). `notifications.inbox_item_id` e tipos `planning_task` / `inbox_assigned`; `notify_person` (como `notify_user`, mas avisa também quem fez a ação); `finalize_planning` recriada com um aviso por tarefa da sprint da semana no lugar do aviso único `planning_week`; gatilho `inbox_items_notify_trg` (responsável novo ou trocado; quem anota para si não é avisado, salvo item do planning); `move_inbox_item_to_project` passa os avisos do item para a tarefa nova; `my_planned_drafts()` (atividades do planning em preparação da pessoa logada). Tela: `src/pages/MyTasks.tsx`, `src/lib/my-tasks.ts` (+ `src/test/my-tasks.test.ts`), `NotificationBell` (tipos novos e link do item), `InboxPage` (`?item=<id>` abre e destaca; `&mandar=1` abre o Mandar). Os e-mails dos avisos (se ligados) seguem o fluxo de sempre — com um aviso por atividade, chegam mais e-mails ao finalizar.
 
 - **Backlog sem projeto + Trocar semana + Excluir usuário sem perder dados** (migration `20261221000000_backlog_sem_projeto.sql`, rollback em `supabase/rollbacks/`; **republicar `admin-users`**). Tabela `inbox_items` (todos leem; insere quem está logado; edita/exclui quem criou ou Admin). Funções: `send_drafts_to_inbox` e `pull_inbox_to_planning` (Admin), `move_inbox_item_to_project` (Admin, dono ou membro — `can_use_project`), `create_project_from_inbox`, `move_planning_week` (Admin, planning em preparação, recalcula `previous_planning_id` e as pendências) e `transfer_user_data(_from, _to)` (só `service_role`: passa toda coluna uuid do schema public com o id da conta, menos `user_roles`; repetidas são descartadas). Tela: `src/pages/InboxPage.tsx`, `src/lib/inbox.ts`, `ChangeWeekDialog`, botão no grupo *Projeto a definir* do `DraftsStep`, `upcomingWeeks` só oferece a semana atual na segunda e na terça. Scripts de dados de uma vez só em `supabase/scripts/` (planning de teste e contas antigas).
 - **Semana do time** (migration `20261222000000_semana_do_time.sql`, rollback em `supabase/rollbacks/`; não altera dados). Funções `team_today()` (data de Brasília), `team_weeks()` (semanas em andamento/fechadas + a de hoje em preparação) e `team_week(_planning_id)` (sem id = semana de hoje; tarefas da sprint da semana, ou as atividades incluídas do planning em preparação; `can_open` = Admin, dono ou membro). Tela: `src/components/TeamWeekButton.tsx` (lazy no `AppLayout`), `TeamWeekPanel.tsx`, `src/lib/team-week.ts` (+ `src/test/team-week.test.ts`). O aviso de gravação (`RecordingPill`) subiu para ficar acima do botão.

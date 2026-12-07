@@ -1222,6 +1222,7 @@ export type Database = {
           email_sent_at: string | null
           email_status: string | null
           id: string
+          inbox_item_id: string | null
           read_at: string | null
           roadmap_item_id: string | null
           title: string
@@ -1236,6 +1237,7 @@ export type Database = {
           email_sent_at?: string | null
           email_status?: string | null
           id?: string
+          inbox_item_id?: string | null
           read_at?: string | null
           roadmap_item_id?: string | null
           title: string
@@ -1250,6 +1252,7 @@ export type Database = {
           email_sent_at?: string | null
           email_status?: string | null
           id?: string
+          inbox_item_id?: string | null
           read_at?: string | null
           roadmap_item_id?: string | null
           title?: string
@@ -1461,6 +1464,22 @@ export type Database = {
       my_week: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      my_planned_drafts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          planning_id: string
+          week_start: string
+          week_end: string
+          kind: string
+          task_id: string | null
+          title: string
+          project_id: string | null
+          project_name: string | null
+          estimated_minutes: number | null
+          priority: string
+        }[]
       }
       team_weeks: {
         Args: Record<PropertyKey, never>

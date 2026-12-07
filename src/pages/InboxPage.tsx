@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CalendarCheck,
@@ -218,6 +219,31 @@ export default function InboxPage() {
     queryClient.invalidateQueries({ queryKey: ["projects"] });
   };
 
+  // Link de aviso ou de Minhas tarefas: ?item=<id> abre e destaca o item; &mandar=1 já abre
+  // a janela "Mandar para um projeto".
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedId = searchParams.get("item");
+  const [highlight, setHighlight] = useState<string | null>(null);
+  useEffect(() => {
+    if (!linkedId || isPending) return;
+    const item = items.find((i) => i.id === linkedId);
+    const next = new URLSearchParams(searchParams);
+    next.delete("item");
+    next.delete("mandar");
+    if (!item) {
+      toast.info("Essa atividade já saiu do Backlog sem projeto.");
+    } else {
+      setSearch("");
+      setWho("all");
+      setExpanded((prev) => new Set(prev).add(item.id));
+      setHighlight(item.id);
+      if (searchParams.get("mandar") === "1") setMoving([item]);
+      window.setTimeout(() => document.getElementById(`inbox-${item.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+      window.setTimeout(() => setHighlight(null), 4000);
+    }
+    setSearchParams(next, { replace: true });
+  }, [linkedId, isPending, items, searchParams, setSearchParams]);
+
   const remove = useMutation({
     mutationFn: (id: string) => deleteInboxItem(id),
     onSuccess: () => {
@@ -383,12 +409,14 @@ export default function InboxPage() {
                   const editable = canEditInbox(item, userId, isAdmin);
                   const isOpen = expanded.has(item.id);
                   const showPriority =
-                    item.priority === "high" || item.priority === "urgent";
+                    item.priority === "high" || item.priority === "critical";
                   return (
                     <li
                       key={item.id}
+                      id={`inbox-${item.id}`}
                       className={cn(
                         "group transition-colors",
+                        highlight === item.id && "ring-2 ring-inset ring-primary/40",
                         selected.has(item.id)
                           ? "bg-primary/5"
                           : "hover:bg-muted/40",
