@@ -26,6 +26,7 @@ import { VelocityChart } from "@/components/roadmap/VelocityChart";
 import { SprintRetrospective } from "@/components/roadmap/SprintRetrospective";
 import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchive";
 import { ProjectBacklog } from "@/components/roadmap/ProjectBacklog";
+import { PullFromInboxButton } from "@/components/inbox/PullFromInbox";
 import { UpcomingMilestones } from "@/components/roadmap/UpcomingMilestones";
 import { notifyError } from "@/lib/errors";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -283,6 +284,7 @@ export default function Roadmap() {
           <ProjectBacklog
             items={backlogItems}
             onCreate={() => setCreateOpen(true)}
+            extraAction={<PullFromInboxButton projectId={projectId} projectName={project?.name ?? "este projeto"} size="sm" />}
             onOpenTask={(t) => setSelectedTask(items.find((i) => i.id === t.id) ?? null)}
             onPlan={(t) => {
               const full = items.find((i) => i.id === t.id);

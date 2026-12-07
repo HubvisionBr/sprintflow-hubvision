@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/PageHeader";
+import { PullFromInboxButton } from "@/components/inbox/PullFromInbox";
 import { CompleteSprintDialog, type SprintToClose } from "@/components/CompleteSprintDialog";
 import { SprintTrophies } from "@/components/SprintTrophies";
 import { useProject } from "@/hooks/useProject";
@@ -453,6 +454,8 @@ export default function Sprints() {
             </>
           }
         />
+
+        <PullFromInboxButton variant="banner" projectId={projectId} projectName={project?.name ?? "este projeto"} />
 
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Carregando...</div>

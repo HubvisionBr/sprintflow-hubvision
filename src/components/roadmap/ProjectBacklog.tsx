@@ -26,21 +26,26 @@ type Props = {
   onOpenTask?: (item: Item) => void;
   /** "Planejar na sprint": leva a tarefa do backlog para uma sprint. */
   onPlan?: (item: Item) => void;
+  /** Ação a mais no topo (ex.: Puxar do Backlog sem projeto). */
+  extraAction?: React.ReactNode;
 };
 
-export function ProjectBacklog({ items, onCreate, onOpenTask, onPlan }: Props) {
+export function ProjectBacklog({ items, onCreate, onOpenTask, onPlan, extraAction }: Props) {
   return (
     <Card className="p-4 md:p-6 flex flex-col h-full">
-      <div className="flex items-center justify-between mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-semibold">Backlog do projeto</h3>
           <p className="text-xs text-muted-foreground">
             Itens estratégicos aguardando entrada em uma sprint
           </p>
         </div>
-        <Button size="sm" onClick={onCreate}>
-          <Plus className="h-4 w-4 mr-1.5" /> Adicionar
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {extraAction}
+          <Button size="sm" onClick={onCreate}>
+            <Plus className="h-4 w-4 mr-1.5" /> Adicionar
+          </Button>
+        </div>
       </div>
 
       {items.length === 0 ? (

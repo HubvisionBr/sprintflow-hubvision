@@ -312,12 +312,13 @@ O crédito vai para o responsável da tarefa. Sem responsável, vai para quem a 
 
 #### Backlog sem projeto (`/backlog-sem-projeto`) *(local)*
 
-Para atividades que ainda não têm projeto (muitas vêm da reunião do planning). **Todo mundo vê** e todo mundo pode anotar um item em **Novo item** (título, descrição, responsável, tempo, prioridade, tipo). Cada linha mostra o responsável, o tempo e de onde veio (*Veio do planning 07/12 a 11/12* ou *Anotado por X*). Os itens **não são tarefas**: só ganham código (ex. PC-15) quando vão para um projeto.
+Para atividades que ainda não têm projeto (muitas vêm da reunião do planning). **Todo mundo vê** e todo mundo pode anotar um item em **Novo item** (título, descrição, responsável, tempo, prioridade, área). A lista é compacta: cada linha mostra só o título, a foto e o nome do responsável (*A definir* quando não tem) e a prioridade quando é Alta ou Urgente. A setinha (ou clicar na linha) abre a descrição, a área, a prioridade, a estimativa e de onde veio (*Veio do planning 07/12 a 11/12* ou *Anotado por X*); *Abrir todas / Fechar todas* no cabeçalho. No topo: busca (título, descrição ou pessoa, sem acento) e filtro **Todas / Minhas / A definir**. Na linha ficam **Mandar** e o menu ⋯ (*Criar projeto com ele*, *Editar*, *Excluir*). Marcando itens, a barra de ações aparece fixa embaixo da tela. Os itens **não são tarefas**: só ganham código (ex. PC-15) quando vão para um projeto.
 
-- **Mandar para projeto** (na linha, ou marcando vários): a lista mostra os projetos de que você é dono ou membro (o Admin vê todos; os de apontamento ficam de fora). O item vira tarefa no **backlog** do projeto; se o responsável não é da equipe, entra nela (mesma regra do Finalizar planning).
+- **Mandar para projeto** (na linha, ou marcando vários): lista com busca, só de projetos **ativos** de que você é dono ou membro (o Admin vê todos; concluídos, suspensos e os de apontamento ficam de fora). O item vira tarefa no **backlog** do projeto; se o responsável não é da equipe, entra nela (mesma regra do Finalizar planning).
 - **Criar projeto com eles**: marque os itens, dê nome e descrição; você fica como dono e eles viram as primeiras tarefas do backlog.
 - **Puxar para o planning** (só Admin, com um planning em preparação): os itens voltam como atividades novas; o projeto é escolhido lá.
 - **Editar / Excluir**: quem anotou o item ou o Admin.
+- **Puxar do Backlog sem projeto** (dentro de cada projeto: uma faixa fina embaixo do título da tela do projeto — *7 atividades esperando no Backlog sem projeto · Puxar para este projeto* — e um botão no quadro *Backlog do projeto* do Roadmap): mostra quantos itens estão esperando e some quando não há nenhum ou quando você não participa do projeto. Abre a lista com busca e caixinhas (a setinha abre a descrição); **Puxar N para este projeto** transforma os marcados em tarefas no backlog daquele projeto, com o código dele (mesma regra do Mandar para projeto).
 
 #### Bugs (card fixo em Projetos → `/bugs`) *(local)*
 
