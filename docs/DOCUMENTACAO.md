@@ -319,6 +319,17 @@ Para atividades que ainda não têm projeto (muitas vêm da reunião do planning
 - **Puxar para o planning** (só Admin, com um planning em preparação): os itens voltam como atividades novas; o projeto é escolhido lá.
 - **Editar / Excluir**: quem anotou o item ou o Admin.
 
+#### Semana do time (botão flutuante) *(local)*
+
+Botão no canto de baixo, à direita, em todas as telas e para **todo mundo** (menos na tela do Planning): círculo de progresso + *Semana do time* + concluídas/total (ex. 3/12). Abre um painel lateral (tela cheia no celular) com **todas as atividades do planning da semana de hoje**:
+
+- Semana e situação (*Em andamento*, *Em preparação* ou *Fechada*), barra de progresso geral, horas apontadas × planejadas e o objetivo da semana.
+- Filtros por status com a contagem (impedidas em vermelho), busca por título, código, projeto ou pessoa, e agrupamento **por pessoa** ou **por projeto** — cada grupo com a sua barra; dentro do grupo, impedidas e em andamento primeiro, concluídas no fim (riscadas).
+- Cada linha: status, código, **título**, projeto (ou responsável) e tempo. Quem é do projeto (ou Admin) clica e abre a tarefa no Roadmap; quem não é vê a linha com cadeado (só leitura).
+- Setas ‹ › para ver as semanas anteriores (fechadas).
+- **Sempre a semana de hoje** (horário de Brasília): se o planning dela ainda está em preparação, aparecem as atividades que vão entrar (as já existentes com o status real; as novas marcadas *nova*, sem código). Sem planning na semana, mostra o planning em andamento mais recente.
+- Só o básico aparece para todos (código, título, status, responsável, projeto, prioridade, tempos); descrição, comentários e anexos continuam só para quem é do projeto. Atualiza a cada minuto com o painel aberto.
+
 #### Automação IA (`/automacao-ia`)
 
 Tela de instruções para ligar o assistente de IA (Claude Code, Cursor etc.) ao SprintFlow:
@@ -765,6 +776,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 ### Anexo — em andamento
 
 - **Backlog sem projeto + Trocar semana + Excluir usuário sem perder dados** (migration `20261221000000_backlog_sem_projeto.sql`, rollback em `supabase/rollbacks/`; **republicar `admin-users`**). Tabela `inbox_items` (todos leem; insere quem está logado; edita/exclui quem criou ou Admin). Funções: `send_drafts_to_inbox` e `pull_inbox_to_planning` (Admin), `move_inbox_item_to_project` (Admin, dono ou membro — `can_use_project`), `create_project_from_inbox`, `move_planning_week` (Admin, planning em preparação, recalcula `previous_planning_id` e as pendências) e `transfer_user_data(_from, _to)` (só `service_role`: passa toda coluna uuid do schema public com o id da conta, menos `user_roles`; repetidas são descartadas). Tela: `src/pages/InboxPage.tsx`, `src/lib/inbox.ts`, `ChangeWeekDialog`, botão no grupo *Projeto a definir* do `DraftsStep`, `upcomingWeeks` só oferece a semana atual na segunda e na terça. Scripts de dados de uma vez só em `supabase/scripts/` (planning de teste e contas antigas).
+- **Semana do time** (migration `20261222000000_semana_do_time.sql`, rollback em `supabase/rollbacks/`; não altera dados). Funções `team_today()` (data de Brasília), `team_weeks()` (semanas em andamento/fechadas + a de hoje em preparação) e `team_week(_planning_id)` (sem id = semana de hoje; tarefas da sprint da semana, ou as atividades incluídas do planning em preparação; `can_open` = Admin, dono ou membro). Tela: `src/components/TeamWeekButton.tsx` (lazy no `AppLayout`), `TeamWeekPanel.tsx`, `src/lib/team-week.ts` (+ `src/test/team-week.test.ts`). O aviso de gravação (`RecordingPill`) subiu para ficar acima do botão.
 
 **Mudanças locais, ainda não commitadas na `main`:**
 

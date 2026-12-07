@@ -1,0 +1,122 @@
+import { supabase } from "@/integrations/supabase/client";
+import { taskKey } from "@/lib/task-key";
+import { personName } from "@/lib/team-metrics";
+import { fold } from "@/lib/transcript";
+
+/**
+ * Semana do time: o andamento das atividades do planning, visível para todo mundo.
+ * O banco devolve só o básico de cada tarefa (sem descrição, comentários nem anexos).
+ */
+export type TeamTask = {
+  id: string;
+  task_number: number | null;
+  task_prefix: string | null;
+  title: string;
+  status: string;
+  priority: string;
+  project_id: string | null;
+  project_name: string | null;
+  assignee_id: string | null;
+  assignee_email: string | null;
+  assignee_display_name: string | null;
+  assignee_avatar_url: string | null;
+  estimated_minutes: number | null;
+  actual_minutes: number | null;
+  completed_at: string | null;
+  /** A pessoa logada é do projeto (ou Admin): pode abrir a tarefa completa. */
+  can_open: boolean;
+};
+
+export type TeamWeek = {
+  id: string;
+  week_start: string;
+  week_end: string;
+  /** preparing = o Admin ainda vai finalizar; as atividades novas ainda não têm código. */
+  status: "preparing" | "active" | "closed";
+  notes: string | null;
+  tasks: TeamTask[];
+};
+
+export type TeamWeekOption = { id: string; week_start: string; week_end: string; status: string };
+
+export async function fetchTeamWeeks(): Promise<TeamWeekOption[]> {
+  const { data, error } = await supabase.rpc("team_weeks");
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Sem id: a semana em andamento. null = nenhuma semana para mostrar. */
+export async function fetchTeamWeek(planningId: string | null): Promise<TeamWeek | null> {
+  const { data, error } = await supabase.rpc("team_week", { _planning_id: planningId });
+  if (error) throw error;
+  return (data as unknown as TeamWeek | null) ?? null;
+}
+
+export type StatusFilter = "all" | "backlog" | "in_progress" | "testing" | "blocked" | "done";
+export type GroupBy = "person" | "project";
+
+export const statusFilters: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "Todas" },
+  { value: "backlog", label: "A fazer" },
+  { value: "in_progress", label: "Fazendo" },
+  { value: "testing", label: "Testando" },
+  { value: "blocked", label: "Impedidas" },
+  { value: "done", label: "Concluídas" },
+];
+
+export const teamTaskKey = (t: TeamTask) => taskKey(t.task_prefix, t.task_number);
+
+export const assigneeName = (t: TeamTask) => t.assignee_display_name?.trim() || personName(t.assignee_email);
+
+export type Progress = { done: number; total: number; doneMinutes: number; plannedMinutes: number; percent: number };
+
+export function progressOf(tasks: TeamTask[]): Progress {
+  const done = tasks.filter((t) => t.status === "done").length;
+  const plannedMinutes = tasks.reduce((s, t) => s + (t.estimated_minutes ?? 0), 0);
+  const doneMinutes = tasks.reduce((s, t) => s + (t.actual_minutes ?? 0), 0);
+  return { done, total: tasks.length, doneMinutes, plannedMinutes, percent: tasks.length ? Math.round((done / tasks.length) * 100) : 0 };
+}
+
+/** Busca no código, no título, no projeto e no responsável, sem diferenciar acento nem maiúscula. */
+export function filterTasks(tasks: TeamTask[], status: StatusFilter, search: string) {
+  const q = fold(search.trim());
+  return tasks.filter((t) => {
+    if (status !== "all" && t.status !== status) return false;
+    if (!q) return true;
+    return [teamTaskKey(t) ?? "", t.title, t.project_name ?? "", assigneeName(t)].some((v) => fold(v).includes(q));
+  });
+}
+
+/** Ordem dentro do grupo: impedidas, fazendo, testando, a fazer e por último concluídas. */
+const statusRank: Record<string, number> = { blocked: 0, in_progress: 1, testing: 2, backlog: 3, done: 4 };
+
+export type TaskGroup = { key: string; label: string; avatarUrl?: string | null; tasks: TeamTask[]; progress: Progress };
+
+export function groupTasks(tasks: TeamTask[], by: GroupBy): TaskGroup[] {
+  const map = new Map<string, { label: string; avatarUrl?: string | null; tasks: TeamTask[] }>();
+  for (const t of tasks) {
+    const key = by === "person" ? t.assignee_id ?? "none" : t.project_id ?? "none";
+    const label = by === "person" ? (t.assignee_id ? assigneeName(t) : "Sem responsável") : t.project_name ?? "Sem projeto";
+    const g = map.get(key) ?? { label, avatarUrl: by === "person" ? t.assignee_avatar_url : undefined, tasks: [] };
+    g.tasks.push(t);
+    map.set(key, g);
+  }
+  return [...map.entries()]
+    .map(([key, g]) => ({
+      key,
+      label: g.label,
+      avatarUrl: g.avatarUrl,
+      tasks: [...g.tasks].sort((a, b) => (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9) || (a.task_number ?? 0) - (b.task_number ?? 0)),
+      progress: progressOf(g.tasks),
+    }))
+    .sort((a, b) => (a.key === "none" ? 1 : b.key === "none" ? -1 : a.label.localeCompare(b.label, "pt-BR")));
+}
+
+/** "1h30", "45min", "2h". */
+export function formatMinutes(min: number | null | undefined) {
+  const m = Math.max(0, Math.round(min ?? 0));
+  if (m < 60) return `${m}min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h}h${String(r).padStart(2, "0")}` : `${h}h`;
+}

@@ -1459,6 +1459,19 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      team_weeks: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          week_start: string
+          week_end: string
+          status: string
+        }[]
+      }
+      team_week: {
+        Args: { _planning_id?: string | null }
+        Returns: Json
+      }
       closed_week_of_sprint: {
         Args: { _sprint_id: string }
         Returns: string

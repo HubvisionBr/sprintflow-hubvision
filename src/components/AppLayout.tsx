@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { rememberLastProject } from "@/lib/last-project";
 
 // Aviso de gravação da reunião em andamento (só o Admin grava; carrega à parte).
+const TeamWeekButton = lazy(() => import("@/components/TeamWeekButton").then((m) => ({ default: m.TeamWeekButton })));
 const RecordingPill = lazy(() => import("@/components/planning/RecordingPill").then((m) => ({ default: m.RecordingPill })));
 
 type NavItem = {
@@ -236,6 +237,11 @@ export function AppLayout({
           <div className="mx-auto w-full max-w-[1600px] animate-fade-in px-4 pb-10 pt-2 sm:px-6 md:pt-4 lg:px-8">{children}</div>
         )}
       </main>
+      {user && (
+        <Suspense fallback={null}>
+          <TeamWeekButton />
+        </Suspense>
+      )}
       {isAdmin && (
         <Suspense fallback={null}>
           <RecordingPill />
