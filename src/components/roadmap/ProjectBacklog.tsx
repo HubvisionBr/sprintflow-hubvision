@@ -7,6 +7,7 @@ import {
   priorityColors,
   priorityLabels,
   taskTypeColors,
+  BugBadge,
 } from "@/lib/task-constants";
 
 type Item = {
@@ -15,6 +16,7 @@ type Item = {
   description?: string | null;
   priority: string;
   task_type: string | null;
+  kind?: string | null;
   estimated_hours: number | null;
 };
 
@@ -79,6 +81,7 @@ export function ProjectBacklog({ items, onCreate, onOpenTask, onPlan }: Props) {
               >
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-medium truncate">{i.title}</span>
+                  <BugBadge kind={i.kind} />
                   {i.task_type && (
                     <span className={cn("text-xs font-bold px-1.5 py-0.5 rounded", taskTypeColors[i.task_type])}>
                       {i.task_type}

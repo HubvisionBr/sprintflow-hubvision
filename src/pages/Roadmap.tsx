@@ -146,6 +146,7 @@ export default function Roadmap() {
           priority: draft.priority,
           difficulty_level: draft.difficulty_level,
           task_type: draft.task_type === "none" ? null : draft.task_type,
+          kind: draft.kind === "bug" ? "bug" : "task",
           project_id: projectId,
           user_id: user.id,
           sprint_id: null,

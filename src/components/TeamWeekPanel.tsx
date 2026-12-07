@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, Lock, Search, Users } from "lucide-react";
+import { AlertTriangle, Bug, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, Lock, Search, Users } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -71,6 +71,9 @@ function TaskRow({ task, groupBy, onOpen }: { task: TeamTask; groupBy: GroupBy; 
       <span className="min-w-0 flex-1">
         <span className={cn("block text-sm leading-snug", task.status === "done" && "text-muted-foreground line-through decoration-muted-foreground/40")}>
           {key && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{key}</span>}
+          {task.kind === "bug" && (
+            <Bug className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-destructive" aria-label="Bug" />
+          )}
           {task.title}
         </span>
         <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">

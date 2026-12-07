@@ -14,6 +14,8 @@ export type TeamTask = {
   title: string;
   status: string;
   priority: string;
+  /** "bug" = correção de erro (depois da migration de bugs). */
+  kind?: string | null;
   project_id: string | null;
   project_name: string | null;
   assignee_id: string | null;

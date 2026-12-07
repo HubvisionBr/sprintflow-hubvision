@@ -20,6 +20,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  *       "status": "backlog" | "in_progress" | "testing" | "done",
  *       "priority": "low" | "medium" | "high" | "critical",
  *       "task_type": "BE" | "FE" | "DB" | "N8N",
+ *       "kind": "task" | "bug",       // opcional; "bug" = correção de erro (padrão "task")
  *       "difficulty_level": "easy" | "medium" | "hard",
  *       "estimated_minutes": number,  // minutos inteiros (preferido)
  *       "actual_minutes": number,     // minutos inteiros; obrigatório se status = "done"
@@ -49,6 +50,7 @@ const VALID_STATUS = ["backlog", "in_progress", "testing", "done"];
 const VALID_PRIORITY = ["low", "medium", "high", "critical"];
 const VALID_TASK_TYPE = ["BE", "FE", "DB", "N8N"];
 const VALID_DIFFICULTY = ["easy", "medium", "hard"];
+const VALID_KIND = ["task", "bug"];
 
 type TaskInput = {
   title?: string;
@@ -56,6 +58,7 @@ type TaskInput = {
   status?: string;
   priority?: string;
   task_type?: string;
+  kind?: string;
   difficulty_level?: string;
   estimated_hours?: number;
   actual_hours?: number;
@@ -230,6 +233,7 @@ Deno.serve(async (req) => {
     const priorityNorm = normalize(task.priority, VALID_PRIORITY);
     const taskTypeNorm = normalize(task.task_type, VALID_TASK_TYPE);
     const difficultyNorm = normalize(task.difficulty_level, VALID_DIFFICULTY);
+    const kindNorm = normalize(task.kind, VALID_KIND);
 
     const effectiveStatus = statusNorm ?? existing?.status ?? "backlog";
     const transitioningToDone = effectiveStatus === "done" && existing?.status !== "done";
@@ -257,6 +261,7 @@ Deno.serve(async (req) => {
       if (statusNorm !== undefined) patch.status = statusNorm;
       if (priorityNorm !== undefined) patch.priority = priorityNorm;
       if (taskTypeNorm !== undefined) patch.task_type = taskTypeNorm;
+      if (kindNorm !== undefined) patch.kind = kindNorm;
       if (difficultyNorm !== undefined) patch.difficulty_level = difficultyNorm;
       if (estimatedMinutes !== undefined) patch.estimated_minutes = estimatedMinutes;
       else if (task.estimated_hours !== undefined) patch.estimated_hours = task.estimated_hours;
@@ -280,6 +285,7 @@ Deno.serve(async (req) => {
           status: statusNorm ?? "backlog",
           priority: priorityNorm ?? "medium",
           task_type: taskTypeNorm ?? null,
+          ...(kindNorm !== undefined ? { kind: kindNorm } : {}),
           difficulty_level: difficultyNorm ?? null,
           // Minutos quando vierem; senão as horas, como antes. O gatilho preenche o outro lado.
           ...(estimatedMinutes !== undefined

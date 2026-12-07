@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MyWeek } from "@/components/MyWeek";
 import { cn } from "@/lib/utils";
-import { priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
+import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays, taskKey } from "@/lib/task-key";
 import {
   blockedForLabel,
@@ -34,6 +34,7 @@ type MyTask = {
   task_number?: number | null;
   status_changed_at?: string | null;
   completed_at?: string | null;
+  kind?: string | null;
 };
 
 type Lookup = {
@@ -262,6 +263,7 @@ function Group({
                     <span className={cn("truncate text-sm font-medium", t.status === "done" && "line-through decoration-muted-foreground/50")}>
                       {t.title}
                     </span>
+                    <BugBadge kind={t.kind} compact />
                   </p>
                   <p className="mt-0.5 truncate text-xs text-muted-foreground">
                     {project?.name ?? "Sem projeto"}

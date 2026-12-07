@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { MyPendingTasks, pendingTasksQuery } from "@/components/dashboard/MyPendingTasks";
 import { HallOfFame } from "@/components/dashboard/HallOfFame";
+import { BugsProjectCard } from "@/components/bugs/BugsProjectCard";
 import { isRetiredAccount } from "@/lib/accounts";
 import { profileLabel, useProfiles, type Profile } from "@/hooks/useProfiles";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -911,11 +912,11 @@ export default function Dashboard() {
               </TabsList>
 
               <TabsContent value="active">
-                {grouped.active.length === 0 ? emptyState("ativo") : (
-                  <div className={projectGrid}>
-                    {grouped.active.map(renderCard)}
-                  </div>
-                )}
+                {/* O card Bugs fica sempre em primeiro: junta os bugs de todos os projetos. */}
+                <div className={projectGrid}>
+                  <BugsProjectCard />
+                  {grouped.active.map(renderCard)}
+                </div>
               </TabsContent>
               <TabsContent value="completed">
                 {grouped.completed.length === 0 ? emptyState("concluído") : (

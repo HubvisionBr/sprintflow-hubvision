@@ -37,6 +37,7 @@ Lança no SprintFlow o que foi feito no projeto, uma tarefa por entrega, com o t
 | `estimated_hours` | Só nas tarefas de `backlog`. |
 | `priority` | `high` para funcionalidades e correções importantes; `medium` para ajustes e documentação. |
 | `task_type` | `BE` (regras, funções, banco por trás), `FE` (telas), `DB` (migração/estrutura de dados) ou `N8N` (fluxos). Omita em análise e documentação. |
+| `kind` | `bug` quando a atividade é a **correção de um erro**; `task` (ou omita) para o resto. Bug vai no projeto onde o erro aconteceu (ex.: HoraPoint), não no SprintFlow. |
 | `difficulty_level` | `easy`, `medium` ou `hard`. |
 | `assignee_email` | O e-mail do Jean (o mesmo de `author_email`). Use o e-mail **da conta dele no SprintFlow**, que não é o corporativo; se não estiver na memória, pergunte. |
 

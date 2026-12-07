@@ -372,6 +372,7 @@ export type Database = {
           start_date: string | null
           status: string
           task_type: string | null
+          kind: string
           title: string
           updated_at: string
           user_id: string
@@ -401,6 +402,7 @@ export type Database = {
           start_date?: string | null
           status?: string
           task_type?: string | null
+          kind?: string
           title: string
           updated_at?: string
           user_id: string
@@ -430,6 +432,7 @@ export type Database = {
           start_date?: string | null
           status?: string
           task_type?: string | null
+          kind?: string
           title?: string
           updated_at?: string
           user_id?: string
@@ -1467,6 +1470,23 @@ export type Database = {
           week_end: string
           status: string
         }[]
+      }
+      report_bug: {
+        Args: {
+          _project_id: string
+          _title: string
+          _description: string | null
+          _fixed: boolean
+          _actual_minutes?: number | null
+          _assignee_id?: string | null
+          _priority?: string
+          _task_type?: string | null
+        }
+        Returns: Json
+      }
+      list_bugs: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
       }
       team_week: {
         Args: { _planning_id?: string | null }

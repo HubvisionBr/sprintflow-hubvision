@@ -42,7 +42,7 @@ type NavItem = {
 };
 
 const navItems: NavItem[] = [
-  { to: "/dashboard", label: "Projetos", icon: LayoutDashboard, contextual: false, match: ["/dashboard", "/log", "/project"] },
+  { to: "/dashboard", label: "Projetos", icon: LayoutDashboard, contextual: false, match: ["/dashboard", "/log", "/project", "/bugs"] },
   { to: "/minhas-tarefas", label: "Minhas tarefas", icon: ListChecks, contextual: false, match: ["/minhas-tarefas"] },
   { to: "/backlog-sem-projeto", label: "Backlog sem projeto", icon: Inbox, contextual: false, match: ["/backlog-sem-projeto"] },
   { to: "/visao-geral", label: "Visão geral", icon: BarChart3, contextual: false, match: ["/visao-geral", "/portfolio"] },

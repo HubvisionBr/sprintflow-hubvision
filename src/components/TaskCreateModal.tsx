@@ -28,6 +28,7 @@ import {
   Tag,
   User,
   X,
+  Bug,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -64,6 +65,8 @@ export interface NewTaskDraft {
   estimated_minutes: string;
   assignee_id: string;
   task_type: string;
+  /** "task" = tarefa; "bug" = correção de erro. */
+  kind: string;
   depends_on_task_id: string | null;
 }
 
@@ -76,6 +79,7 @@ const DEFAULT_DRAFT: NewTaskDraft = {
   estimated_minutes: "",
   assignee_id: "none",
   task_type: "none",
+  kind: "task",
   depends_on_task_id: null,
 };
 
@@ -364,7 +368,38 @@ export function TaskCreateModal({
             </div>
 
             <div className="space-y-1.5">
-              <FieldLabel icon={Tag}>Tipo</FieldLabel>
+              <FieldLabel icon={Tag}>Tarefa ou bug</FieldLabel>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Tarefa ou bug">
+                {(
+                  [
+                    ["task", "Tarefa", null],
+                    ["bug", "Bug", Bug],
+                  ] as const
+                ).map(([value, label, icon]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={draft.kind === value}
+                    onClick={() => setDraft({ ...draft, kind: value })}
+                    className={cn(
+                      "flex h-10 items-center justify-center gap-1.5 rounded-md border text-sm font-medium transition-colors",
+                      draft.kind === value
+                        ? value === "bug"
+                          ? "border-destructive/50 bg-destructive/10 text-destructive"
+                          : "border-primary bg-primary/10 text-primary"
+                        : "bg-card text-muted-foreground hover:border-primary/50"
+                    )}
+                  >
+                    {icon && (() => { const Icon = icon; return <Icon className="h-4 w-4" aria-hidden />; })()}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <FieldLabel icon={Tag}>Área</FieldLabel>
               <div className="flex items-center gap-2">
                 <Select
                   value={draft.task_type}
@@ -374,7 +409,7 @@ export function TaskCreateModal({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">Sem tipo</SelectItem>
+                    <SelectItem value="none">Sem área</SelectItem>
                     {taskTypes.map((t) => (
                       <SelectItem key={t} value={t}>
                         {t}
