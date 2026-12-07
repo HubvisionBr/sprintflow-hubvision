@@ -8,6 +8,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { projectSections } from "@/lib/sections";
 import { useProject } from "@/hooks/useProject";
 import { useGoBack } from "@/hooks/useGoBack";
 import { ProjectPicker } from "@/components/ProjectPicker";
@@ -245,6 +247,7 @@ export default function Roadmap() {
           description="Roadmap e desempenho do projeto"
           onBack={goBack}
         />
+        {projectId && <SectionNav items={projectSections(projectId)} label="Telas do projeto" className="-mt-2" />}
 
         {/* KPIs */}
         <ProjectKpis

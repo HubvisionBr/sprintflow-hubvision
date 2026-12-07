@@ -5,6 +5,8 @@ import { AlertTriangle, CalendarCheck, CalendarClock, CheckCircle2, ClipboardLis
 import { toast } from "sonner";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { planningSections } from "@/lib/sections";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -87,10 +89,13 @@ export default function Planning() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <PageHeader
-          title="Planning semanal"
-          description="Monte as atividades da semana, decida o que fica da semana anterior e confira a carga de cada pessoa."
-        />
+        <div className="space-y-4">
+          <PageHeader
+            title="Planning"
+            description="Monte as atividades da semana, decida o que fica da semana anterior e confira a carga de cada pessoa."
+          />
+          <SectionNav items={planningSections} label="Planning" />
+        </div>
 
         {isError ? (
           <Card className="p-6 text-center text-sm text-destructive">

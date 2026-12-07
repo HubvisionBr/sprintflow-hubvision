@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Fragment, Suspense, lazy, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link, useLocation } from "react-router-dom";
@@ -11,21 +11,17 @@ import { NotificationBell } from "@/components/NotificationBell";
 import {
   LayoutDashboard,
   BarChart3,
-  Map,
   Zap,
   LogOut,
   Flame,
-  Shield,
-  Bot,
-  Activity,
   ListChecks,
-  History,
   CalendarCheck,
-  Inbox,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { rememberLastProject } from "@/lib/last-project";
+import { pathMatches, reportSections, sectionMatches, settingsSections } from "@/lib/sections";
 
 // Aviso de gravação da reunião em andamento (só o Admin grava; carrega à parte).
 const TeamWeekButton = lazy(() => import("@/components/TeamWeekButton").then((m) => ({ default: m.TeamWeekButton })));
@@ -35,26 +31,61 @@ type NavItem = {
   to: string;
   label: string;
   icon: LucideIcon;
-  /** Leva o projeto atual junto na URL. */
-  contextual: boolean;
-  /** Rotas que mantêm este item marcado como tela atual. */
-  match: string[];
+  /** A tela atual pertence a este item? (recebe o caminho e a busca da URL) */
+  match: (pathname: string, search: URLSearchParams) => boolean;
+  /** Fica no pé do menu, separado dos outros. */
+  footer?: boolean;
 };
 
-const navItems: NavItem[] = [
-  { to: "/dashboard", label: "Projetos", icon: LayoutDashboard, contextual: false, match: ["/dashboard", "/log", "/project", "/bugs"] },
-  { to: "/minhas-tarefas", label: "Minhas tarefas", icon: ListChecks, contextual: false, match: ["/minhas-tarefas"] },
-  { to: "/backlog-sem-projeto", label: "Backlog sem projeto", icon: Inbox, contextual: false, match: ["/backlog-sem-projeto"] },
-  { to: "/visao-geral", label: "Visão geral", icon: BarChart3, contextual: false, match: ["/visao-geral", "/portfolio"] },
-  { to: "/metricas", label: "Métricas", icon: Activity, contextual: false, match: ["/metricas"] },
-  { to: "/sprints", label: "Sprints", icon: Zap, contextual: true, match: ["/sprints", "/sprint-board"] },
-  { to: "/roadmap", label: "Roadmap", icon: Map, contextual: true, match: ["/roadmap"] },
-  { to: "/movimentacoes", label: "Movimentações", icon: History, contextual: false, match: ["/movimentacoes"] },
-  { to: "/automacao-ia", label: "Automação IA", icon: Bot, contextual: false, match: ["/automacao-ia"] },
-];
+// Sprints e Roadmap de um projeto são telas de dentro dele (abas no topo do projeto);
+// sem projeto, /sprints e /sprint-board são as Sprints da equipe.
+const insideProject = (pathname: string, search: URLSearchParams) =>
+  pathMatches(pathname, ["/roadmap"]) ||
+  (pathMatches(pathname, ["/sprints", "/sprint-board"]) && !!search.get("project"));
+const teamSprints = (pathname: string, search: URLSearchParams) =>
+  pathMatches(pathname, ["/sprints", "/sprint-board"]) && !search.get("project");
 
-const adminItem: NavItem = { to: "/admin", label: "Usuários", icon: Shield, contextual: false, match: ["/admin"] };
-const planningItem: NavItem = { to: "/planning", label: "Planning", icon: CalendarCheck, contextual: false, match: ["/planning"] };
+const projectsItem: NavItem = {
+  to: "/dashboard",
+  label: "Projetos",
+  icon: LayoutDashboard,
+  match: (p, q) => pathMatches(p, ["/dashboard", "/log", "/project", "/bugs", "/backlog-sem-projeto"]) || insideProject(p, q),
+};
+const myTasksItem: NavItem = {
+  to: "/minhas-tarefas",
+  label: "Minhas tarefas",
+  icon: ListChecks,
+  match: (p) => pathMatches(p, ["/minhas-tarefas"]),
+};
+// O Admin vê o Planning (com as Sprints da equipe numa aba); os outros, só as Sprints da equipe.
+const planningItem: NavItem = {
+  to: "/planning",
+  label: "Planning",
+  icon: CalendarCheck,
+  match: (p, q) => pathMatches(p, ["/planning"]) || teamSprints(p, q),
+};
+const teamSprintsItem: NavItem = {
+  to: "/sprints",
+  label: "Sprints da equipe",
+  icon: Zap,
+  match: teamSprints,
+};
+const reportsItem: NavItem = {
+  to: "/visao-geral",
+  label: "Relatórios",
+  icon: BarChart3,
+  match: (p) => reportSections.some((s) => sectionMatches(s, p)),
+};
+const settingsItem = (isAdmin: boolean): NavItem => {
+  const sections = settingsSections(isAdmin);
+  return {
+    to: sections[0].to,
+    label: "Configurações",
+    icon: Settings,
+    match: (p) => pathMatches(p, ["/configuracoes"]) || sections.some((s) => sectionMatches(s, p)),
+    footer: true,
+  };
+};
 
 // Ícones flutuantes, sem caixa nem fundo. Com o mouse em qualquer ponto da coluna (grupo
 // "rail") todos os nomes aparecem ao lado, menores e em tom apagado; o item sob o ponteiro
@@ -104,15 +135,15 @@ export function AppLayout({
     if (urlProject && !isLogRoute) rememberLastProject(urlProject);
   }, [urlProject, isLogRoute]);
 
-  // Sprints e Roadmap só carregam um projeto enquanto você está dentro dele.
-  // Fora de um projeto, os dois abrem o seletor de projetos.
-  const projectId = isLogRoute ? null : urlProject;
-  const buildHref = (item: NavItem) =>
-    item.contextual && projectId ? `${item.to}?project=${projectId}` : item.to;
-
-  const items = isAdmin ? [navItems[0], planningItem, ...navItems.slice(1), adminItem] : navItems;
-  const isActive = (item: NavItem) =>
-    item.match.some((m) => location.pathname === m || location.pathname.startsWith(`${m}/`));
+  const items: NavItem[] = [
+    projectsItem,
+    myTasksItem,
+    isAdmin ? planningItem : teamSprintsItem,
+    reportsItem,
+    settingsItem(!!isAdmin),
+  ];
+  const search = new URLSearchParams(location.search);
+  const isActive = (item: NavItem) => item.match(location.pathname, search);
 
   const me = useProfileIndex().get(user?.id ?? "");
   const [profileOpen, setProfileOpen] = useState(false);
@@ -216,9 +247,12 @@ export function AppLayout({
           const active = isActive(item);
           const Icon = item.icon;
           return (
+            <Fragment key={item.label}>
+            {item.footer && (
+              <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-border md:mx-0 md:my-1 md:h-px md:w-6" />
+            )}
             <Link
-              key={item.to}
-              to={buildHref(item)}
+              to={item.to}
               aria-label={item.label}
               aria-current={active ? "page" : undefined}
               className={cn(railItem, active && "text-primary hover:text-primary focus-visible:text-primary")}
@@ -226,6 +260,7 @@ export function AppLayout({
               <Icon className="h-5 w-5" />
               <span className={cn(railLabel, active && "text-primary/70 group-hover:text-primary")}>{item.label}</span>
             </Link>
+            </Fragment>
           );
         })}
       </nav>

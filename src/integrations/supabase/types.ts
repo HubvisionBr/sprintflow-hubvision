@@ -167,6 +167,35 @@ export type Database = {
           },
         ]
       }
+      project_pins: {
+        Row: {
+          created_at: string
+          position: number
+          project_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          position?: number
+          project_id: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          position?: number
+          project_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_pins_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           task_prefix: string | null
@@ -1464,6 +1493,24 @@ export type Database = {
       my_week: {
         Args: Record<PropertyKey, never>
         Returns: Json
+      }
+      set_project_pins: {
+        Args: { _project_ids: string[] }
+        Returns: undefined
+      }
+      project_card_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          project_id: string
+          open_count: number
+          overdue_count: number
+          blocked_count: number
+          last_activity: string | null
+          sprint_id: string | null
+          sprint_title: string | null
+          sprint_done: number
+          sprint_total: number
+        }[]
       }
       my_planned_drafts: {
         Args: Record<PropertyKey, never>

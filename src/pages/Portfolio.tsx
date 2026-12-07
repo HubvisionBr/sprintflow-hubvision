@@ -46,6 +46,8 @@ import { useWorkTimeUnit } from "@/hooks/useWorkTimeUnit";
 import { formatWorkTime, workedMinutes } from "@/lib/work-time";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { reportSections } from "@/lib/sections";
 import { healthFromScore } from "@/lib/roadmap-metrics";
 import {
   ProjectsComparisonTable,
@@ -371,9 +373,10 @@ export default function Portfolio() {
   return (
     <AppLayout>
       <div className="space-y-6">
+        <div className="space-y-4">
         <PageHeader
-          title="Visão geral"
-          description="Desempenho consolidado de todos os projetos do workspace."
+          title="Relatórios"
+          description="Visão geral: desempenho consolidado de todos os projetos."
           actions={
             <>
           <div className="no-print flex flex-wrap items-center gap-2">
@@ -451,6 +454,8 @@ export default function Portfolio() {
             </>
           }
         />
+        <SectionNav items={reportSections} label="Relatórios" />
+        </div>
 
         {rowsError || kpisError ? (
           <Card className="p-6 text-center text-sm text-destructive">

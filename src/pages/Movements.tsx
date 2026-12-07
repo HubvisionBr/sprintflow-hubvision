@@ -5,6 +5,8 @@ import { ArrowUpRight, FilterX, History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { reportSections } from "@/lib/sections";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PeriodFilter } from "@/components/DatePicker";
@@ -120,10 +122,13 @@ export default function Movements() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <PageHeader
-          title="Movimentações"
-          description="Tudo o que aconteceu com as tarefas: quem mudou, o quê, quando e por quê."
-        />
+        <div className="space-y-4">
+          <PageHeader
+            title="Relatórios"
+            description="Movimentações: tudo o que aconteceu com as tarefas — quem mudou, o quê, quando e por quê."
+          />
+          <SectionNav items={reportSections} label="Relatórios" />
+        </div>
 
         <Card className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-7">
           <div className="space-y-1.5 lg:col-span-2">
