@@ -5,6 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { projectSections } from "@/lib/sections";
+import { PullFromInboxButton } from "@/components/inbox/PullFromInbox";
 import { CompleteSprintDialog, type SprintToClose } from "@/components/CompleteSprintDialog";
 import { SprintTrophies } from "@/components/SprintTrophies";
 import { useProject } from "@/hooks/useProject";
@@ -389,9 +392,6 @@ export default function Sprints() {
                 </Select>
               </div>
 
-              <Button variant="outline" className="h-10" onClick={() => navigate("/sprints")}>
-                <Users className="mr-2 h-4 w-4" /> Sprints da equipe
-              </Button>
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogTrigger asChild>
                   <Button>
@@ -453,6 +453,9 @@ export default function Sprints() {
             </>
           }
         />
+        {projectId && <SectionNav items={projectSections(projectId)} label="Telas do projeto" className="-mt-2" />}
+
+        <PullFromInboxButton variant="banner" projectId={projectId} projectName={project?.name ?? "este projeto"} />
 
         {isLoading ? (
           <div className="text-sm text-muted-foreground">Carregando...</div>

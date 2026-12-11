@@ -6,6 +6,8 @@ import { CalendarRange, CheckCircle2, MoreVertical, Pencil, Plus, Search, Trash2
 import { supabase } from "@/integrations/supabase/client";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { planningSections } from "@/lib/sections";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,9 +119,10 @@ export default function TeamSprints() {
   return (
     <AppLayout>
       <div className="space-y-6">
+        <div className="space-y-4">
         <PageHeader
-          title="Sprints da equipe"
-          description="Cada sprint reúne um ou mais projetos. Abra uma sprint para ver os projetos e as tarefas dela."
+          title={isAdmin ? "Planning" : "Sprints da equipe"}
+          description={`${isAdmin ? "Sprints da equipe: c" : "C"}ada sprint reúne um ou mais projetos. Abra uma sprint para ver os projetos e as tarefas dela.`}
           actions={
             <Button
               onClick={() => {
@@ -131,6 +134,9 @@ export default function TeamSprints() {
             </Button>
           }
         />
+        {/* O Admin chega aqui pelo Planning; os outros, pelo item "Sprints da equipe" do menu. */}
+        {isAdmin && <SectionNav items={planningSections} label="Planning" />}
+        </div>
 
         <TeamSprintsOverview
           openSprints={openSprints}

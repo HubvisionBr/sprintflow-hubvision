@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Ban, ClipboardList, Hourglass, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BugBadge } from "@/lib/task-constants";
 
 export interface KanbanItem {
   id: string;
@@ -8,6 +9,8 @@ export interface KanbanItem {
   subtitle?: string;
   badge?: { label: string; className?: string };
   tag?: { label: string; className?: string };
+  /** Atividade do tipo Bug: mostra o selo vermelho "Bug". */
+  bug?: boolean;
   /** Quando presente, exibe um cadeado indicando dependência não concluída. */
   blockedBy?: string;
   /** Chave legível da tarefa (ex.: PC-12). */
@@ -51,6 +54,8 @@ interface KanbanBoardProps {
   canDrop?: (item: KanbanItem, colKey: string) => boolean;
   /** Optional message shown when canDrop returns false. */
   onDropDenied?: (item: KanbanItem, colKey: string) => void;
+  /** Texto leve mostrado numa coluna sem cartões (ex.: "Nenhum bug aqui"). */
+  emptyLabel?: string;
 }
 
 export function KanbanBoard({
@@ -63,6 +68,7 @@ export function KanbanBoard({
   renderColumnFooter,
   canDrop,
   onDropDenied,
+  emptyLabel,
 }: KanbanBoardProps) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
@@ -130,6 +136,11 @@ export function KanbanBoard({
             {/* Scrollable body */}
             <div className="flex-1 min-h-0 overflow-y-auto p-3">
               <div className="flex flex-col gap-2.5">
+                {emptyLabel && colItems.length === 0 && (
+                  <p className="rounded-lg border border-dashed border-border/70 px-3 py-6 text-center text-xs text-muted-foreground">
+                    {emptyLabel}
+                  </p>
+                )}
                 {colItems.map((item) => (
                   <div
                     key={item.id}
@@ -154,13 +165,14 @@ export function KanbanBoard({
                     )}
                   >
                     <div className="pr-7">
-                      {(item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
+                      {(item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
                         <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                           {item.keyLabel && (
                             <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
                               {item.keyLabel}
                             </span>
                           )}
+                          {item.bug && <BugBadge kind="bug" />}
                           {item.tag && (
                             <span
                               className={cn(

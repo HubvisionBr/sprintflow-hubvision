@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { settingsSections } from "@/lib/sections";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -99,13 +102,18 @@ function CopyBlock({ label, content }: { label: string; content: string }) {
 }
 
 export default function DevTasksSync() {
+  const { data: isAdmin } = useIsAdmin();
   return (
     <AppLayout>
-      <div className="mx-auto max-w-3xl space-y-6">
-        <PageHeader
-          title="Automação com IA"
-          description="Endpoint para que assistentes de IA (Claude Code, Cursor, etc.) criem e concluam tarefas no SprintFlow direto da sua sessão de desenvolvimento, sem depender de você lembrar de cadastrar depois."
-        />
+      <div className="space-y-6">
+        <div className="space-y-4">
+          <PageHeader
+            title="Configurações"
+            description="Automação IA: assistentes de IA (Claude Code, Cursor etc.) criam e concluem tarefas no SprintFlow direto da sessão de desenvolvimento, sem depender de você cadastrar depois."
+          />
+          <SectionNav items={settingsSections(!!isAdmin)} label="Configurações" />
+        </div>
+        <div className="max-w-3xl space-y-6">
 
         <Card className="p-4 md:p-6 space-y-3">
           <h3 className="font-semibold">1. Peça a API key a um administrador</h3>
@@ -152,6 +160,7 @@ export default function DevTasksSync() {
             <li><span className="font-medium text-foreground">difficulty_level:</span> easy, medium, hard</li>
           </ul>
         </Card>
+        </div>
       </div>
     </AppLayout>
   );

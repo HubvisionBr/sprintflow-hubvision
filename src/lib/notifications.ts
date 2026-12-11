@@ -26,6 +26,17 @@ export async function markNotificationRead(id: string) {
   if (error) throw error;
 }
 
+/** Destino atual de um aviso (a tarefa ou o item sem projeto), lido direto do banco. */
+export async function fetchNotificationTarget(id: string) {
+  const { data, error } = await supabase
+    .from("notifications")
+    .select("roadmap_item_id, inbox_item_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
 export async function markAllNotificationsRead() {
   const { error } = await supabase
     .from("notifications")

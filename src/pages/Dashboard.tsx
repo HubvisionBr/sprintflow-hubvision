@@ -3,8 +3,27 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { MyPendingTasks, pendingTasksQuery } from "@/components/dashboard/MyPendingTasks";
 import { HallOfFame } from "@/components/dashboard/HallOfFame";
+import { BugsProjectCard } from "@/components/bugs/BugsProjectCard";
+import { InboxProjectCard } from "@/components/dashboard/InboxProjectCard";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import {
+  emptyFilters,
+  fetchProjectPins,
+  fetchProjectStats,
+  filterProjects,
+  hasFilters,
+  lastTouched,
+  movePin,
+  pinnedInOrder,
+  saveProjectPins,
+  shiftPin,
+  sortProjects,
+  togglePin,
+  type ProjectFilters,
+  type ProjectSort,
+} from "@/lib/project-pins";
+import { MyPendingTasks, pendingTasksQuery } from "@/components/dashboard/MyPendingTasks";
 import { isRetiredAccount } from "@/lib/accounts";
 import { profileLabel, useProfiles, type Profile } from "@/hooks/useProfiles";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -54,7 +73,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   FolderKanban,
   Plus,
-  CalendarDays,
   MoreVertical,
   Pencil,
   Trash2,
@@ -62,9 +80,15 @@ import {
   CheckCircle2,
   PauseCircle,
   RotateCcw,
-  Clock,
-  UserRound,
   ListChecks,
+  Star,
+  Search,
+  X,
+  Zap,
+  Ban,
+  CalendarClock,
+  ArrowLeft,
+  ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -72,7 +96,7 @@ import { ptBR } from "date-fns/locale";
 import { notifyError } from "@/lib/errors";
 import { projectSchema, firstZodMessage } from "@/lib/validation";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
-import { formatRelativeTime } from "@/lib/utils";
+import { cn, formatRelativeTime } from "@/lib/utils";
 
 type ProjectMember = {
   user_id: string;
@@ -118,8 +142,17 @@ export default function Dashboard() {
   const debouncedSearch = useDebouncedValue(memberSearch, 350);
   const [editing, setEditing] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState<Project | null>(null);
+  const { data: isAdmin } = useIsAdmin();
+
+  // Filtro: só a busca. Os demais filtros saíram e deram lugar a "Minhas pendências".
+  const [search, setSearch] = useState("");
+  const sort: ProjectSort = "recent";
+  const filters: ProjectFilters = { search, scope: "all", kind: "all", attention: false };
+  const filtering = hasFilters(filters, "all");
+  const clearFilters = () => setSearch(emptyFilters("all").search);
+
+  // Minhas pendências: busca junto com a tela, para o botão já mostrar o total e o painel abrir na hora.
   const [pendingOpen, setPendingOpen] = useState(false);
-  // Busca as pendências junto com a tela, para o painel abrir na hora e o botão já mostrar o total.
   const { data: pendingTasks } = useQuery(pendingTasksQuery(user?.id));
 
   // Profiles visible to me (myself + members of my shared projects) — used for avatar labels
@@ -148,72 +181,53 @@ export default function Dashboard() {
     },
   });
 
-  // Responsável designado = usuário com mais tarefas atribuídas no projeto
-  const { data: assignments = [] } = useQuery({
-    queryKey: ["project-assignments"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("roadmap_items")
-        .select("project_id, assignee_id")
-        .not("assignee_id", "is", null)
-        .not("project_id", "is", null);
-      if (error) throw error;
-      return (data ?? []) as { project_id: string; assignee_id: string }[];
+  // Números de cada card (abertas, atrasadas, impedidas, sprint em andamento, último
+  // movimento) numa consulta só no banco. Sem a migration, os cards ficam sem os números.
+  const statsQuery = useQuery({
+    queryKey: ["project-card-stats"],
+    queryFn: fetchProjectStats,
+    meta: { silent: true },
+    retry: false,
+  });
+  const stats = useMemo(
+    () => new Map((statsQuery.data ?? []).map((st) => [st.project_id, st])),
+    [statsQuery.data]
+  );
+  const lastTouchedAt = (p: Project) => lastTouched(p, stats.get(p.id));
+
+  // Projetos fixados da pessoa (em qualquer computador). Sem a migration, a estrela some.
+  const pinsKey = ["project-pins", user?.id];
+  const pinsQuery = useQuery({
+    queryKey: pinsKey,
+    queryFn: fetchProjectPins,
+    enabled: !!user?.id,
+    meta: { silent: true },
+    retry: false,
+  });
+  const pinsAvailable = pinsQuery.isSuccess;
+  const pins = pinsQuery.data ?? [];
+  const savePins = useMutation({
+    mutationFn: saveProjectPins,
+    // Muda na hora; se o banco recusar, volta como estava.
+    onMutate: async (ids: string[]) => {
+      await queryClient.cancelQueries({ queryKey: pinsKey });
+      const previous = queryClient.getQueryData<string[]>(pinsKey);
+      queryClient.setQueryData(pinsKey, ids);
+      return { previous };
     },
+    onError: (e, _ids, ctx) => {
+      queryClient.setQueryData(pinsKey, ctx?.previous);
+      notifyError(e, "Não foi possível salvar os projetos fixados.");
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: pinsKey }),
   });
 
-  // Última atividade real do projeto = maior updated_at entre suas tarefas
-  const { data: taskTouches = [] } = useQuery({
-    queryKey: ["project-task-touches"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("roadmap_items")
-        .select("project_id, updated_at")
-        .not("project_id", "is", null);
-      if (error) throw error;
-      return (data ?? []) as { project_id: string; updated_at: string }[];
-    },
-  });
-
-  const lastActivityByProject = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const t of taskTouches) {
-      if (!t.updated_at) continue;
-      const cur = map.get(t.project_id);
-      if (!cur || new Date(t.updated_at) > new Date(cur)) map.set(t.project_id, t.updated_at);
-    }
-    return map;
-  }, [taskTouches]);
-
-  const lastTouchedAt = (p: Project) => {
-    const task = lastActivityByProject.get(p.id);
-    if (!p.updated_at) return task ?? null;
-    if (!task) return p.updated_at;
-    return new Date(task) > new Date(p.updated_at) ? task : p.updated_at;
-  };
-
+  // Arrastar um fixado para mudar a ordem.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
   // Índice O(1) em vez de varrer a lista de perfis a cada avatar renderizado
   const profileIndex = useMemo(() => new Map(profiles.map((p) => [p.id, p])), [profiles]);
   const profileById = (uid: string) => profileIndex.get(uid);
-
-
-  const ownerByProject = useMemo(() => {
-    const counts = new Map<string, Map<string, number>>();
-    for (const a of assignments) {
-      const inner = counts.get(a.project_id) ?? new Map<string, number>();
-      inner.set(a.assignee_id, (inner.get(a.assignee_id) ?? 0) + 1);
-      counts.set(a.project_id, inner);
-    }
-    const result = new Map<string, { userId: string; count: number }>();
-    counts.forEach((inner, projectId) => {
-      let best: { userId: string; count: number } | null = null;
-      inner.forEach((count, userId) => {
-        if (!best || count > best.count) best = { userId, count };
-      });
-      if (best) result.set(projectId, best);
-    });
-    return result;
-  }, [assignments]);
 
 
   const mascotCount = useMascotCount();
@@ -439,25 +453,9 @@ export default function Dashboard() {
   };
 
 
-  return (
-    <AppLayout>
-        <PageHeader
-          className="mb-6"
-          title="Meus projetos"
-          description="Abra um projeto para ver sprints, tarefas e equipe."
-          actions={
-            <>
-            <Button
-              variant="outline"
-              aria-pressed={pendingOpen}
-              onClick={() => setPendingOpen((v) => !v)}
-              className={pendingOpen ? "border-primary text-primary" : undefined}
-            >
-              <ListChecks className="mr-2 h-4 w-4" /> Minhas pendências
-              {pendingTasks && pendingTasks.length > 0 && (
-                <span className="ml-2 font-semibold tabular-nums text-primary">{pendingTasks.length}</span>
-              )}
-            </Button>
+  // Equipe e Novo projeto: ficam na linha das abas (no cabeçalho só quando não há projeto).
+  const headerActions = (
+    <>
             <Dialog>
               <DialogTrigger asChild>
                 <Button variant="outline">
@@ -636,13 +634,17 @@ export default function Dashboard() {
               </div>
             </DialogContent>
           </Dialog>
-            </>
-          }
+    </>
+  );
+
+  return (
+    <AppLayout>
+        <PageHeader
+          className="mb-6"
+          title="Meus projetos"
+          description="Fixe os projetos que você mais usa e abra um para ver as sprints e o roadmap."
+          actions={!isLoading && projects.length === 0 ? headerActions : undefined}
         />
-
-        {pendingOpen && <MyPendingTasks />}
-
-        <HallOfFame />
 
         {isLoading ? (
           <div className={projectGrid}>
@@ -667,7 +669,12 @@ export default function Dashboard() {
             suspended: projects.filter((p) => p.status === "suspended"),
           };
 
-          const renderCard = (project: Project) => {
+          const renderCard = (project: Project, inPinned = false) => {
+            const pinned = pins.includes(project.id);
+            const pinIndex = pins.indexOf(project.id);
+            const st = stats.get(project.id);
+            const touched = lastTouchedAt(project);
+            const draggable = inPinned && pinsAvailable;
             const members = (project.project_members ?? []).filter(
               (m) => !isRetiredAccount(profileById(m.user_id)?.email)
             );
@@ -684,7 +691,53 @@ export default function Dashboard() {
                       : `/sprints?project=${project.id}`
                   )
                 }
-                className={`group relative flex h-full cursor-pointer flex-col transition-colors hover:border-primary ${currentStatus !== "active" ? "bg-card/60" : ""}`}
+                draggable={draggable}
+                onDragStart={
+                  draggable
+                    ? (e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", project.id);
+                        setDragId(project.id);
+                      }
+                    : undefined
+                }
+                onDragOver={
+                  draggable
+                    ? (e) => {
+                        if (!dragId || dragId === project.id) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (dragOverId !== project.id) setDragOverId(project.id);
+                      }
+                    : undefined
+                }
+                onDragLeave={draggable ? () => setDragOverId((cur) => (cur === project.id ? null : cur)) : undefined}
+                onDrop={
+                  draggable
+                    ? (e) => {
+                        e.preventDefault();
+                        const from = dragId ?? e.dataTransfer.getData("text/plain");
+                        setDragId(null);
+                        setDragOverId(null);
+                        if (from && from !== project.id) savePins.mutate(movePin(pins, from, project.id));
+                      }
+                    : undefined
+                }
+                onDragEnd={
+                  draggable
+                    ? () => {
+                        setDragId(null);
+                        setDragOverId(null);
+                      }
+                    : undefined
+                }
+                className={cn(
+                  "group relative flex h-full cursor-pointer flex-col transition-[border-color,opacity,box-shadow] hover:border-primary",
+                  currentStatus !== "active" && "bg-card/60",
+                  draggable && "active:cursor-grabbing",
+                  dragId === project.id && "opacity-50",
+                  dragOverId === project.id && "border-primary ring-2 ring-primary/30"
+                )}
               >
                 {/* Mascote do projeto, sentado na borda de cima do cartão. Clicar nele abre a
                     escolha; o clique não pode vazar para o cartão, que abriria o projeto. */}
@@ -772,40 +825,81 @@ export default function Dashboard() {
                     <CardTitle className="font-display text-lg leading-tight line-clamp-2 break-words flex-1 min-w-0 pt-1.5">
                       {project.name}
                     </CardTitle>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                        <Button variant="ghost" size="icon" aria-label="Ações do projeto" className="h-8 w-8 -mr-2 -mt-1 shrink-0 text-muted-foreground hover:text-foreground">
-                          <MoreVertical className="h-4 w-4" />
+                    <div className="-mr-2 -mt-1 flex shrink-0 items-center">
+                      {pinsAvailable && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-pressed={pinned}
+                          aria-label={pinned ? `Desafixar ${project.name}` : `Fixar ${project.name} no topo`}
+                          title={pinned ? "Desafixar" : "Fixar no topo"}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            savePins.mutate(togglePin(pins, project.id));
+                          }}
+                          className={cn(
+                            "h-8 w-8",
+                            pinned
+                              ? "text-primary hover:text-primary"
+                              : "text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+                          )}
+                        >
+                          <Star className={cn("h-4 w-4", pinned && "fill-current")} />
                         </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" onClick={(e) => e.stopPropagation()}>
-                        <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditClick(project); }}>
-                          <Pencil className="mr-2 h-4 w-4" /> Editar projeto
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {currentStatus !== "active" && (
-                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "active" }); }}>
-                            <RotateCcw className="mr-2 h-4 w-4" /> Reativar projeto
+                      )}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                          <Button variant="ghost" size="icon" aria-label="Ações do projeto" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground">
+                            <MoreVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                          {pinsAvailable && (
+                            <>
+                              <DropdownMenuItem onSelect={() => savePins.mutate(togglePin(pins, project.id))}>
+                                <Star className="mr-2 h-4 w-4" /> {pinned ? "Desafixar" : "Fixar no topo"}
+                              </DropdownMenuItem>
+                              {inPinned && pinIndex > 0 && (
+                                <DropdownMenuItem onSelect={() => savePins.mutate(shiftPin(pins, project.id, -1))}>
+                                  <ArrowLeft className="mr-2 h-4 w-4" /> Mover para antes
+                                </DropdownMenuItem>
+                              )}
+                              {inPinned && pinIndex >= 0 && pinIndex < pins.length - 1 && (
+                                <DropdownMenuItem onSelect={() => savePins.mutate(shiftPin(pins, project.id, 1))}>
+                                  <ArrowRight className="mr-2 h-4 w-4" /> Mover para depois
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuSeparator />
+                            </>
+                          )}
+                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditClick(project); }}>
+                            <Pencil className="mr-2 h-4 w-4" /> Editar projeto
                           </DropdownMenuItem>
-                        )}
-                        {currentStatus !== "completed" && (
-                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "completed" }); }}>
-                            <CheckCircle2 className="mr-2 h-4 w-4 text-success" /> Marcar como concluído
+                          <DropdownMenuSeparator />
+                          {currentStatus !== "active" && (
+                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "active" }); }}>
+                              <RotateCcw className="mr-2 h-4 w-4" /> Reativar projeto
+                            </DropdownMenuItem>
+                          )}
+                          {currentStatus !== "completed" && (
+                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "completed" }); }}>
+                              <CheckCircle2 className="mr-2 h-4 w-4 text-success" /> Marcar como concluído
+                            </DropdownMenuItem>
+                          )}
+                          {currentStatus !== "suspended" && (
+                            <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "suspended" }); }}>
+                              <PauseCircle className="mr-2 h-4 w-4 text-warning" /> Suspender projeto
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(e) => { e.preventDefault(); setDeleting(project); }}>
+                            <Trash2 className="mr-2 h-4 w-4" /> Excluir projeto
                           </DropdownMenuItem>
-                        )}
-                        {currentStatus !== "suspended" && (
-                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); setStatus.mutate({ id: project.id, status: "suspended" }); }}>
-                            <PauseCircle className="mr-2 h-4 w-4 text-warning" /> Suspender projeto
-                          </DropdownMenuItem>
-                        )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={(e) => { e.preventDefault(); setDeleting(project); }}>
-                          <Trash2 className="mr-2 h-4 w-4" /> Excluir projeto
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
                     {project.project_type === "log" && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
                         <ListChecks className="h-3 w-3" /> Diário
@@ -822,48 +916,56 @@ export default function Dashboard() {
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-muted-foreground mt-2 line-clamp-2 leading-relaxed break-words">
-                    {project.description || "Sem descrição."}
-                  </p>
-                  {(() => {
-                    const ownerEntry = ownerByProject.get(project.id);
-                    const ownerProfile = ownerEntry ? profileById(ownerEntry.userId) : undefined;
-                    return (
-                      <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground min-w-0">
-                        <UserRound className="h-3.5 w-3.5 shrink-0" />
-                        {ownerEntry ? (
-                          <span className="truncate" title={ownerProfile?.email ?? "Responsável"}>
-                            Responsável:{" "}
-                            <span className="font-medium text-foreground">
-                              {ownerProfile ? profileLabel(ownerProfile).split("@")[0] : "Membro"}
-                            </span>{" "}
-                            ({ownerEntry.count} {ownerEntry.count === 1 ? "tarefa" : "tarefas"})
-                          </span>
-                        ) : (
-                          <span className="truncate">Sem responsável designado</span>
-                        )}
+                  {project.description && (
+                    <p className="mt-2 line-clamp-2 break-words text-sm leading-relaxed text-muted-foreground">
+                      {project.description}
+                    </p>
+                  )}
+                  {st?.sprint_title && st.sprint_total > 0 && (
+                    <div className="mt-3 space-y-1.5" title="Tarefas deste projeto na sprint em andamento">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                          <Zap className="h-3.5 w-3.5 shrink-0 text-primary" />
+                          <span className="truncate">{st.sprint_title}</span>
+                        </span>
+                        <span className="shrink-0 font-medium tabular-nums">
+                          {st.sprint_done}/{st.sprint_total}
+                        </span>
                       </div>
-                    );
-                  })()}
-                </CardHeader>
-                <CardFooter className="pt-4 border-t border-border text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    <span>
-                      {format(new Date(project.created_at), "dd MMM, yyyy", { locale: ptBR })}
-                    </span>
-                    {currentStatus === "active" && lastTouchedAt(project) && (
-                      <span
-                        className="ml-2 inline-flex items-center gap-1"
-                        title={`Mexido por último: ${format(new Date(lastTouchedAt(project)!), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}
-                      >
-                        <Clock className="h-3.5 w-3.5" />
-                        {formatRelativeTime(lastTouchedAt(project)!)}
+                      <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
+                        <div
+                          className="h-full rounded-full bg-primary transition-[width]"
+                          style={{ width: `${Math.round((st.sprint_done / st.sprint_total) * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </CardHeader>                <CardFooter className="flex items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    {st && (
+                      <span className="tabular-nums">
+                        <span className="font-semibold text-foreground">{st.open_count}</span>{" "}
+                        {st.open_count === 1 ? "aberta" : "abertas"}
                       </span>
                     )}
-
+                    {st && st.overdue_count > 0 && (
+                      <span className="inline-flex items-center gap-1 font-medium tabular-nums text-destructive">
+                        <CalendarClock className="h-3.5 w-3.5" />
+                        {st.overdue_count} {st.overdue_count === 1 ? "atrasada" : "atrasadas"}
+                      </span>
+                    )}
+                    {st && st.blocked_count > 0 && (
+                      <span className="inline-flex items-center gap-1 font-medium tabular-nums text-destructive">
+                        <Ban className="h-3.5 w-3.5" />
+                        {st.blocked_count} {st.blocked_count === 1 ? "impedida" : "impedidas"}
+                      </span>
+                    )}
+                    {touched && (
+                      <span title={`Mexido por último: ${format(new Date(touched), "dd MMM, yyyy HH:mm", { locale: ptBR })}`}>
+                        {formatRelativeTime(touched)}
+                      </span>
+                    )}
                   </div>
-
                   <div className="flex items-center -space-x-2 overflow-hidden">
                     {visible.map((m) => {
                       const profile = profileById(m.user_id);
@@ -887,49 +989,155 @@ export default function Dashboard() {
             );
           };
 
+          const statsFor = { userId: user?.id, stats };
+          const activePinned = filterProjects(pinnedInOrder(grouped.active, pins), filters, { ...statsFor, applyScope: false });
+          const activeRest = sortProjects(
+            filterProjects(
+              grouped.active.filter((p) => !pins.includes(p.id)),
+              filters,
+              { ...statsFor, applyScope: true }
+            ),
+            sort,
+            stats
+          );
+          const listFor = (list: Project[]) =>
+            sortProjects(filterProjects(list, filters, { ...statsFor, applyScope: true }), sort, stats);
+
           const emptyState = (label: string) => (
-            <div className="flex flex-col items-center justify-center py-16 text-center bg-card/50 rounded-xl border border-dashed border-border">
-              <p className="text-sm text-muted-foreground">Nenhum projeto {label}.</p>
+            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/50 py-14 text-center">
+              <p className="text-sm text-muted-foreground">
+                {filtering ? "Nenhum projeto com esses filtros." : `Nenhum projeto ${label}.`}
+              </p>
+              {filtering && (
+                <Button variant="outline" size="sm" onClick={clearFilters}>
+                  Limpar filtros
+                </Button>
+              )}
+            </div>
+          );
+
+          const sectionTitle = (id: string, title: string, extra?: React.ReactNode) => (
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 id={id} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {title}
+              </h2>
+              {extra}
             </div>
           );
 
           return (
             <Tabs defaultValue="active" className="w-full">
-              <TabsList className="mb-6">
-                <TabsTrigger value="active" className="gap-2">
-                  Ativos
-                  <span className="font-semibold tabular-nums text-primary">{grouped.active.length}</span>
-                </TabsTrigger>
-                <TabsTrigger value="completed" className="gap-2">
-                  Concluídos
-                  <span className="font-semibold tabular-nums text-success">{grouped.completed.length}</span>
-                </TabsTrigger>
-                <TabsTrigger value="suspended" className="gap-2">
-                  Suspensos
-                  <span className="font-semibold tabular-nums text-warning">{grouped.suspended.length}</span>
-                </TabsTrigger>
-              </TabsList>
+              <div className="mb-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <TabsList className="self-start shrink-0">
+                  <TabsTrigger value="active" className="gap-2">
+                    Ativos
+                    <span className="font-semibold tabular-nums text-primary">{grouped.active.length}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="completed" className="gap-2">
+                    Concluídos
+                    <span className="font-semibold tabular-nums text-success">{grouped.completed.length}</span>
+                  </TabsTrigger>
+                  <TabsTrigger value="suspended" className="gap-2">
+                    Suspensos
+                    <span className="font-semibold tabular-nums text-warning">{grouped.suspended.length}</span>
+                  </TabsTrigger>
+                </TabsList>
 
-              <TabsContent value="active">
-                {grouped.active.length === 0 ? emptyState("ativo") : (
-                  <div className={projectGrid}>
-                    {grouped.active.map(renderCard)}
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+                  <div className="relative w-full sm:w-52">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Buscar projeto"
+                      aria-label="Buscar projeto"
+                      className="h-9 pl-8 pr-8"
+                    />
+                    {search && (
+                      <button
+                        type="button"
+                        onClick={() => setSearch("")}
+                        aria-label="Limpar busca"
+                        className="absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
-                )}
+                  <Button
+                    variant="outline"
+                    aria-pressed={pendingOpen}
+                    onClick={() => setPendingOpen((v) => !v)}
+                    className={pendingOpen ? "h-9 border-primary text-primary" : "h-9"}
+                  >
+                    <ListChecks className="mr-2 h-4 w-4" /> Minhas pendências
+                    {pendingTasks && pendingTasks.length > 0 && (
+                      <span className="ml-2 font-semibold tabular-nums text-primary">{pendingTasks.length}</span>
+                    )}
+                  </Button>
+                  <div className="flex items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">{headerActions}</div>
+                </div>
+              </div>
+
+              {/* Hall da Fama: logo acima dos Fixados (abre e fecha no próprio card). */}
+              {pendingOpen && <MyPendingTasks />}
+
+              <HallOfFame />
+
+              <TabsContent value="active" className="mt-0 space-y-8">
+                {/* Fixados: Bugs e Backlog sem projeto sempre primeiro, depois os da pessoa. */}
+                {/* Bugs e Backlog sem projeto ficam sempre fixos, com qualquer filtro. */}
+                <section aria-labelledby="projetos-fixados">
+                    {sectionTitle("projetos-fixados", "Fixados")}
+                    <div className={projectGrid}>
+                      <BugsProjectCard />
+                      <InboxProjectCard />
+                      {activePinned.map((p) => renderCard(p, true))}
+                      {!filtering && pinsAvailable && pins.length === 0 && (
+                        <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-6 text-center">
+                          <Star className="h-5 w-5 text-muted-foreground" />
+                          <p className="text-sm text-muted-foreground">
+                            Fixe aqui os projetos que você mais usa: clique na estrela de um projeto.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                </section>
+
+                <section aria-labelledby="projetos-todos">
+                  {sectionTitle(
+                    "projetos-todos",
+                    activePinned.length > 0 ? "Outros projetos" : "Projetos",
+                    <p className="text-xs tabular-nums text-muted-foreground">
+                      {activeRest.length} {activeRest.length === 1 ? "projeto" : "projetos"}
+                    </p>
+                  )}
+                  {activeRest.length === 0 ? (
+                    emptyState(pins.length > 0 ? "além dos fixados" : "ativo")
+                  ) : (
+                    <div className={projectGrid}>{activeRest.map((p) => renderCard(p))}</div>
+                  )}
+                </section>
               </TabsContent>
-              <TabsContent value="completed">
-                {grouped.completed.length === 0 ? emptyState("concluído") : (
-                  <div className={projectGrid}>
-                    {grouped.completed.map(renderCard)}
-                  </div>
-                )}
+              <TabsContent value="completed" className="mt-0">
+                {(() => {
+                  const list = listFor(grouped.completed);
+                  return list.length === 0 ? (
+                    emptyState("concluído")
+                  ) : (
+                    <div className={projectGrid}>{list.map((p) => renderCard(p))}</div>
+                  );
+                })()}
               </TabsContent>
-              <TabsContent value="suspended">
-                {grouped.suspended.length === 0 ? emptyState("suspenso") : (
-                  <div className={projectGrid}>
-                    {grouped.suspended.map(renderCard)}
-                  </div>
-                )}
+              <TabsContent value="suspended" className="mt-0">
+                {(() => {
+                  const list = listFor(grouped.suspended);
+                  return list.length === 0 ? (
+                    emptyState("suspenso")
+                  ) : (
+                    <div className={projectGrid}>{list.map((p) => renderCard(p))}</div>
+                  );
+                })()}
               </TabsContent>
             </Tabs>
           );

@@ -54,6 +54,7 @@ import {
   Unlock,
   ClipboardList,
   ArrowRightLeft,
+  Bug,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
@@ -106,6 +107,7 @@ export default function SprintBoard() {
   const [selectedTask, setSelectedTask] = useState<RoadmapItem | null>(null);
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
   const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
+  const [onlyBugs, setOnlyBugs] = useState(false);
   const [doneLimit, setDoneLimit] = useState(15);
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
 
@@ -283,6 +285,7 @@ export default function SprintBoard() {
           priority: data.priority,
           difficulty_level: data.difficulty_level,
           task_type: data.task_type === "none" ? null : data.task_type,
+          kind: data.kind === "bug" ? "bug" : "task",
           project_id: projectId,
           sprint_id: sprintId,
           user_id: user.id,
@@ -418,7 +421,10 @@ export default function SprintBoard() {
   const doneVisible = doneItemsAll.slice(0, doneLimit);
   const doneVisibleIds = new Set(doneVisible.map((i) => i.id));
 
-  const visibleItems = items.filter((i) => i.status !== "done" || doneVisibleIds.has(i.id));
+  const bugCount = items.filter((i) => i.kind === "bug").length;
+  const visibleItems = items
+    .filter((i) => i.status !== "done" || doneVisibleIds.has(i.id))
+    .filter((i) => !onlyBugs || i.kind === "bug");
 
   const columnCounts: Record<string, number> = {
     backlog: items.filter((i) => i.status === "backlog").length,
@@ -493,6 +499,7 @@ export default function SprintBoard() {
               })(),
             }
           : null,
+      bug: item.kind === "bug",
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
@@ -617,6 +624,16 @@ export default function SprintBoard() {
               {/* Sprint encerrada já tem os troféus de verdade; a disputa é só enquanto roda. */}
               {sprint && sprint.status !== "completed" && !sprint.finished_at && (
                 <LiveTrophyRace sprintId={sprint.id} tasks={items} currentUserId={user?.id} />
+              )}
+              {(bugCount > 0 || onlyBugs) && (
+                <Button
+                  variant={onlyBugs ? "default" : "outline"}
+                  onClick={() => setOnlyBugs((v) => !v)}
+                  aria-pressed={onlyBugs}
+                  title={onlyBugs ? "Mostrar todas as tarefas" : "Mostrar só os bugs"}
+                >
+                  <Bug className="mr-1.5 h-4 w-4" aria-hidden /> Só bugs ({bugCount})
+                </Button>
               )}
               <Button onClick={() => setDialogOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" /> Nova tarefa

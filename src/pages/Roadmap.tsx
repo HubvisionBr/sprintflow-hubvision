@@ -8,6 +8,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { projectSections } from "@/lib/sections";
 import { useProject } from "@/hooks/useProject";
 import { useGoBack } from "@/hooks/useGoBack";
 import { ProjectPicker } from "@/components/ProjectPicker";
@@ -26,6 +28,7 @@ import { VelocityChart } from "@/components/roadmap/VelocityChart";
 import { SprintRetrospective } from "@/components/roadmap/SprintRetrospective";
 import { CompletedTasksArchive } from "@/components/roadmap/CompletedTasksArchive";
 import { ProjectBacklog } from "@/components/roadmap/ProjectBacklog";
+import { PullFromInboxButton } from "@/components/inbox/PullFromInbox";
 import { UpcomingMilestones } from "@/components/roadmap/UpcomingMilestones";
 import { notifyError } from "@/lib/errors";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
@@ -146,6 +149,7 @@ export default function Roadmap() {
           priority: draft.priority,
           difficulty_level: draft.difficulty_level,
           task_type: draft.task_type === "none" ? null : draft.task_type,
+          kind: draft.kind === "bug" ? "bug" : "task",
           project_id: projectId,
           user_id: user.id,
           sprint_id: null,
@@ -243,6 +247,7 @@ export default function Roadmap() {
           description="Roadmap e desempenho do projeto"
           onBack={goBack}
         />
+        {projectId && <SectionNav items={projectSections(projectId)} label="Telas do projeto" className="-mt-2" />}
 
         {/* KPIs */}
         <ProjectKpis
@@ -282,6 +287,7 @@ export default function Roadmap() {
           <ProjectBacklog
             items={backlogItems}
             onCreate={() => setCreateOpen(true)}
+            extraAction={<PullFromInboxButton projectId={projectId} projectName={project?.name ?? "este projeto"} size="sm" />}
             onOpenTask={(t) => setSelectedTask(items.find((i) => i.id === t.id) ?? null)}
             onPlan={(t) => {
               const full = items.find((i) => i.id === t.id);

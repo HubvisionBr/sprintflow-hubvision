@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { weekLabel } from "@/lib/planning";
+import { fold } from "@/lib/transcript";
 
 /**
  * Backlog sem projeto: atividades que ainda não têm projeto (muitas vêm do planning).
@@ -80,4 +82,26 @@ export function usableProjects(projects: ProjectOption[], memberOf: Set<string>,
 /** Quem pode editar/excluir um item: quem criou ou Admin. */
 export function canEditInbox(item: Pick<InboxItem, "created_by">, userId: string | null, isAdmin: boolean) {
   return isAdmin || (!!userId && item.created_by === userId);
+}
+
+export type InboxWho = "all" | "mine" | "none";
+
+/** Busca (sem acento, no título, descrição e responsável) e filtro por responsável. */
+export function filterInbox(
+  items: InboxItem[],
+  opts: { search: string; who: InboxWho; userId: string | null; nameOf: (id: string | null) => string | null }
+) {
+  const q = fold(opts.search.trim());
+  return items.filter((i) => {
+    if (opts.who === "mine" && (!opts.userId || i.assignee_id !== opts.userId)) return false;
+    if (opts.who === "none" && i.assignee_id) return false;
+    if (!q) return true;
+    return [i.title, i.description ?? "", opts.nameOf(i.assignee_id) ?? ""].some((v) => fold(v).includes(q));
+  });
+}
+
+/** De onde veio: "Veio do planning 07/12 a 11/12" ou "Anotado por Jean". */
+export function inboxOrigin(item: Pick<InboxItem, "source" | "planning_week" | "created_by">, nameOf: (id: string | null) => string | null) {
+  if (item.source === "planning" && item.planning_week) return `Veio do planning ${weekLabel(item.planning_week)}`;
+  return `Anotado por ${nameOf(item.created_by) ?? "alguém"}`;
 }

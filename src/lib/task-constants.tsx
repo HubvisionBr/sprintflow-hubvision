@@ -1,3 +1,4 @@
+import { Bug } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const statusLabels: Record<string, string> = {
@@ -46,6 +47,23 @@ export const taskTypeColors: Record<string, string> = {
   DB: "bg-warning/15 text-warning border border-warning/30",
   N8N: "bg-destructive/10 text-destructive border border-destructive/30",
 };
+
+/** Selo vermelho das atividades que são bug. Não aparece em tarefa comum. */
+export function BugBadge({ kind, className, compact }: { kind?: string | null; className?: string; compact?: boolean }) {
+  if (kind !== "bug") return null;
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-0.5 rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-destructive",
+        className
+      )}
+      title="Bug: correção de erro"
+    >
+      <Bug className="h-3 w-3" aria-hidden />
+      {!compact && "Bug"}
+    </span>
+  );
+}
 
 export function TypeBadge({ type, className }: { type?: string | null; className?: string }) {
   if (!type) return null;

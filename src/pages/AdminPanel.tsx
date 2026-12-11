@@ -5,6 +5,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionNav } from "@/components/SectionNav";
+import { settingsSections } from "@/lib/sections";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -117,10 +119,13 @@ export default function AdminPanel() {
   return (
     <AppLayout>
       <div className="space-y-6">
-        <PageHeader
-          title="Usuários"
-          description="Quem tem acesso ao workspace, com que perfil e em que situação."
-        />
+        <div className="space-y-4">
+          <PageHeader
+            title="Configurações"
+            description="Usuários: quem tem acesso ao workspace, com que perfil e em que situação."
+          />
+          <SectionNav items={settingsSections(true)} label="Configurações" />
+        </div>
 
         {isLoading ? (
           <p className="text-muted-foreground">Carregando usuários...</p>

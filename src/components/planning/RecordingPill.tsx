@@ -14,7 +14,7 @@ export function RecordingPill() {
   return (
     <Link
       to="/planning"
-      className="no-print fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-destructive/40 bg-card px-4 py-2 text-sm shadow-lg hover:bg-muted"
+      className="no-print fixed bottom-[4.25rem] right-4 z-50 flex items-center gap-2 rounded-full border border-destructive/40 bg-card px-4 py-2 text-sm shadow-lg hover:bg-muted"
     >
       <span className="relative flex h-2.5 w-2.5" aria-hidden>
         {live.status === "recording" && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive/60" />}

@@ -9,6 +9,8 @@ export interface Profile {
   display_name?: string | null;
   /** URL pública da foto (bucket avatars); null = mostra as iniciais. */
   avatar_url?: string | null;
+  /** false = conta desativada pelo Admin. */
+  is_active?: boolean;
 }
 
 /** Como a pessoa aparece no app: o apelido, ou o e-mail enquanto não escolheu um. */

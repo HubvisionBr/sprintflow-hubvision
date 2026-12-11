@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LOAD_BAR_CLASS, LOAD_TEXT_CLASS, loadTone, weekLabel, workWeekDays } from "@/lib/planning";
 import { fetchMyWeek, weekTotals, type MyWeekInfo } from "@/lib/my-week";
-import { statusBadgeColors, statusLabels } from "@/lib/task-constants";
+import { BugBadge, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { taskKey } from "@/lib/task-key";
 import { cn } from "@/lib/utils";
 import { estimatedMinutes, formatMinutes } from "@/lib/work-time";
@@ -25,6 +25,7 @@ export type WeekTask = {
   actual_minutes?: number | null;
   actual_hours?: number | null;
   added_after_sprint_start?: boolean | null;
+  kind?: string | null;
 };
 
 const STATUS_ORDER = ["blocked", "in_progress", "testing", "backlog", "done"];
@@ -198,6 +199,7 @@ export function MyWeekView({
                   <p className="flex min-w-0 items-center gap-2">
                     {key && <span className="shrink-0 font-mono text-xs text-muted-foreground">{key}</span>}
                     <span className={cn("truncate text-sm font-medium", t.status === "done" && "text-muted-foreground")}>{t.title}</span>
+                    <BugBadge kind={t.kind} compact />
                   </p>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     <span>{project?.name ?? "Projeto"}</span>

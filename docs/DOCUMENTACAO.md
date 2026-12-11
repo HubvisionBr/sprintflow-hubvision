@@ -138,7 +138,7 @@ Quando a demanda é concluída (por qualquer pessoa ou pela IA), o impedimento �
 
 Ninguém recebe aviso do que ele mesmo fez, nem contas desativadas, e a mesma pessoa não recebe dois avisos pelo mesmo impedimento. Avisos lidos há mais de 90 dias são apagados sozinhos (pg_cron `notifications-cleanup`, 03:30 de Brasília).
 
-**E-mail dos avisos.** Cada aviso também vai por e-mail para a pessoa (assunto = título do aviso, o motivo e o botão *Abrir no SprintFlow*, que leva à tarefa no site publicado). O SprintFlow monta o e-mail e entrega a um webhook do n8n (fluxo `n8n/sprintflow-avisos-email.workflow.json`), que envia como `SprintFlow <agenda@hubvision.com.br>` pelo SMTP da HubVision (credencial *Agenda Skymail*). Não usa a fila de e-mail do Lovable: o banco não tem o schema `pgmq`. Só avisos das últimas 24 h viram e-mail; endereços bloqueados (descadastro ou devolução), contas desativadas e pessoas sem e-mail ficam de fora, com o motivo gravado no aviso. O Admin controla em **Métricas › Disparos › E-mail dos avisos**: webhook e segredo do n8n, liga/desliga (começa desligado e só liga com webhook salvo), *Enviar e-mail de teste para mim* e os últimos envios (Enviado ou Falhou, com o motivo devolvido pelo n8n).
+**E-mail dos avisos.** Cada aviso também vai por e-mail para a pessoa (assunto = título do aviso, o motivo e o botão *Abrir no SprintFlow*, que leva à tarefa no site publicado). O SprintFlow monta o e-mail e entrega a um webhook do n8n (fluxo `n8n/sprintflow-avisos-email.workflow.json`), que envia como `SprintFlow <agenda@hubvision.com.br>` pelo SMTP da HubVision (credencial *Agenda Skymail*). Não usa a fila de e-mail do Lovable: o banco não tem o schema `pgmq`. Só avisos das últimas 24 h viram e-mail; endereços bloqueados (descadastro ou devolução), contas desativadas e pessoas sem e-mail ficam de fora, com o motivo gravado no aviso. O Admin controla em **Configurações › Disparos › E-mail dos avisos**: webhook e segredo do n8n, liga/desliga (começa desligado e só liga com webhook salvo), *Enviar e-mail de teste para mim* e os últimos envios (Enviado ou Falhou, com o motivo devolvido pelo n8n).
 
 Regras que valem para todos:
 
@@ -170,7 +170,7 @@ O projeto tem três situações: **Ativo**, **Concluído** e **Suspenso**. A spr
 
 ### 2.1 MEMBRO
 
-Menu: Projetos · Visão geral · Métricas *(local)* · Sprints · Roadmap · Automação IA.
+Menu: Projetos · Minhas tarefas · Planning (Admin; para os outros, *Sprints da equipe*) · Relatórios (Visão geral · Ritmo da equipe · Movimentações) · Configurações (Usuários e Disparos só Admin · Automação IA). Sprints e Roadmap são abas dentro de cada projeto; Bugs e Backlog sem projeto são cards fixos em Projetos.
 
 #### Rotina do dia
 
@@ -180,6 +180,18 @@ Menu: Projetos · Visão geral · Métricas *(local)* · Sprints · Roadmap · A
 4. **Abra a sprint ativa** com **Ver quadro** e trabalhe no kanban.
 
 O botão **Equipe** lista as pessoas que você enxerga: você e quem divide projeto com você.
+
+#### Minhas tarefas (`/minhas-tarefas`) *(local)*
+
+Tudo que está com você, de todos os projetos. No topo, os **contadores** de cada situação — *Atrasadas*, *Impedidas*, *Em andamento*, *A fazer*, *Sem projeto*, *Previstas no planning* e *Concluídas (7 dias)* — que também servem de filtro (clicar mostra só aquela; *Todas* volta). Embaixo, busca (título, código ou projeto, sem acento) e filtro por projeto, com *Limpar filtros*.
+
+- Cada situação é um cartão, **de 10 em 10** (*1–10 de 35 · Anterior / Próxima*). Seções vazias não aparecem; sem nada, um aviso *Tudo em dia*.
+- Linha: código, título, selo Bug, projeto · sprint (ou *Backlog do projeto*) · prazo. O status só aparece onde há mais de um (Atrasadas, Em andamento); a prioridade só quando é **Alta** ou **Crítica**. Clicar abre a tarefa (quadro da sprint, Diário ou Roadmap).
+- **Concluídas nos últimos 7 dias**: fechada por padrão (clique para mostrar); conta pela **data de conclusão**; cada linha com ✓, o dia em que foi concluída e o tempo gasto.
+- **Sem projeto**: itens do Backlog sem projeto em que você é o responsável, com **Escolher projeto** (abre o item no Backlog sem projeto já com a janela *Mandar para um projeto*).
+- **Previstas no planning**: atividades do planning **em preparação** que já estão com você (só leitura; viram tarefas quando o Admin finalizar).
+
+**Avisos no sino:** ao **finalizar o planning**, cada responsável recebe **um aviso por atividade** (*Nova tarefa para você: HP-42 Ajustar triagem*), que abre a tarefa — inclusive quem finalizou, se for responsável. Quando um item do **Backlog sem projeto** fica com você (veio do planning, ou alguém anotou/editou com você de responsável), chega o aviso *Atividade sem projeto para você*, que abre o item no Backlog sem projeto; se ele já virou tarefa, o aviso abre a tarefa.
 
 #### Minha semana (`/minhas-tarefas?aba=semana`)
 
@@ -312,12 +324,33 @@ O crédito vai para o responsável da tarefa. Sem responsável, vai para quem a 
 
 #### Backlog sem projeto (`/backlog-sem-projeto`) *(local)*
 
-Para atividades que ainda não têm projeto (muitas vêm da reunião do planning). **Todo mundo vê** e todo mundo pode anotar um item em **Novo item** (título, descrição, responsável, tempo, prioridade, tipo). Cada linha mostra o responsável, o tempo e de onde veio (*Veio do planning 07/12 a 11/12* ou *Anotado por X*). Os itens **não são tarefas**: só ganham código (ex. PC-15) quando vão para um projeto.
+Para atividades que ainda não têm projeto (muitas vêm da reunião do planning). **Todo mundo vê** e todo mundo pode anotar um item em **Novo item** (título, descrição, responsável, tempo, prioridade, área). A lista é compacta: cada linha mostra só o título, a foto e o nome do responsável (*A definir* quando não tem) e a prioridade quando é Alta ou Urgente. A setinha (ou clicar na linha) abre a descrição, a área, a prioridade, a estimativa e de onde veio (*Veio do planning 07/12 a 11/12* ou *Anotado por X*); *Abrir todas / Fechar todas* no cabeçalho. No topo: busca (título, descrição ou pessoa, sem acento) e filtro **Todas / Minhas / A definir**. Na linha ficam **Mandar** e o menu ⋯ (*Criar projeto com ele*, *Editar*, *Excluir*). Marcando itens, a barra de ações aparece fixa embaixo da tela. Os itens **não são tarefas**: só ganham código (ex. PC-15) quando vão para um projeto.
 
-- **Mandar para projeto** (na linha, ou marcando vários): a lista mostra os projetos de que você é dono ou membro (o Admin vê todos; os de apontamento ficam de fora). O item vira tarefa no **backlog** do projeto; se o responsável não é da equipe, entra nela (mesma regra do Finalizar planning).
+- **Mandar para projeto** (na linha, ou marcando vários): lista com busca, só de projetos **ativos** de que você é dono ou membro (o Admin vê todos; concluídos, suspensos e os de apontamento ficam de fora). O item vira tarefa no **backlog** do projeto; se o responsável não é da equipe, entra nela (mesma regra do Finalizar planning).
 - **Criar projeto com eles**: marque os itens, dê nome e descrição; você fica como dono e eles viram as primeiras tarefas do backlog.
 - **Puxar para o planning** (só Admin, com um planning em preparação): os itens voltam como atividades novas; o projeto é escolhido lá.
 - **Editar / Excluir**: quem anotou o item ou o Admin.
+- **Puxar do Backlog sem projeto** (dentro de cada projeto: uma faixa fina embaixo do título da tela do projeto — *7 atividades esperando no Backlog sem projeto · Puxar para este projeto* — e um botão no quadro *Backlog do projeto* do Roadmap): mostra quantos itens estão esperando e some quando não há nenhum ou quando você não participa do projeto. Abre a lista com busca e caixinhas (a setinha abre a descrição); **Puxar N para este projeto** transforma os marcados em tarefas no backlog daquele projeto, com o código dele (mesma regra do Mandar para projeto).
+
+#### Bugs (card fixo em Projetos → `/bugs`) *(local)*
+
+Toda atividade é **Tarefa** ou **Bug** (campo novo, separado da **Área** BE/FE/DB/N8N). Bugs têm o selo vermelho **Bug** (ícone de inseto) no quadro da sprint, no Roadmap (backlog e concluídas), em Minhas tarefas, na Minha semana e na Semana do time. No quadro da sprint, o botão **Só bugs (N)** mostra só os bugs. Na criação de tarefa há a escolha *Tarefa / Bug*; no detalhe, o seletor ao lado da área.
+
+- **Registrar bug** (botão no quadro de Bugs): projeto onde o erro aconteceu (lista com busca; só projetos **ativos** — concluídos e suspensos não aparecem; só os de que você participa, Admin vê todos; projetos de apontamento não entram), *Qual foi o erro?*, situação — **Para corrigir** (primeira opção e já marcada; entra em A fazer, com quem vai corrigir ou *A definir*) ou **Já corrigi** (entra como concluído, pede o tempo gasto e quem corrigiu — padrão: você) —, *Detalhes* / *O que foi corrigido*, gravidade e área. Os botões Cancelar / Registrar ficam fixos no rodapé da janela. **Não pede sprint**: entra na sprint da semana (planning em andamento) se o projeto estiver nela; senão, na sprint em andamento do projeto; senão, no backlog do projeto. A mensagem diz onde entrou (ex. *Bug HP-42 registrado como corrigido na sprint "Semana 07/12 a 11/12"*). Quem corrige entra na equipe do projeto se ainda não estiver.
+- **Card Bugs** (tela Projetos, aba Ativos): sempre o primeiro card, para todos, com o ícone de inseto em vermelho. Mostra quantos bugs estão abertos, impedidos e concluídos nos últimos 30 dias. Não tem menu de editar/excluir (não é um projeto de verdade). Não há item "Bugs" no menu lateral.
+- **Quadro de Bugs** (`/bugs`, aberto pelo card): igual ao quadro de um projeto, com os bugs de **todos os projetos** nas colunas **A fazer · Corrigindo · Testando · Impedida · Concluído**. Cada cartão mostra código, projeto, título, quem corrige e gravidade. Arrastar muda o status: **Impedida** abre a janela de impedimento (de quem depende ou o que está impedindo; a pessoa marcada é avisada) e sair dela resolve; **Concluído** pede o tempo gasto. Barra de cima: projeto, período dos concluídos (*Concluídos: últimos 7/30/90 dias* ou *todos*; padrão 30 dias — os abertos aparecem sempre), busca (com x para limpar), *Limpar filtros* e o resumo *abertos · impedidos · concluídos*. Coluna vazia mostra *Nenhum bug aqui*; sem nenhum bug, aparece um aviso com o botão Registrar bug. A coluna Concluído carrega de 15 em 15. Só quem é do projeto do bug (ou Admin) move ou abre o cartão; os outros veem *Só leitura*.
+- Assistentes de IA: o endpoint `dev-tasks-sync` aceita `"kind": "bug"` em cada tarefa.
+
+#### Semana do time (botão flutuante) *(local)*
+
+Botão no canto de baixo, à direita, em todas as telas e para **todo mundo** (menos na tela do Planning): círculo de progresso + *Semana do time* + concluídas/total (ex. 3/12). Abre um painel lateral (tela cheia no celular) com **todas as atividades do planning da semana de hoje**:
+
+- Semana e situação (*Em andamento*, *Em preparação* ou *Fechada*), barra de progresso geral, horas apontadas × planejadas e o objetivo da semana.
+- Filtros por status com a contagem (impedidas em vermelho), busca por título, código, projeto ou pessoa, e agrupamento **por pessoa** ou **por projeto** — cada grupo com a sua barra; dentro do grupo, impedidas e em andamento primeiro, concluídas no fim (riscadas).
+- Cada linha: status, código, **título**, projeto (ou responsável) e tempo. Quem é do projeto (ou Admin) clica e abre a tarefa no Roadmap; quem não é vê a linha com cadeado (só leitura).
+- Setas ‹ › para ver as semanas anteriores (fechadas).
+- **Sempre a semana de hoje** (horário de Brasília): se o planning dela ainda está em preparação, aparecem as atividades que vão entrar (as já existentes com o status real; as novas marcadas *nova*, sem código). Sem planning na semana, mostra o planning em andamento mais recente.
+- Só o básico aparece para todos (código, título, status, responsável, projeto, prioridade, tempos); descrição, comentários e anexos continuam só para quem é do projeto. Atualiza a cada minuto com o painel aberto.
 
 #### Automação IA (`/automacao-ia`)
 
@@ -764,7 +797,13 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
 ### Anexo — em andamento
 
+- **Menu mais enxuto + Meus projetos com fixados** (migration `20261225000000_projetos_fixados.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). Menu com 5 itens (`AppLayout`; cada item decide se a tela atual é dele, ex.: `/sprints` com projeto = Projetos, sem projeto = Planning/Sprints da equipe). Abas de seção em links (`src/components/SectionNav.tsx`, listas em `src/lib/sections.ts`): Relatórios, Configurações, Planning e Sprints · Roadmap dentro do projeto. Disparos saíram de Métricas para `/configuracoes/disparos` (`src/pages/Dispatches.tsx`; `/metricas?aba=disparos` redireciona). Banco: tabela `project_pins` (fixados de cada pessoa, com a ordem; RLS só os próprios; na criação, cada pessoa ganhou os 3 projetos ativos em que mais mexeu em 90 dias), `set_project_pins(ids)` (grava a lista na ordem) e `project_card_stats()` (SECURITY INVOKER: abertas, atrasadas, impedidas, último movimento e sprint em andamento por projeto — substitui as duas leituras de todas as tarefas). Tela `Dashboard`: Fixados (Bugs e Backlog sem projeto sempre, com qualquer filtro — `InboxProjectCard` — e os fixados, com estrela, arrastar e *Mover para antes/depois*), na linha das abas, à direita: busca, Só os meus/Todos (só Admin, lembrado no navegador), tipo, Equipe e Novo projeto; ordem fixa pelos mexidos por último, card sem "Responsável" calculado nem data de criação, Hall da Fama logo acima dos Fixados. Regras puras em `src/lib/project-pins.ts` (+ `src/test/project-pins.test.ts`). Saiu o botão *Minhas pendências* (repetia Minhas tarefas).
+
+- **Minhas tarefas v2 + avisos por atividade** (migration `20261224000000_avisos_minhas_tarefas.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). `notifications.inbox_item_id` e tipos `planning_task` / `inbox_assigned`; `notify_person` (como `notify_user`, mas avisa também quem fez a ação); `finalize_planning` recriada com um aviso por tarefa da sprint da semana no lugar do aviso único `planning_week`; gatilho `inbox_items_notify_trg` (responsável novo ou trocado; quem anota para si não é avisado, salvo item do planning); `move_inbox_item_to_project` passa os avisos do item para a tarefa nova; `my_planned_drafts()` (atividades do planning em preparação da pessoa logada). Tela: `src/pages/MyTasks.tsx`, `src/lib/my-tasks.ts` (+ `src/test/my-tasks.test.ts`), `NotificationBell` (tipos novos e link do item), `InboxPage` (`?item=<id>` abre e destaca; `&mandar=1` abre o Mandar). Os e-mails dos avisos (se ligados) seguem o fluxo de sempre — com um aviso por atividade, chegam mais e-mails ao finalizar.
+
 - **Backlog sem projeto + Trocar semana + Excluir usuário sem perder dados** (migration `20261221000000_backlog_sem_projeto.sql`, rollback em `supabase/rollbacks/`; **republicar `admin-users`**). Tabela `inbox_items` (todos leem; insere quem está logado; edita/exclui quem criou ou Admin). Funções: `send_drafts_to_inbox` e `pull_inbox_to_planning` (Admin), `move_inbox_item_to_project` (Admin, dono ou membro — `can_use_project`), `create_project_from_inbox`, `move_planning_week` (Admin, planning em preparação, recalcula `previous_planning_id` e as pendências) e `transfer_user_data(_from, _to)` (só `service_role`: passa toda coluna uuid do schema public com o id da conta, menos `user_roles`; repetidas são descartadas). Tela: `src/pages/InboxPage.tsx`, `src/lib/inbox.ts`, `ChangeWeekDialog`, botão no grupo *Projeto a definir* do `DraftsStep`, `upcomingWeeks` só oferece a semana atual na segunda e na terça. Scripts de dados de uma vez só em `supabase/scripts/` (planning de teste e contas antigas).
+- **Semana do time** (migration `20261222000000_semana_do_time.sql`, rollback em `supabase/rollbacks/`; não altera dados). Funções `team_today()` (data de Brasília), `team_weeks()` (semanas em andamento/fechadas + a de hoje em preparação) e `team_week(_planning_id)` (sem id = semana de hoje; tarefas da sprint da semana, ou as atividades incluídas do planning em preparação; `can_open` = Admin, dono ou membro). Tela: `src/components/TeamWeekButton.tsx` (lazy no `AppLayout`), `TeamWeekPanel.tsx`, `src/lib/team-week.ts` (+ `src/test/team-week.test.ts`). O aviso de gravação (`RecordingPill`) subiu para ficar acima do botão.
+- **Bugs** (migration `20261223000000_bugs.sql`, rollback em `supabase/rollbacks/`; **republicar `dev-tasks-sync`**). `roadmap_items.kind` (`task` | `bug`, padrão `task`; índice parcial dos bugs). `report_bug(...)` (SECURITY DEFINER; `can_use_project`; sprint da semana > sprint em andamento do projeto > backlog; `done` exige minutos; responsável entra na equipe). `list_bugs()` (todos os bugs, básico para todos; descrição só para quem é do projeto). `team_week` recriada devolvendo `kind`. Quadro: `src/pages/BugsPage.tsx`, card `src/components/bugs/BugsProjectCard.tsx`, `src/components/bugs/ReportBugDialog.tsx`, `src/hooks/useBugProjects.ts`, `src/lib/bugs.ts` (+ `src/test/bugs.test.ts`), `BugBadge` em `task-constants.tsx`; campo `bug` no `KanbanBoard`; escolha no `TaskCreateModal` e no `TaskDetailModal` (o antigo "Tipo" passou a se chamar **Área**).
 
 **Mudanças locais, ainda não commitadas na `main`:**
 

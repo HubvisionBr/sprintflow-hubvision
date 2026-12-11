@@ -167,6 +167,35 @@ export type Database = {
           },
         ]
       }
+      project_pins: {
+        Row: {
+          created_at: string
+          position: number
+          project_id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          position?: number
+          project_id: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          position?: number
+          project_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_pins_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           task_prefix: string | null
@@ -372,6 +401,7 @@ export type Database = {
           start_date: string | null
           status: string
           task_type: string | null
+          kind: string
           title: string
           updated_at: string
           user_id: string
@@ -401,6 +431,7 @@ export type Database = {
           start_date?: string | null
           status?: string
           task_type?: string | null
+          kind?: string
           title: string
           updated_at?: string
           user_id: string
@@ -430,6 +461,7 @@ export type Database = {
           start_date?: string | null
           status?: string
           task_type?: string | null
+          kind?: string
           title?: string
           updated_at?: string
           user_id?: string
@@ -1219,6 +1251,7 @@ export type Database = {
           email_sent_at: string | null
           email_status: string | null
           id: string
+          inbox_item_id: string | null
           read_at: string | null
           roadmap_item_id: string | null
           title: string
@@ -1233,6 +1266,7 @@ export type Database = {
           email_sent_at?: string | null
           email_status?: string | null
           id?: string
+          inbox_item_id?: string | null
           read_at?: string | null
           roadmap_item_id?: string | null
           title: string
@@ -1247,6 +1281,7 @@ export type Database = {
           email_sent_at?: string | null
           email_status?: string | null
           id?: string
+          inbox_item_id?: string | null
           read_at?: string | null
           roadmap_item_id?: string | null
           title?: string
@@ -1457,6 +1492,70 @@ export type Database = {
       }
       my_week: {
         Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      set_project_pins: {
+        Args: { _project_ids: string[] }
+        Returns: undefined
+      }
+      project_card_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          project_id: string
+          open_count: number
+          overdue_count: number
+          blocked_count: number
+          last_activity: string | null
+          sprint_id: string | null
+          sprint_title: string | null
+          sprint_done: number
+          sprint_total: number
+        }[]
+      }
+      my_planned_drafts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          planning_id: string
+          week_start: string
+          week_end: string
+          kind: string
+          task_id: string | null
+          title: string
+          project_id: string | null
+          project_name: string | null
+          estimated_minutes: number | null
+          priority: string
+        }[]
+      }
+      team_weeks: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          week_start: string
+          week_end: string
+          status: string
+        }[]
+      }
+      report_bug: {
+        Args: {
+          _project_id: string
+          _title: string
+          _description: string | null
+          _fixed: boolean
+          _actual_minutes?: number | null
+          _assignee_id?: string | null
+          _priority?: string
+          _task_type?: string | null
+        }
+        Returns: Json
+      }
+      list_bugs: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      team_week: {
+        Args: { _planning_id?: string | null }
         Returns: Json
       }
       closed_week_of_sprint: {

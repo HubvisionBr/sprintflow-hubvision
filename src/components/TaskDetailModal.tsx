@@ -95,6 +95,8 @@ interface Task {
   priority: string;
   difficulty_level: string | null;
   task_type: string | null;
+  /** "task" | "bug" (ausente antes da migration de bugs). */
+  kind?: string | null;
   assignee_id: string | null;
   estimated_hours: number | null;
   estimated_minutes?: number | null;
@@ -578,6 +580,26 @@ export function TaskDetailModal({
               </Select>
 
               <Select
+                value={task.kind === "bug" ? "bug" : "task"}
+                onValueChange={(v) => patchMutation.mutate({ kind: v })}
+                disabled={!canEdit}
+              >
+                <SelectTrigger
+                  aria-label="Tarefa ou bug"
+                  className={cn(
+                    "h-7 w-auto gap-1.5 rounded-full border-0 px-2.5 text-xs font-medium shadow-none transition-opacity duration-200 hover:opacity-90 focus:ring-0 focus:ring-offset-0",
+                    task.kind === "bug" ? "border border-destructive/30 bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"
+                  )}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="task">Tarefa</SelectItem>
+                  <SelectItem value="bug">Bug</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select
                 value={task.task_type ?? "none"}
                 onValueChange={(v) => patchMutation.mutate({ task_type: v === "none" ? null : v })}
                 disabled={!canEdit}
@@ -590,10 +612,10 @@ export function TaskDetailModal({
                       : "border border-dashed bg-muted text-muted-foreground"
                   )}
                 >
-                  <SelectValue placeholder="Tipo" />
+                  <SelectValue placeholder="Área" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Sem tipo</SelectItem>
+                  <SelectItem value="none">Sem área</SelectItem>
                   {taskTypes.map((t) => (
                     <SelectItem key={t} value={t}>
                       {t}
@@ -774,9 +796,10 @@ export function TaskDetailModal({
                   </DetailRow>
                 )}
 
-                <DetailRow icon={Tag} label="Tipo">
+                <DetailRow icon={Tag} label="Área">
                   <span className="text-[15px]">
-                    {task.task_type ?? <span className="text-muted-foreground">Sem tipo</span>}
+                    {task.kind === "bug" && <span className="mr-1.5 font-medium text-destructive">Bug ·</span>}
+                    {task.task_type ?? <span className="text-muted-foreground">Sem área</span>}
                   </span>
                 </DetailRow>
 

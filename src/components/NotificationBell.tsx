@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Bell, CalendarCheck, CheckCheck, ClipboardList, Link2, Unlock, type LucideIcon } from "lucide-react";
+import { Ban, Bell, CalendarCheck, CheckCheck, ClipboardList, Inbox, Link2, ListTodo, Unlock, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { notifyError } from "@/lib/errors";
 import {
   NOTIFICATIONS_POLL_MS,
+  fetchNotificationTarget,
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -23,6 +24,8 @@ const typeIcon: Record<string, { icon: LucideIcon; className: string }> = {
   linked_task: { icon: Link2, className: "bg-warning/15 text-warning" },
   impediment_resolved: { icon: Unlock, className: "bg-success/15 text-success" },
   planning_week: { icon: CalendarCheck, className: "bg-info/10 text-info" },
+  planning_task: { icon: ListTodo, className: "bg-info/10 text-info" },
+  inbox_assigned: { icon: Inbox, className: "bg-warning/15 text-warning" },
 };
 
 /** Sino do topo: avisos da pessoa, com contagem dos não lidos. Clicar leva à tarefa. */
@@ -59,14 +62,21 @@ export function NotificationBell() {
         await markNotificationRead(n.id);
         refresh();
       }
-      // Aviso do planning ("Sua semana") leva para Minha semana.
-      const link = n.roadmap_item_id
-        ? await taskLink(n.roadmap_item_id)
-        : n.type === "planning_week"
-          ? "/minhas-tarefas?aba=semana"
-          : null;
+      // Tarefa: abre a tarefa. Item sem projeto: abre o item no Backlog sem projeto (se já
+      // virou tarefa, o banco troca o aviso para a tarefa). "Sua semana": Minha semana.
+      // Lê o aviso de novo: o item pode ter virado tarefa depois que a lista foi carregada.
+      const target = n.inbox_item_id ? ((await fetchNotificationTarget(n.id)) ?? n) : n;
+      const link = target.roadmap_item_id
+        ? await taskLink(target.roadmap_item_id)
+        : target.inbox_item_id
+          ? `/backlog-sem-projeto?item=${target.inbox_item_id}`
+          : n.type === "inbox_assigned"
+            ? "/backlog-sem-projeto"
+            : n.type === "planning_week"
+              ? "/minhas-tarefas?aba=semana"
+              : null;
       if (link) navigate(link);
-      else if (n.roadmap_item_id) notifyError(new Error("Essa tarefa não existe mais."));
+      else if (target.roadmap_item_id) notifyError(new Error("Essa tarefa não existe mais."));
     } catch (e) {
       notifyError(e, "Não foi possível abrir o aviso.");
     }

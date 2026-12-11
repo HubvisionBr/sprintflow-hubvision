@@ -26,6 +26,7 @@ import {
   priorityColors,
   priorityLabels,
   taskTypeColors,
+  BugBadge,
   difficultyLabels,
 } from "@/lib/task-constants";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ type Item = {
   title: string;
   priority: string;
   task_type: string | null;
+  kind?: string | null;
   updated_at: string;
   created_at: string;
   sprint_id: string | null;
@@ -210,6 +212,7 @@ export function CompletedTasksArchive({ items, sprints, onOpenTask, projects, ti
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-medium truncate">{i.title}</span>
+                        <BugBadge kind={i.kind} />
                         {i.task_type && (
                           <span className={cn("text-xs font-bold px-1.5 py-0.5 rounded", taskTypeColors[i.task_type])}>
                             {i.task_type}
