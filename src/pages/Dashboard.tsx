@@ -21,11 +21,9 @@ import {
   sortProjects,
   togglePin,
   type ProjectFilters,
-  type ProjectKind,
-  type ProjectScope,
   type ProjectSort,
 } from "@/lib/project-pins";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { MyPendingTasks, pendingTasksQuery } from "@/components/dashboard/MyPendingTasks";
 import { isRetiredAccount } from "@/lib/accounts";
 import { profileLabel, useProfiles, type Profile } from "@/hooks/useProfiles";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -127,24 +125,6 @@ const projectGrid = MASCOTS_ENABLED
   : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
 const LOCAL_MASCOTS_KEY = "sprintflow:project-mascots";
-// Preferências da tela guardadas só neste navegador (comodidade; nada depende delas).
-const SCOPE_KEY = "sprintflow:projetos-escopo";
-
-function readPref<T extends string>(key: string, allowed: readonly T[]): T | null {
-  try {
-    const v = window.localStorage.getItem(key);
-    return v && (allowed as readonly string[]).includes(v) ? (v as T) : null;
-  } catch {
-    return null;
-  }
-}
-function writePref(key: string, value: string) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    /* armazenamento indisponível: vale só até recarregar */
-  }
-}
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -164,27 +144,16 @@ export default function Dashboard() {
   const [deleting, setDeleting] = useState<Project | null>(null);
   const { data: isAdmin } = useIsAdmin();
 
-  // Filtros. O Admin vê todos os projetos do workspace: por padrão, só os dele.
-  const defaultScope: ProjectScope = isAdmin ? "mine" : "all";
-  const [scopeChoice, setScopeChoice] = useState<ProjectScope | null>(() =>
-    readPref<ProjectScope>(SCOPE_KEY, ["all", "mine"])
-  );
+  // Filtro: só a busca. Os demais filtros saíram e deram lugar a "Minhas pendências".
   const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<ProjectKind>("all");
   const sort: ProjectSort = "recent";
-  const scope: ProjectScope = isAdmin ? scopeChoice ?? defaultScope : "all";
-  const filters: ProjectFilters = { search, scope, kind, attention: false };
-  const filtering = hasFilters(filters, defaultScope);
-  const setScope = (v: ProjectScope) => {
-    setScopeChoice(v);
-    writePref(SCOPE_KEY, v);
-  };
-  const clearFilters = () => {
-    const base = emptyFilters(defaultScope);
-    setSearch(base.search);
-    setKind(base.kind);
-    if (isAdmin) setScope(defaultScope);
-  };
+  const filters: ProjectFilters = { search, scope: "all", kind: "all", attention: false };
+  const filtering = hasFilters(filters, "all");
+  const clearFilters = () => setSearch(emptyFilters("all").search);
+
+  // Minhas pendências: busca junto com a tela, para o botão já mostrar o total e o painel abrir na hora.
+  const [pendingOpen, setPendingOpen] = useState(false);
+  const { data: pendingTasks } = useQuery(pendingTasksQuery(user?.id));
 
   // Profiles visible to me (myself + members of my shared projects) — used for avatar labels
   const { data: profiles = [] } = useProfiles();
@@ -1033,7 +1002,6 @@ export default function Dashboard() {
           );
           const listFor = (list: Project[]) =>
             sortProjects(filterProjects(list, filters, { ...statsFor, applyScope: true }), sort, stats);
-          const hasLog = projects.some((p) => p.project_type === "log");
 
           const emptyState = (label: string) => (
             <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card/50 py-14 text-center">
@@ -1096,38 +1064,24 @@ export default function Dashboard() {
                       </button>
                     )}
                   </div>
-                  {(isAdmin || hasLog) && (
-                  <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-                  {isAdmin && (
-                    <Select value={scope} onValueChange={(v) => setScope(v as ProjectScope)}>
-                      <SelectTrigger className="h-9 w-full text-sm sm:w-[170px]" aria-label="Quais projetos">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="mine">Só os meus</SelectItem>
-                        <SelectItem value="all">Todos os projetos</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                  {hasLog && (
-                    <Select value={kind} onValueChange={(v) => setKind(v as ProjectKind)}>
-                      <SelectTrigger className="h-9 w-full text-sm sm:w-[150px]" aria-label="Tipo de projeto">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">Todos os tipos</SelectItem>
-                        <SelectItem value="standard">Com sprints</SelectItem>
-                        <SelectItem value="log">Diário</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  )}
-                  </div>
-                  )}
+                  <Button
+                    variant="outline"
+                    aria-pressed={pendingOpen}
+                    onClick={() => setPendingOpen((v) => !v)}
+                    className={pendingOpen ? "h-9 border-primary text-primary" : "h-9"}
+                  >
+                    <ListChecks className="mr-2 h-4 w-4" /> Minhas pendências
+                    {pendingTasks && pendingTasks.length > 0 && (
+                      <span className="ml-2 font-semibold tabular-nums text-primary">{pendingTasks.length}</span>
+                    )}
+                  </Button>
                   <div className="flex items-center gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">{headerActions}</div>
                 </div>
               </div>
 
               {/* Hall da Fama: logo acima dos Fixados (abre e fecha no próprio card). */}
+              {pendingOpen && <MyPendingTasks />}
+
               <HallOfFame />
 
               <TabsContent value="active" className="mt-0 space-y-8">
