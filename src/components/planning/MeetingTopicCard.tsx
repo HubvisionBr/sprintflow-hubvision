@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ClipboardPaste,
   Clapperboard,
+  FileSpreadsheet,
   FileUp,
   Loader2,
   MessagesSquare,
@@ -61,6 +62,7 @@ import { cn } from "@/lib/utils";
 import { friendlyAiError } from "@/lib/ai-errors";
 import { PasteDialog, TranscriptViewer } from "@/components/planning/TranscriptViewer";
 import { RecordingRow } from "@/components/planning/RecordingRow";
+import { SpreadsheetImportDialog } from "@/components/planning/SpreadsheetImportDialog";
 import { TopicNotes } from "@/components/planning/TopicNotes";
 import type { MeetingNote } from "@/lib/meeting-notes";
 import { StartRecordingDialog } from "@/components/planning/StartRecordingDialog";
@@ -125,6 +127,7 @@ export function MeetingTopicCard({
   const [reading, setReading] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasted, setPasted] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [removePart, setRemovePart] = useState<Transcript | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
@@ -158,12 +161,15 @@ export function MeetingTopicCard({
 
   const save = useMutation({
     mutationFn: (input: Parameters<typeof addTranscriptPart>[2]) => addTranscriptPart(planningId, topic.projectId, input),
-    onSuccess: () => {
+    onSuccess: (_, input) => {
       onChanged();
       setPasteOpen(false);
       setPasted("");
       setOpen(true);
-      toast.success(aiEnabled && preparing ? "Transcrição salva. A IA começa a ler em até 1 minuto." : "Transcrição salva.");
+      if (input.content.startsWith("PLANILHA:")) {
+        setSheetOpen(false);
+        toast.success("Planilha enviada. A IA começa a ler em instantes.");
+      } else toast.success(aiEnabled && preparing ? "Transcrição salva. A IA começa a ler em até 1 minuto." : "Transcrição salva.");
     },
     onError: (e) => notifyError(e),
   });
@@ -420,6 +426,12 @@ export function MeetingTopicCard({
                     Arquivo de texto <span className="block text-xs text-muted-foreground">.txt, .vtt ou .docx</span>
                   </span>
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setSheetOpen(true)}>
+                  <FileSpreadsheet className="mr-2 h-4 w-4" />
+                  <span>
+                    Planilha <span className="block text-xs text-muted-foreground">.xlsx ou .csv com atividades já planejadas</span>
+                  </span>
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setPasteOpen(true)}>
                   <ClipboardPaste className="mr-2 h-4 w-4" />
                   <span>
@@ -484,6 +496,16 @@ export function MeetingTopicCard({
         saving={save.isPending}
         onSave={() => save.mutate({ source: "paste", file_name: null, content: pasted })}
       />
+      {sheetOpen && (
+        <SpreadsheetImportDialog
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          topicName={topic.name}
+          projectId={topic.projectId}
+          saving={save.isPending}
+          onSend={(v) => save.mutate({ source: "file", file_name: v.file_name, content: v.content })}
+        />
+      )}
       <AlertDialog open={!!removePart} onOpenChange={(v) => !v && setRemovePart(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

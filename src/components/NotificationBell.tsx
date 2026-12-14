@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Bell, CalendarCheck, CheckCheck, ClipboardList, Inbox, Link2, ListTodo, Unlock, type LucideIcon } from "lucide-react";
+import { Ban, Bell, CalendarCheck, CheckCheck, CheckCircle2, ClipboardList, FlaskConical, Inbox, Link2, ListTodo, Unlock, XCircle, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,6 +26,9 @@ const typeIcon: Record<string, { icon: LucideIcon; className: string }> = {
   planning_week: { icon: CalendarCheck, className: "bg-info/10 text-info" },
   planning_task: { icon: ListTodo, className: "bg-info/10 text-info" },
   inbox_assigned: { icon: Inbox, className: "bg-warning/15 text-warning" },
+  qa_testing: { icon: FlaskConical, className: "bg-primary/10 text-primary" },
+  qa_approved: { icon: CheckCircle2, className: "bg-success/15 text-success" },
+  qa_rejected: { icon: XCircle, className: "bg-destructive/10 text-destructive" },
 };
 
 /** Sino do topo: avisos da pessoa, com contagem dos não lidos. Clicar leva à tarefa. */
@@ -66,7 +69,10 @@ export function NotificationBell() {
       // virou tarefa, o banco troca o aviso para a tarefa). "Sua semana": Minha semana.
       // Lê o aviso de novo: o item pode ter virado tarefa depois que a lista foi carregada.
       const target = n.inbox_item_id ? ((await fetchNotificationTarget(n.id)) ?? n) : n;
-      const link = target.roadmap_item_id
+      // Em Testando: o QA pode não ser do projeto, então o aviso leva ao quadro Teste.
+      const link = n.type === "qa_testing"
+        ? "/teste"
+        : target.roadmap_item_id
         ? await taskLink(target.roadmap_item_id)
         : target.inbox_item_id
           ? `/backlog-sem-projeto?item=${target.inbox_item_id}`

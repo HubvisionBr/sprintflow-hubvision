@@ -56,7 +56,7 @@ describe("resumo diário com impedidas", () => {
       ],
     });
 
-    expect(text).toContain("0 concluídas · 1 em andamento · 0 atrasadas\n0 min registradas\n🚫 2 impedidas");
+    expect(text).toContain("0 concluídas · 1 em andamento · 0 atrasadas\nHoras das tarefas concluídas: 0 min\n🚫 2 impedidas");
     expect(text).toContain(
       "*Dev Um* · 0 concluídas\n🚫 Portal — Integração de pagamento (impedida há 3 dias: Dependo de outra pessoa)\n🔄 Portal — Tela de login"
     );

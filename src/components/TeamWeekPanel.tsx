@@ -46,10 +46,14 @@ export function ProgressRing({ percent, size = 22 }: { percent: number; size?: n
   );
 }
 
-function Bar({ percent, className }: { percent: number; className?: string }) {
+/** Barra de avanço: trecho sólido das concluídas e, depois dele, um trecho claro das que estão em teste (valem meia). */
+function Bar({ done, testing, total, className }: { done: number; testing: number; total: number; className?: string }) {
+  const solid = total ? (done / total) * 100 : 0;
+  const light = total ? ((0.5 * testing) / total) * 100 : 0;
   return (
-    <div className={cn("h-2 overflow-hidden rounded-full bg-muted", className)}>
-      <div className="h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${percent}%` }} />
+    <div className={cn("flex h-2 overflow-hidden rounded-full bg-muted", className)}>
+      <div className="h-full bg-primary transition-[width] duration-500" style={{ width: `${solid}%` }} />
+      <div className="h-full bg-primary/40 transition-[width] duration-500" style={{ width: `${light}%` }} />
     </div>
   );
 }
@@ -215,11 +219,11 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
               <div className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2 text-sm">
                   <span>
-                    <strong className="tabular-nums">{total.done}</strong> de <strong className="tabular-nums">{total.total}</strong> concluídas
+                    <strong className="tabular-nums">{total.done}</strong> de <strong className="tabular-nums">{total.total}</strong> concluídas{total.testing > 0 && <span className="text-muted-foreground"> · {total.testing} em teste</span>}
                   </span>
                   <span className="text-xs font-semibold tabular-nums text-primary">{total.percent}%</span>
                 </div>
-                <Bar percent={total.percent} />
+                <Bar done={total.done} testing={total.testing} total={total.total} />
                 {total.plannedMinutes > 0 && (
                   <p className="text-xs tabular-nums text-muted-foreground">
                     {formatMinutes(total.doneMinutes)} apontadas de {formatMinutes(total.plannedMinutes)} planejadas
@@ -320,7 +324,7 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
                       )}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{g.label}</span>
-                        <Bar percent={g.progress.percent} className="mt-1 h-1.5" />
+                        <Bar done={g.progress.done} testing={g.progress.testing} total={g.progress.total} className="mt-1 h-1.5" />
                       </span>
                       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                         {g.progress.done}/{g.progress.total}

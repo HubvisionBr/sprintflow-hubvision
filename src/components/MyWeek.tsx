@@ -126,7 +126,7 @@ export function MyWeekView({
   const available = week.available_minutes ?? 0;
   const tone = loadTone(totals.estimated, available);
   const width = available > 0 ? Math.min(100, (totals.estimated / available) * 100) : totals.estimated > 0 ? 100 : 0;
-  const pct = totals.total ? Math.round((totals.done / totals.total) * 100) : 0;
+  const pct = totals.percent;
   // Feriados por data; banco antigo (sem days_off_dates): pelos dias da semana.
   const daysOff = week.days_off_dates
     ? daysOffLabels(week.days_off_dates)
@@ -163,7 +163,13 @@ export function MyWeekView({
             <div className="font-display text-xl font-semibold tabular-nums leading-none">
               {totals.done}/{totals.total}
             </div>
-            <div className="mt-1 text-xs text-muted-foreground">Concluídas · {pct}%</div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Concluídas · {pct}%{totals.testing > 0 && ` · ${totals.testing} em teste`}
+            </div>
+            <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-primary" style={{ width: `${totals.total ? (totals.done / totals.total) * 100 : 0}%` }} />
+              <div className="h-full bg-primary/40" style={{ width: `${totals.total ? ((0.5 * totals.testing) / totals.total) * 100 : 0}%` }} />
+            </div>
           </div>
           <div className="bg-card px-4 py-3">
             <div className={cn("font-display text-xl font-semibold tabular-nums leading-none", LOAD_TEXT_CLASS[tone])}>{hours(totals.estimated)}</div>

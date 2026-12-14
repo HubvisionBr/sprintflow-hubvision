@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { useReturnTo } from "@/hooks/useReturnTo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -49,6 +50,7 @@ export default function Roadmap() {
   const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const returnTo = useReturnTo();
   const goBack = useGoBack("/dashboard");
   const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project");
@@ -344,7 +346,11 @@ export default function Roadmap() {
       <TaskDetailModal
         task={items.find((i) => i.id === selectedTask?.id) ?? selectedTask}
         open={!!selectedTask}
-        onOpenChange={(v) => !v && setSelectedTask(null)}
+        onOpenChange={(v) => {
+          if (v) return;
+          setSelectedTask(null);
+          if (returnTo) navigate(returnTo);
+        }}
         profiles={profiles}
         canEdit={canEdit}
         canComplete={selectedCanComplete}

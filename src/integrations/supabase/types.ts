@@ -109,6 +109,7 @@ export type Database = {
           email: string | null
           id: string
           is_active: boolean
+          is_qa: boolean
           work_days: number[]
           work_minutes_per_day: number
         }
@@ -119,6 +120,7 @@ export type Database = {
           email?: string | null
           id: string
           is_active?: boolean
+          is_qa?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -129,6 +131,7 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean
+          is_qa?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -402,6 +405,16 @@ export type Database = {
           status: string
           task_type: string | null
           kind: string
+          qa_state: string | null
+          qa_entered_at: string | null
+          qa_started_at: string | null
+          qa_tester_id: string | null
+          qa_reject_count: number
+          qa_last_reject_reason: string | null
+          qa_last_rejected_at: string | null
+          qa_last_rejected_by: string | null
+          qa_approved_at: string | null
+          qa_approved_by: string | null
           title: string
           updated_at: string
           user_id: string
@@ -432,6 +445,16 @@ export type Database = {
           status?: string
           task_type?: string | null
           kind?: string
+          qa_state?: string | null
+          qa_entered_at?: string | null
+          qa_started_at?: string | null
+          qa_tester_id?: string | null
+          qa_reject_count?: number
+          qa_last_reject_reason?: string | null
+          qa_last_rejected_at?: string | null
+          qa_last_rejected_by?: string | null
+          qa_approved_at?: string | null
+          qa_approved_by?: string | null
           title: string
           updated_at?: string
           user_id: string
@@ -462,6 +485,16 @@ export type Database = {
           status?: string
           task_type?: string | null
           kind?: string
+          qa_state?: string | null
+          qa_entered_at?: string | null
+          qa_started_at?: string | null
+          qa_tester_id?: string | null
+          qa_reject_count?: number
+          qa_last_reject_reason?: string | null
+          qa_last_rejected_at?: string | null
+          qa_last_rejected_by?: string | null
+          qa_approved_at?: string | null
+          qa_approved_by?: string | null
           title?: string
           updated_at?: string
           user_id?: string
@@ -1513,7 +1546,40 @@ export type Database = {
           sprint_title: string | null
           sprint_done: number
           sprint_total: number
+          sprint_testing: number
         }[]
+      }
+      is_qa: {
+        Args: { _uid: string }
+        Returns: boolean
+      }
+      set_user_qa: {
+        Args: { _user_id: string; _is_qa: boolean }
+        Returns: Json
+      }
+      list_qa_tasks: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      qa_start_test: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
+      qa_approve: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
+      qa_reject: {
+        Args: { _item_id: string; _reason: string }
+        Returns: Json
+      }
+      qa_reopen: {
+        Args: { _item_id: string; _reason: string }
+        Returns: Json
+      }
+      qa_stop_test: {
+        Args: { _item_id: string }
+        Returns: Json
       }
       my_planned_drafts: {
         Args: Record<PropertyKey, never>

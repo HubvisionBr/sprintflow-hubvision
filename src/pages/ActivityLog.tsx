@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { useReturnTo } from "@/hooks/useReturnTo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PersonFilterSelect } from "@/components/PersonFilterSelect";
@@ -303,6 +304,7 @@ function EntryDialog({
 export default function ActivityLog() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const returnTo = useReturnTo();
   const goBack = useGoBack("/dashboard");
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -636,7 +638,11 @@ export default function ActivityLog() {
 
       <EntryDialog
         open={dialogEntry !== undefined}
-        onOpenChange={(v) => !v && setDialogEntry(undefined)}
+        onOpenChange={(v) => {
+          if (v) return;
+          setDialogEntry(undefined);
+          if (returnTo) navigate(returnTo);
+        }}
         entry={dialogEntry ?? null}
         defaultStatus={dialogDefaultStatus}
         loading={upsertEntry.isPending}

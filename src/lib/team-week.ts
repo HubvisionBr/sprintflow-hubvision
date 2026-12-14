@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { taskKey } from "@/lib/task-key";
 import { personName } from "@/lib/team-metrics";
 import { fold } from "@/lib/transcript";
+import { progressWithTesting } from "@/lib/qa";
 
 /**
  * Semana do time: o andamento das atividades do planning, visível para todo mundo.
@@ -70,13 +71,13 @@ export const teamTaskKey = (t: TeamTask) => taskKey(t.task_prefix, t.task_number
 
 export const assigneeName = (t: TeamTask) => t.assignee_display_name?.trim() || personName(t.assignee_email);
 
-export type Progress = { done: number; total: number; doneMinutes: number; plannedMinutes: number; percent: number };
+export type Progress = { done: number; testing: number; total: number; doneMinutes: number; plannedMinutes: number; percent: number };
 
 export function progressOf(tasks: TeamTask[]): Progress {
-  const done = tasks.filter((t) => t.status === "done").length;
+  const { done, testing, percent } = progressWithTesting(tasks);
   const plannedMinutes = tasks.reduce((s, t) => s + (t.estimated_minutes ?? 0), 0);
   const doneMinutes = tasks.reduce((s, t) => s + (t.actual_minutes ?? 0), 0);
-  return { done, total: tasks.length, doneMinutes, plannedMinutes, percent: tasks.length ? Math.round((done / tasks.length) * 100) : 0 };
+  return { done, testing, total: tasks.length, doneMinutes, plannedMinutes, percent };
 }
 
 /** Busca no código, no título, no projeto e no responsável, sem diferenciar acento nem maiúscula. */

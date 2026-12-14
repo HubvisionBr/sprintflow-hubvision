@@ -146,7 +146,7 @@ export function CarryoverStep({
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                           <span>{d.project_id ? data.projectName.get(d.project_id) : "Projeto"}</span>
                           {status && (
-                            <span className={cn("rounded-full px-1.5 text-[11px]", statusBadgeColors[status])}>{statusLabels[status] ?? status}</span>
+                            <span className={cn("rounded-full px-1.5 text-[11px]", statusBadgeColors[status])}>{status === "testing" ? "Em teste" : (statusLabels[status] ?? status)}</span>
                           )}
                           {d.estimated_minutes != null && <span className="tabular-nums">{formatMinutes(d.estimated_minutes)}</span>}
                         </p>

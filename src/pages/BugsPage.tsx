@@ -34,6 +34,8 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useGoBack } from "@/hooks/useGoBack";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { useProfileMap } from "@/hooks/useProfiles";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
 import { notifyError } from "@/lib/errors";
@@ -81,11 +83,14 @@ export default function BugsPage() {
   const [search, setSearch] = useState("");
   const [person, setPerson] = useState<PersonFilter>("all");
   const { user } = useAuth();
+  const { data: isAdmin } = useIsAdmin();
+  const { data: isQa } = useIsQa();
   const [donePeriod, setDonePeriod] = useState<BugPeriod>(DEFAULT_PERIOD);
   const [doneLimit, setDoneLimit] = useState(PAGE);
   const [pendingComplete, setPendingComplete] = useState<{
     id: string;
     title: string;
+    status: "done" | "testing";
   } | null>(null);
 
   const {
@@ -169,6 +174,7 @@ export default function BugsPage() {
     onSuccess: () => {
       refresh();
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
+      queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
     },
     onError: (err) => notifyError(err),
   });
@@ -452,12 +458,22 @@ export default function BugsPage() {
               columns={bugColumns}
               items={items}
               getItemStatus={(item) => byId.get(item.id)?.status ?? "backlog"}
-              canDrop={(item) => !!byId.get(item.id)?.can_open}
-              onDropDenied={() =>
+              canDrop={(item, colKey) => {
+                const b = byId.get(item.id);
+                if (!b?.can_open) return false;
+                if (colKey === "done" && b.status === "testing" && !isAdmin && !isQa) return false;
+                return true;
+              }}
+              onDropDenied={(item, colKey) => {
+                const b = byId.get(item.id);
+                if (b?.can_open && colKey === "done" && b.status === "testing") {
+                  toast.error(QA_ONLY_MESSAGE);
+                  return;
+                }
                 toast.error(
                   "Só quem participa do projeto desse bug pode mover o cartão.",
-                )
-              }
+                );
+              }}
               onStatusChange={(id, status) => {
                 const b = byId.get(id);
                 if (!b) return;
@@ -480,8 +496,17 @@ export default function BugsPage() {
                   );
                   return;
                 }
+                if (status === "done" && b.status === "testing" && !isAdmin && !isQa) {
+                  toast.error(QA_ONLY_MESSAGE);
+                  return;
+                }
                 if (status === "done") {
-                  setPendingComplete({ id: b.id, title: b.title });
+                  setPendingComplete({ id: b.id, title: b.title, status: "done" });
+                  return;
+                }
+                // Testando pede os minutos gastos antes de ir para o QA.
+                if (status === "testing" && !((b.actual_minutes ?? 0) > 0)) {
+                  setPendingComplete({ id: b.id, title: b.title, status: "testing" });
                   return;
                 }
                 changeStatus.mutate({ id, status });
@@ -517,12 +542,13 @@ export default function BugsPage() {
       <CompleteTaskDialog
         open={!!pendingComplete}
         taskTitle={pendingComplete?.title ?? ""}
+        mode={pendingComplete?.status === "testing" ? "testing" : "done"}
         loading={changeStatus.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
         onConfirm={(minutes) => {
           if (!pendingComplete) return;
           changeStatus.mutate(
-            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
+            { id: pendingComplete.id, status: pendingComplete.status, actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) },
           );
         }}

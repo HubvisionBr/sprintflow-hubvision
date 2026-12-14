@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { estimatedMinutes, workedMinutes } from "@/lib/work-time";
+import { progressWithTesting } from "@/lib/qa";
 
 /** A semana do planning em andamento, vista pela pessoa logada. */
 export type MyWeekInfo = {
@@ -55,6 +56,7 @@ export function weekTotals(tasks: WeekTask[]) {
   let estimated = 0;
   let worked = 0;
   let done = 0;
+  let testing = 0;
   let unplanned = 0;
   for (const t of tasks) {
     estimated += estimatedMinutes(t) ?? 0;
@@ -62,7 +64,8 @@ export function weekTotals(tasks: WeekTask[]) {
       done++;
       worked += workedMinutes(t) ?? 0;
     }
+    if (t.status === "testing") testing++;
     if (t.added_after_sprint_start) unplanned++;
   }
-  return { total: tasks.length, done, estimated, worked, unplanned };
+  return { total: tasks.length, done, testing, percent: progressWithTesting(tasks).percent, estimated, worked, unplanned };
 }

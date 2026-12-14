@@ -5,6 +5,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { HallOfFame } from "@/components/dashboard/HallOfFame";
 import { BugsProjectCard } from "@/components/bugs/BugsProjectCard";
+import { TestingProgressBar } from "@/components/TestingProgressBar";
+import { QaProjectCard } from "@/components/qa/QaProjectCard";
 import { InboxProjectCard } from "@/components/dashboard/InboxProjectCard";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import {
@@ -930,14 +932,17 @@ export default function Dashboard() {
                         </span>
                         <span className="shrink-0 font-medium tabular-nums">
                           {st.sprint_done}/{st.sprint_total}
+                          {(st.sprint_testing ?? 0) > 0 && (
+                            <span className="font-normal text-muted-foreground"> · {st.sprint_testing} em teste</span>
+                          )}
                         </span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
-                        <div
-                          className="h-full rounded-full bg-primary transition-[width]"
-                          style={{ width: `${Math.round((st.sprint_done / st.sprint_total) * 100)}%` }}
-                        />
-                      </div>
+                      <TestingProgressBar
+                        done={st.sprint_done}
+                        testing={st.sprint_testing ?? 0}
+                        total={st.sprint_total}
+                        className="h-1.5"
+                      />
                     </div>
                   )}
                 </CardHeader>                <CardFooter className="flex items-center justify-between gap-3 border-t border-border pt-4 text-xs text-muted-foreground">
@@ -1092,6 +1097,7 @@ export default function Dashboard() {
                     <div className={projectGrid}>
                       <BugsProjectCard />
                       <InboxProjectCard />
+                      <QaProjectCard />
                       {activePinned.map((p) => renderCard(p, true))}
                       {!filtering && pinsAvailable && pins.length === 0 && (
                         <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-6 text-center">

@@ -30,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MyWeek } from "@/components/MyWeek";
 import { cn } from "@/lib/utils";
+import { PartialDoneBadge } from "@/components/qa/PartialDoneBadge";
 import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays } from "@/lib/task-key";
 import { formatMinutes } from "@/lib/work-time";
@@ -584,6 +585,7 @@ function TaskSection({
                   <Hourglass className="h-3 w-3" /> {stale}d
                 </span>
               )}
+              {t.status === "testing" && <PartialDoneBadge variant="compact" />}
               {showStatus && (
                 <span className={cn("hidden shrink-0 rounded-full px-2 py-0.5 text-xs sm:inline", statusBadgeColors[t.status])}>
                   {statusLabels[t.status] ?? t.status}

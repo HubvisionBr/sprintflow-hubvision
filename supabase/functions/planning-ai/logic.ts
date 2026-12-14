@@ -143,7 +143,14 @@ export const SYSTEM_PROMPT =
   "Não repita atividades da lista \"já no planning\". " +
   "Além das atividades, escreva em \"resumo\" o que foi conversado, em 2 a 5 frases objetivas (situação, problemas, próximos passos), " +
   "e em \"decisoes\" as decisões tomadas, uma por item, em frase curta (ex.: \"A entrega passa para sexta\"); lista vazia se nada foi decidido. " +
-  "Resumo e decisões também só com o que foi dito. Responda só com o JSON pedido.";
+  "Resumo e decisões também só com o que foi dito. " +
+  "PLANILHA: se a parte começar com \"PLANILHA:\" (ou tiver linhas no formato \"[Linha N] Coluna: valor | ...\"), não é conversa: cada linha é uma atividade JÁ PLANEJADA. " +
+  "Crie uma atividade por linha (junte só linhas exatamente iguais). Título a partir da coluna Atividade, começando por um verbo e mantendo o sentido. " +
+  "Responsável e projeto vêm das colunas Pessoa e Projeto, com o nome exato das listas recebidas. " +
+  "tempo_minutos vem da coluna Tempo: horas viram minutos (\"1h30\" = 90; \"2,5\" horas = 150); se o cabeçalho disser minutos, use como está. " +
+  "Prioridade e tipo vêm das colunas, se existirem. Em \"trecho\" copie o texto da linha e deixe \"horario\" vazio (\"\"). " +
+  "Para planilhas, o resumo diz em 1 frase do que se trata e as decisões ficam vazias. " +
+  "Responda só com o JSON pedido.";
 
 function contextText(ctx: PromptContext) {
   const people = ctx.people.map((p) => `- ${p.name}${p.email ? ` (${p.email.split("@")[0]})` : ""}`).join("\n");

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { useReturnTo } from "@/hooks/useReturnTo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -84,6 +85,7 @@ import { useProfileIndex, useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import { staleDays, taskKey } from "@/lib/task-key";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { LiveTrophyRace } from "@/components/LiveTrophyRace";
 
 const kanbanColumns = [
@@ -97,8 +99,10 @@ const kanbanColumns = [
 export default function SprintBoard() {
   const { user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
+  const { data: isQa } = useIsQa();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const returnTo = useReturnTo();
   const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project");
   const goBack = useGoBack(projectId ? `/sprints?project=${projectId}` : "/sprints");
@@ -113,7 +117,7 @@ export default function SprintBoard() {
   const [onlyBugs, setOnlyBugs] = useState(false);
   const [doneLimit, setDoneLimit] = useState(15);
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
-  const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
+  const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string; status: "done" | "testing" } | null>(null);
 
 
   const { data: sprint } = useQuery({
@@ -364,6 +368,7 @@ export default function SprintBoard() {
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
+      queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
 
       // Última tarefa foi para "Concluído": a sprint zerou.
       if (variables.status === "done") {
@@ -485,8 +490,17 @@ export default function SprintBoard() {
         blockedToast(blocker.title);
         return;
       }
+      if (status === "done" && item.status === "testing" && !isAdmin && !isQa) {
+        toast.error(QA_ONLY_MESSAGE);
+        return;
+      }
       if (status === "done") {
-        setPendingComplete({ id: item.id, title: item.title });
+        setPendingComplete({ id: item.id, title: item.title, status: "done" });
+        return;
+      }
+      // Testando pede os minutos gastos antes de ir para o QA.
+      if (status === "testing" && !((item.actual_minutes ?? 0) > 0)) {
+        setPendingComplete({ id: item.id, title: item.title, status: "testing" });
         return;
       }
       handleStatusChange.mutate({ id: item.id, status });
@@ -733,7 +747,11 @@ export default function SprintBoard() {
                   return;
                 }
                 if (status === "done") {
-                  setPendingComplete({ id: item.id, title: item.title });
+                  setPendingComplete({ id: item.id, title: item.title, status: "done" });
+                  return;
+                }
+                if (status === "testing" && !((item.actual_minutes ?? 0) > 0)) {
+                  setPendingComplete({ id: item.id, title: item.title, status: "testing" });
                   return;
                 }
                 handleStatusChange.mutate({ id, status });
@@ -744,6 +762,7 @@ export default function SprintBoard() {
                 // Impedir é livre; começar (sair de A fazer) ainda exige a dependência concluída.
                 if (orig.status === "backlog" && colKey !== "backlog" && colKey !== "blocked" && getBlocker(orig)) return false;
                 if (colKey !== "done") return true;
+                if (orig.status === "testing" && !isAdmin && !isQa) return false;
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
               onDropDenied={(item) => {
@@ -751,6 +770,10 @@ export default function SprintBoard() {
                 const blocker = orig ? getBlocker(orig) : null;
                 if (blocker) {
                   blockedToast(blocker.title);
+                  return;
+                }
+                if (orig?.status === "testing" && !isAdmin && !isQa) {
+                  toast.error(QA_ONLY_MESSAGE);
                   return;
                 }
                 toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
@@ -800,7 +823,11 @@ export default function SprintBoard() {
       <TaskDetailModal
         task={items.find((i) => i.id === selectedTask?.id) ?? selectedTask}
         open={!!selectedTask}
-        onOpenChange={(v) => !v && setSelectedTask(null)}
+        onOpenChange={(v) => {
+          if (v) return;
+          setSelectedTask(null);
+          if (returnTo) navigate(returnTo);
+        }}
         profiles={profiles}
         canEdit={selectedCanEdit}
         canComplete={selectedCanComplete}
@@ -824,12 +851,13 @@ export default function SprintBoard() {
       <CompleteTaskDialog
         open={!!pendingComplete}
         taskTitle={pendingComplete?.title ?? ""}
+        mode={pendingComplete?.status === "testing" ? "testing" : "done"}
         loading={handleStatusChange.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
         onConfirm={(minutes) => {
           if (!pendingComplete) return;
           handleStatusChange.mutate(
-            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
+            { id: pendingComplete.id, status: pendingComplete.status, actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) }
           );
         }}

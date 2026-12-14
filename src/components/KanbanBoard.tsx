@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Ban, ClipboardList, Hourglass, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BugBadge } from "@/lib/task-constants";
+import { HalfBar, PartialDoneBadge } from "@/components/qa/PartialDoneBadge";
 
 export interface KanbanItem {
   id: string;
@@ -141,7 +142,9 @@ export function KanbanBoard({
                     {emptyLabel}
                   </p>
                 )}
-                {colItems.map((item) => (
+                {colItems.map((item) => {
+                  const partial = col.key === "testing";
+                  return (
                   <div
                     key={item.id}
                     draggable
@@ -161,17 +164,19 @@ export function KanbanBoard({
                       // Tarefa parada "desbota" (como o Card Aging do Trello) até alguém mexer.
                       item.staleDays && "border-dashed bg-card/70 [&_p]:text-muted-foreground",
                       item.impediment && "border-destructive/40 bg-destructive/5",
+                      partial && "overflow-hidden pb-4",
                       draggingId === item.id && "opacity-40"
                     )}
                   >
                     <div className="pr-7">
-                      {(item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
+                      {(partial || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
                         <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                           {item.keyLabel && (
                             <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
                               {item.keyLabel}
                             </span>
                           )}
+                          {partial && <PartialDoneBadge variant="compact" />}
                           {item.bug && <BugBadge kind="bug" />}
                           {item.tag && (
                             <span
@@ -280,8 +285,10 @@ export function KanbanBoard({
                         {item.actions}
                       </div>
                     )}
+                    {partial && <HalfBar className="absolute inset-x-0 bottom-0 h-0.5" />}
                   </div>
-                ))}
+                  );
+                })}
               </div>
               {footer && <div className="mt-3">{footer}</div>}
             </div>

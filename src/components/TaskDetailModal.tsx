@@ -64,6 +64,8 @@ import { workedMinutes } from "@/lib/work-time";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import {
   priorityLabels,
   priorityColors,
@@ -84,6 +86,7 @@ import { fetchImpedimentHistory, fetchLinkedTasks, fetchUnblockedByDemand } from
 import { TaskAttachments } from "./TaskAttachments";
 import { CompleteTaskDialog } from "./CompleteTaskDialog";
 import { notifyError } from "@/lib/errors";
+import { HalfBar, HalfRing } from "@/components/qa/PartialDoneBadge";
 
 interface Task {
   id: string;
@@ -121,6 +124,8 @@ interface TaskMeta {
   started_at: string | null;
   completed_at: string | null;
   carry_over_count: number;
+  qa_reject_count: number;
+  qa_last_reject_reason: string | null;
   dependency: RelatedTask | null;
   dependents: RelatedTask[];
 }
@@ -285,6 +290,9 @@ export function TaskDetailModal({
   const [descDraft, setDescDraft] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [completeDialogOpen, setCompleteDialogOpen] = useState(false);
+  const [testingDialogOpen, setTestingDialogOpen] = useState(false);
+  const { data: isAdmin } = useIsAdmin();
+  const { data: isQa } = useIsQa();
 
   // Trocar de tarefa fecha as edições abertas.
   const taskId = task?.id;
@@ -341,6 +349,8 @@ export function TaskDetailModal({
         started_at: row.started_at ?? null,
         completed_at: row.completed_at ?? null,
         carry_over_count: row.carry_over_count ?? 0,
+        qa_reject_count: row.qa_reject_count ?? 0,
+        qa_last_reject_reason: row.qa_last_reject_reason ?? null,
         dependency: (depRes?.data as RelatedTask) ?? null,
         dependents: (dependentsRes?.data ?? []) as RelatedTask[],
       };
@@ -357,6 +367,7 @@ export function TaskDetailModal({
       qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
       qc.invalidateQueries({ queryKey: ["task-events"] });
       qc.invalidateQueries({ queryKey: ["done-today"] });
+      qc.invalidateQueries({ queryKey: ["qa-tasks"] });
       onUpdated?.();
       toast.success("Salvo", { duration: 1500 });
     },
@@ -416,6 +427,11 @@ export function TaskDetailModal({
   if (!task) return null;
 
   const handleStatusChange = (v: string) => {
+    // Quem aprova o que está em Testando é o QA (ou Admin).
+    if (v === "done" && task.status === "testing" && !isAdmin && !isQa) {
+      toast.error(QA_ONLY_MESSAGE);
+      return;
+    }
     // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
     if (v === "blocked") {
       impediments.startBlock(task);
@@ -435,6 +451,11 @@ export function TaskDetailModal({
         return;
       }
       setCompleteDialogOpen(true);
+      return;
+    }
+    // Testando pede os minutos gastos antes de ir para o QA.
+    if (v === "testing" && !((task.actual_minutes ?? 0) > 0)) {
+      setTestingDialogOpen(true);
       return;
     }
     patchMutation.mutate({ status: v });
@@ -569,7 +590,7 @@ export function TaskDetailModal({
                 </SelectTrigger>
                 <SelectContent>
                   {statusOrder.map((k) => (
-                    <SelectItem key={k} value={k} disabled={k === "done" && !canComplete}>
+                    <SelectItem key={k} value={k} disabled={k === "done" && (!canComplete || (task.status === "testing" && !isAdmin && !isQa))}>
                       {statusLabels[k]}
                     </SelectItem>
                   ))}
@@ -674,6 +695,30 @@ export function TaskDetailModal({
 
           {/* ---------- Body ---------- */}
           <div className="flex-1 space-y-5 overflow-y-auto px-6 py-6">
+            {task.status === "testing" && (
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+                <div className="flex items-start gap-3">
+                  <HalfRing size={22} className="mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-primary">Parcialmente concluída</p>
+                    <p className="text-sm text-muted-foreground">
+                      Você já entregou. Falta o QA testar; quando ele aprovar, fica 100% concluída.
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold text-primary">50%</span>
+                </div>
+                <HalfBar className="mt-3 h-1.5 rounded-full" />
+              </div>
+            )}
+            {task.status !== "testing" && task.status !== "done" && (meta?.qa_reject_count ?? 0) > 0 && meta?.qa_last_reject_reason && (
+              <div className="rounded-lg border border-warning/30 bg-warning/10 p-3">
+                <p className="text-sm font-semibold text-warning">
+                  Reprovada no teste
+                  <span className="ml-2 text-xs font-medium">Reprovada {meta?.qa_reject_count}x</span>
+                </p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">{meta?.qa_last_reject_reason}</p>
+              </div>
+            )}
             <ClosedWeekNotice
               task={task}
               onAdjusted={() => {
@@ -921,6 +966,20 @@ export function TaskDetailModal({
           patchMutation.mutate(
             { status: "done", actual_minutes: minutes },
             { onSuccess: () => setCompleteDialogOpen(false) }
+          );
+        }}
+      />
+
+      <CompleteTaskDialog
+        open={testingDialogOpen}
+        mode="testing"
+        taskTitle={task.title}
+        loading={patchMutation.isPending}
+        onOpenChange={setTestingDialogOpen}
+        onConfirm={(minutes) => {
+          patchMutation.mutate(
+            { status: "testing", actual_minutes: minutes },
+            { onSuccess: () => setTestingDialogOpen(false) }
           );
         }}
       />
