@@ -1,31 +1,47 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
+  activeProfileLabel,
+  buildWeeklyProgress,
+  creditUserId,
   dailyPeriod,
+  daysSince,
+  fetchAllPages,
   fmtDate,
+  fmtRange,
   formatDailyText,
   formatWeeklyCaption,
-  IMPEDIMENT_LABELS,
   formatWeeklyText,
+  IMPEDIMENT_LABELS,
+  INACTIVE_PERSON,
+  isOverdueForReport,
   isoDay,
   local,
+  localMidnight,
   personName,
-  pickActiveSprint,
-  projectProgress,
+  pickPlanningForDay,
+  pickWindowSprint,
+  sprintAsOf,
   staleDays,
   weekNumberFromKey,
   weeklyPdfFileName,
   weeklyPeriod,
-  type ProgressItem,
+  type ChangeEvent,
+  type PlanningWindow,
   type ProgressSprint,
+  type ReportProfile,
+  type WeeklyItemRow,
 } from "./format.ts";
 import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
 
 /**
  * Relatórios automáticos da equipe.
  *
- *   * daily  → resumo do dia da equipe toda, no WhatsApp privado de cada gestor.
- *   * weekly → PDF de acompanhamento do Time Inovação com o progresso (%) de cada projeto
- *              marcado como "no relatório semanal", para o grupo geral (com legenda curta).
+ *   * daily  → resumo da equipe toda, no WhatsApp privado de cada gestor: o que foi
+ *              concluído no(s) dia(s) desde o último envio (dias inteiros de Brasília) e o
+ *              que está em andamento, impedido, atrasado ou aguardando o QA agora.
+ *   * weekly → PDF de acompanhamento do Time Inovação com o progresso (%) da sprint da
+ *              semana de cada projeto marcado como "no relatório semanal" (Testando vale
+ *              metade) e as entregas da semana, para o grupo geral (com legenda curta).
  *   * custom → mensagem personalizada: o texto digitado na tela Métricas, para o grupo
  *              escolhido (padrão: toda sexta).
  *
@@ -69,14 +85,19 @@ type Item = {
   id: string;
   title: string;
   project_id: string | null;
+  sprint_id: string | null;
   assignee_id: string | null;
   user_id: string;
   status: string;
   actual_hours: number | null;
   due_date: string | null;
+  /** Colunas do QA (null antes da migration 20261227000000_qa_teste). */
+  qa_approved_by?: string | null;
+  qa_entered_at?: string | null;
+  status_changed_at?: string | null;
 };
 
-type DoneItem = Item & { done_at: string; done_by: string | null };
+type DoneItem = Item & { done_at: string; done_by: string | null; done_from: string | null };
 
 type Report = {
   report_type: ReportType;
@@ -101,65 +122,80 @@ function json(body: unknown, status = 200) {
 
 // ------------------------------------------------------------
 // Dados
+// Toda consulta que pode passar de 1000 linhas é paginada (fetchAllPages) com ordem
+// estável: o PostgREST corta em 1000 sem avisar.
 // ------------------------------------------------------------
 
-const ITEM_COLUMNS = "id, title, project_id, assignee_id, user_id, status, actual_hours, due_date";
+const ITEM_COLUMNS = "id, title, project_id, sprint_id, assignee_id, user_id, status, actual_hours, due_date";
+/** Listas de ids no filtro .in(): em pedaços, para a URL não ficar enorme. */
+const ID_CHUNK = 200;
 
-/**
- * Tarefas que chegaram em "Concluído" no período (e continuam lá). Toda tarefa concluída
- * depois de `start` tem updated_at depois disso; o momento exato vem do histórico de
- * atividades, ou de updated_at quando a tarefa não tem histórico.
- */
+const chunks = <T>(list: T[], size = ID_CHUNK) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
 /** Última vez que cada tarefa chegou em "Concluído" (se foi e voltou, vale a última). */
 async function fetchLastDone(admin: SupabaseClient, ids: string[]) {
-  const lastDone = new Map<string, { at: string; by: string | null }>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data: acts, error } = await admin
-      .from("roadmap_item_activity")
-      .select("roadmap_item_id, user_id, created_at")
-      .eq("to_value", "done")
-      .in("action", ["created", "status_change"])
-      .in("roadmap_item_id", ids.slice(i, i + 200))
-      .order("created_at", { ascending: true });
-    if (error) throw error;
-    for (const a of acts ?? []) lastDone.set(a.roadmap_item_id, { at: a.created_at, by: a.user_id });
+  const lastDone = new Map<string, { at: string; by: string | null; from: string | null }>();
+  for (const part of chunks(ids)) {
+    const acts = await fetchAllPages<{ roadmap_item_id: string; user_id: string | null; created_at: string; from_value: string | null }>(
+      (from, to) =>
+        admin
+          .from("roadmap_item_activity")
+          .select("roadmap_item_id, user_id, created_at, from_value")
+          .eq("to_value", "done")
+          .in("action", ["created", "status_change"])
+          .in("roadmap_item_id", part)
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+    );
+    for (const a of acts) lastDone.set(a.roadmap_item_id, { at: a.created_at, by: a.user_id, from: a.from_value });
   }
   return lastDone;
 }
 
+/**
+ * Tarefas que chegaram em "Concluído" no período [start, end) e continuam lá. Toda tarefa
+ * concluída depois de `start` tem updated_at depois disso; o momento exato vem do
+ * histórico de atividades, ou de updated_at quando a tarefa não tem histórico.
+ */
 async function fetchDone(admin: SupabaseClient, start: Date, end: Date): Promise<DoneItem[]> {
-  const { data: candidates, error } = await admin
-    .from("roadmap_items")
-    .select(`${ITEM_COLUMNS}, updated_at`)
-    .eq("status", "done")
-    .gte("updated_at", start.toISOString())
-    .limit(5000);
-  if (error) throw error;
+  // "*": traz as colunas do QA quando a migration delas já rodou.
+  const candidates = await fetchAllPages<Item & { updated_at: string }>((from, to) =>
+    admin
+      .from("roadmap_items")
+      .select("*")
+      .eq("status", "done")
+      .gte("updated_at", start.toISOString())
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 
-  const lastDone = await fetchLastDone(admin, (candidates ?? []).map((c) => c.id as string));
+  const lastDone = await fetchLastDone(admin, candidates.map((c) => c.id));
 
   const items: DoneItem[] = [];
-  for (const c of (candidates ?? []) as (Item & { updated_at: string })[]) {
+  for (const c of candidates) {
     const { updated_at, ...it } = c;
     const d = lastDone.get(it.id);
     const doneAt = d?.at ?? updated_at;
     const t = new Date(doneAt).getTime();
     if (t < start.getTime() || t >= end.getTime()) continue;
-    items.push({ ...it, done_at: doneAt, done_by: d?.by ?? null });
+    items.push({ ...it, done_at: doneAt, done_by: d?.by ?? null, done_from: d?.from ?? null });
   }
   return items.sort((a, b) => new Date(a.done_at).getTime() - new Date(b.done_at).getTime());
 }
 
-async function fetchOpen(admin: SupabaseClient): Promise<(Item & { status_changed_at?: string | null })[]> {
-  const { data, error } = await admin
-    .from("roadmap_items")
-    // "*": traz status_changed_at (tarefa parada) quando a migration da Onda 1 já rodou.
-    .select("*")
-    .in("status", ["in_progress", "testing"])
-    .order("updated_at", { ascending: false })
-    .limit(1000);
-  if (error) throw error;
-  return (data ?? []) as (Item & { status_changed_at?: string | null })[];
+/** Em andamento e em teste, agora. */
+async function fetchOpen(admin: SupabaseClient): Promise<Item[]> {
+  // "*": traz status_changed_at e qa_entered_at quando as migrations já rodaram.
+  return fetchAllPages<Item>((from, to) =>
+    admin
+      .from("roadmap_items")
+      .select("*")
+      .in("status", ["in_progress", "testing"])
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 }
 
 /**
@@ -168,55 +204,76 @@ async function fetchOpen(admin: SupabaseClient): Promise<(Item & { status_change
  */
 async function fetchBlocked(admin: SupabaseClient): Promise<(Item & { blocked_at?: string; blocked_category?: string })[]> {
   try {
-    const { data: items, error } = await admin
-      .from("roadmap_items")
-      .select(ITEM_COLUMNS)
-      .eq("status", "blocked")
-      .limit(500);
-    if (error || !items?.length) return [];
-    const { data: imps, error: impErr } = await admin
-      .from("task_impediments")
-      .select("roadmap_item_id, category, created_at")
-      .is("resolved_at", null)
-      .in("roadmap_item_id", items.map((i) => i.id as string));
-    const byItem = new Map(impErr ? [] : (imps ?? []).map((i) => [i.roadmap_item_id as string, i]));
-    return (items as Item[]).map((it) => {
+    const items = await fetchAllPages<Item>((from, to) =>
+      admin
+        .from("roadmap_items")
+        .select(ITEM_COLUMNS)
+        .eq("status", "blocked")
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    if (!items.length) return [];
+    const byItem = new Map<string, { created_at: string; category: string }>();
+    try {
+      for (const part of chunks(items.map((i) => i.id))) {
+        const imps = await fetchAllPages<{ roadmap_item_id: string; category: string; created_at: string }>((from, to) =>
+          admin
+            .from("task_impediments")
+            .select("roadmap_item_id, category, created_at")
+            .is("resolved_at", null)
+            .in("roadmap_item_id", part)
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to)
+        );
+        for (const i of imps) byItem.set(i.roadmap_item_id, i);
+      }
+    } catch {
+      // Sem a tabela de impedimentos: só não mostra motivo e dias.
+    }
+    return items.map((it) => {
       const imp = byItem.get(it.id);
-      return { ...it, blocked_at: imp?.created_at as string | undefined, blocked_category: imp?.category as string | undefined };
+      return { ...it, blocked_at: imp?.created_at, blocked_category: imp?.category };
     });
   } catch {
     return [];
   }
 }
 
+/** Prazo antes de hoje (dia de Brasília); sem concluídas, impedidas e backlog sem sprint. */
 async function fetchOverdue(admin: SupabaseClient, now: Date): Promise<Item[]> {
-  const { data, error } = await admin
-    .from("roadmap_items")
-    .select(ITEM_COLUMNS)
-    .neq("status", "done")
-    .not("due_date", "is", null)
-    .lt("due_date", now.toISOString())
-    .order("due_date", { ascending: true })
-    .limit(500);
-  if (error) throw error;
-  return (data ?? []) as Item[];
+  const rows = await fetchAllPages<Item>((from, to) =>
+    admin
+      .from("roadmap_items")
+      .select(ITEM_COLUMNS)
+      .not("status", "in", "(done,blocked)")
+      .not("due_date", "is", null)
+      .lt("due_date", localMidnight(now).toISOString())
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
+  return rows
+    .filter((it) => isOverdueForReport(it, now))
+    .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
 }
 
-async function fetchLookups(admin: SupabaseClient) {
-  const [{ data: projects, error: pErr }, { data: profiles, error: prErr }] = await Promise.all([
-    admin.from("projects").select("id, name, project_type, in_weekly_report"),
-    // "*": funciona antes e depois da migration do apelido (display_name).
-    admin.from("profiles").select("*"),
-  ]);
-  if (pErr) throw pErr;
-  if (prErr) throw prErr;
-  return {
-    projects: new Map((projects ?? []).map((p) => [p.id, p as Project])),
-    // Nome de cada pessoa no relatório: o apelido, ou o e-mail enquanto não houver apelido.
-    emails: new Map(
-      (profiles ?? []).map((p) => [p.id as string, ((p.display_name as string | null)?.trim() || p.email) as string | null])
-    ),
-  };
+async function fetchProjects(admin: SupabaseClient) {
+  const projects = await fetchAllPages<Project>((from, to) =>
+    admin
+      .from("projects")
+      .select("id, name, project_type, in_weekly_report")
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
+  return new Map(projects.map((p) => [p.id, p]));
+}
+
+async function fetchProfiles(admin: SupabaseClient) {
+  // "*": funciona antes e depois das migrations do apelido (display_name) e de is_active.
+  const profiles = await fetchAllPages<ReportProfile>((from, to) =>
+    admin.from("profiles").select("*").order("id", { ascending: true }).range(from, to)
+  );
+  return new Map(profiles.map((p) => [p.id, p]));
 }
 
 // ------------------------------------------------------------
@@ -225,38 +282,55 @@ async function fetchLookups(admin: SupabaseClient) {
 
 async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
   const period = dailyPeriod(now, settings.weekdays);
-  const [done, open, overdue, blocked, { projects, emails }] = await Promise.all([
+  const [done, openAll, overdue, blocked, projects, profiles] = await Promise.all([
     fetchDone(admin, period.start, period.end),
     fetchOpen(admin),
     fetchOverdue(admin, now),
     fetchBlocked(admin),
-    fetchLookups(admin),
+    fetchProjects(admin),
+    fetchProfiles(admin),
   ]);
 
   const projectName = (id: string | null) => (id ? projects.get(id)?.name ?? "Sem projeto" : "Sem projeto");
-  const toTask = (it: Item & { done_by?: string | null; status_changed_at?: string | null }) => ({
+  // Conta desativada ou aposentada (old_…) não ganha seção própria: vai para o grupo
+  // "Sem responsável ativo", mas continua nos totais.
+  const person = (userId: string) => {
+    const label = activeProfileLabel(profiles.get(userId));
+    return label ? personName(label) : INACTIVE_PERSON;
+  };
+  const toTask = (it: Item, personId: string) => ({
     title: it.title,
     project: projectName(it.project_id),
-    person: personName(emails.get(it.assignee_id ?? it.done_by ?? it.user_id)),
+    person: person(personId),
     hours: it.actual_hours,
     status: it.status,
     due_date: it.due_date,
     stale_days: staleDays(it.status, it.status_changed_at, now),
   });
+  const owner = (it: Item) => it.assignee_id ?? it.user_id;
+
+  // Em teste a tarefa está com o QA: não é "parada" de quem fez; vai para "Aguardando QA".
+  const open = openAll.filter((it) => it.status === "in_progress");
+  const awaitingQa = openAll.filter((it) => it.status === "testing");
 
   const { text, totalHours, people } = formatDailyText({
     now,
     periodStart: period.start,
     periodEnd: period.end,
-    done: done.map(toTask),
-    open: open.map(toTask),
-    overdue: overdue.map(toTask),
+    // Aprovação do QA conta para o responsável (ou quem criou), nunca para quem aprovou.
+    done: done.map((it) => toTask(it, creditUserId(it))),
+    open: open.map((it) => toTask(it, owner(it))),
+    overdue: overdue.map((it) => toTask(it, owner(it))),
     blocked: blocked.map((it) => ({
-      ...toTask(it),
-      blocked_days: it.blocked_at
-        ? Math.max(0, Math.floor((now.getTime() - new Date(it.blocked_at).getTime()) / 86_400_000))
-        : null,
+      ...toTask(it, owner(it)),
+      stale_days: null,
+      blocked_days: daysSince(it.blocked_at, now),
       blocked_reason: it.blocked_category ? IMPEDIMENT_LABELS[it.blocked_category] ?? null : null,
+    })),
+    awaitingQa: awaitingQa.map((it) => ({
+      ...toTask(it, owner(it)),
+      stale_days: null,
+      qa_days: daysSince(it.qa_entered_at ?? it.status_changed_at, now),
     })),
   });
 
@@ -267,16 +341,19 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
       key: period.key,
       start: period.start.toISOString(),
       end: period.end.toISOString(),
-      label: `${fmtDate(period.start)} a ${fmtDate(period.end)}`,
+      label: fmtRange(period.start, period.end),
     },
     subject: `Resumo diário da equipe · ${fmtDate(now)}`,
     text,
     html: null,
     metrics: {
       done: done.length,
+      // Horas das tarefas concluídas no período (o nome do campo não muda para o n8n).
       hours: Math.round(totalHours * 10) / 10,
       open: open.length,
       overdue: overdue.length,
+      awaiting_qa: awaitingQa.length,
+      blocked: blocked.length,
       people,
     },
     document: null,
@@ -288,76 +365,145 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
 // Relatório semanal (progresso por projeto, para o grupo de WhatsApp)
 // ------------------------------------------------------------
 
+/** Planning que cobre o dia do envio (qualquer status, inclusive encerrado). */
+async function fetchPlanningForDay(admin: SupabaseClient, now: Date): Promise<PlanningWindow | null> {
+  const today = isoDay(now);
+  try {
+    const { data, error } = await admin
+      .from("weekly_plannings")
+      .select("week_start, week_end, status, sprint_id")
+      .lte("week_start", today)
+      .gte("week_end", today)
+      .order("week_start", { ascending: false })
+      .limit(5);
+    if (error) return null;
+    return pickPlanningForDay((data ?? []) as PlanningWindow[], now);
+  } catch {
+    // Banco sem a tabela de planning: segue com a semana de segunda até agora.
+    return null;
+  }
+}
+
+type ActivityRow = { roadmap_item_id: string; created_at: string; from_value: string | null; to_value: string | null };
+
+/** Trocas de status (criação inclusive) desde `since`, de todas as tarefas, em ordem. */
+async function fetchStatusEvents(admin: SupabaseClient, since: Date, itemIds: Set<string>): Promise<ChangeEvent[]> {
+  const rows = await fetchAllPages<ActivityRow>((from, to) =>
+    admin
+      .from("roadmap_item_activity")
+      .select("roadmap_item_id, created_at, from_value, to_value")
+      .in("action", ["created", "status_change"])
+      .gte("created_at", since.toISOString())
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
+  return rows
+    .filter((r) => itemIds.has(r.roadmap_item_id))
+    .map((r) => ({ item_id: r.roadmap_item_id, at: r.created_at, from: r.from_value, to: r.to_value }));
+}
+
+/** Trocas de sprint desde `since` (task_events). Sem a tabela: nenhuma. */
+async function fetchSprintEvents(admin: SupabaseClient, since: Date, itemIds: Set<string>): Promise<ChangeEvent[]> {
+  try {
+    const rows = await fetchAllPages<ActivityRow>((from, to) =>
+      admin
+        .from("task_events")
+        .select("roadmap_item_id, created_at, from_value, to_value")
+        .eq("event_type", "sprint")
+        .gte("created_at", since.toISOString())
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    return rows
+      .filter((r) => itemIds.has(r.roadmap_item_id))
+      .map((r) => ({ item_id: r.roadmap_item_id, at: r.created_at, from: r.from_value, to: r.to_value }));
+  } catch {
+    return [];
+  }
+}
+
 async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
-  const period = weeklyPeriod(now);
-  const { projects } = await fetchLookups(admin);
+  const [projects, planning] = await Promise.all([fetchProjects(admin), fetchPlanningForDay(admin, now)]);
+  // O período segue o planning que cobre o dia do envio; sem planning, segunda até agora.
+  const period = weeklyPeriod(now, planning);
   // Só o que não é interno: projetos marcados para o relatório semanal.
   const marked = [...projects.values()].filter((p) => p.in_weekly_report);
   const ids = marked.map((p) => p.id);
 
-  const [{ data: items, error: itemsErr }, { data: sprints, error: sprintsErr }] = ids.length
+  // A sprint embutida vem como objeto (sprint_projects.sprint_id → sprints).
+  type SprintRow = { project_id: string; sprints: ProgressSprint | ProgressSprint[] | null };
+  const [items, sprintRows] = ids.length
     ? await Promise.all([
-        admin
-          .from("roadmap_items")
-          .select("id, project_id, sprint_id, status, created_at, updated_at")
-          .in("project_id", ids)
-          .limit(20000),
+        fetchAllPages<WeeklyItemRow>((from, to) =>
+          admin
+            .from("roadmap_items")
+            .select("id, project_id, sprint_id, status")
+            .in("project_id", ids)
+            .order("id", { ascending: true })
+            .range(from, to)
+        ),
         // Uma linha por projeto da sprint: a sprint da equipe conta em cada projeto dela.
-        admin
-          .from("sprint_projects")
-          .select("project_id, sprints!inner(id, start_date, end_date, status)")
-          .in("project_id", ids)
-          .neq("sprints.status", "completed")
-          .then((r) => ({
-            ...r,
-            data: (r.data ?? []).map((row) => ({
-              project_id: row.project_id as string,
-              ...(row as unknown as { sprints: Record<string, unknown> }).sprints,
-            })),
-          })),
+        // Qualquer status: a sprint encerrada durante a semana ainda é a da semana.
+        fetchAllPages<SprintRow>((from, to) =>
+          admin
+            .from("sprint_projects")
+            .select("project_id, sprints!inner(id, start_date, end_date, status, finished_at)")
+            .in("project_id", ids)
+            .gte("sprints.end_date", period.startDay)
+            .order("sprint_id", { ascending: true })
+            .order("project_id", { ascending: true })
+            .range(from, to) as unknown as PromiseLike<{ data: SprintRow[] | null; error: unknown }>
+        ),
       ])
-    : [{ data: [], error: null }, { data: [], error: null }];
-  if (itemsErr) throw itemsErr;
-  if (sprintsErr) throw sprintsErr;
+    : [[] as WeeklyItemRow[], [] as SprintRow[]];
 
-  type Row = { id: string; project_id: string; sprint_id: string | null; status: string; created_at: string; updated_at: string };
-  const rows = (items ?? []) as Row[];
-  const lastDone = await fetchLastDone(
-    admin,
-    rows.filter((r) => r.status === "done").map((r) => r.id)
-  );
+  const sprintsByProject = new Map<string, ProgressSprint[]>();
+  for (const r of sprintRows) {
+    if (!sprintsByProject.has(r.project_id)) sprintsByProject.set(r.project_id, []);
+    for (const s of Array.isArray(r.sprints) ? r.sprints : r.sprints ? [r.sprints] : []) {
+      sprintsByProject.get(r.project_id)!.push(s);
+    }
+  }
 
-  const progress = marked
-    .map((p) => {
-      const own: ProgressItem[] = rows
-        .filter((r) => r.project_id === p.id)
-        .map((r) => ({
-          status: r.status,
-          sprint_id: r.sprint_id,
-          created_at: r.created_at,
-          done_at: r.status === "done" ? lastDone.get(r.id)?.at ?? r.updated_at : null,
-        }));
-      const sprint = pickActiveSprint(
-        ((sprints ?? []) as (ProgressSprint & { project_id: string })[]).filter((s) => s.project_id === p.id),
-        now
-      );
-      return { name: p.name, sprint: !!sprint, ...projectProgress(own, sprint, period.start) };
-    })
-    // Projeto sem nenhuma tarefa (no escopo) não tem progresso para mostrar.
-    .filter((p) => p.total > 0);
+  // Desde quando o histórico importa: o começo do período ou a foto mais antiga de uma
+  // sprint encerrada antes do envio (para devolver a ela as pendências que saíram).
+  let since = period.start;
+  for (const p of marked) {
+    const sprint = pickWindowSprint(sprintsByProject.get(p.id) ?? [], period, planning?.sprint_id ?? null);
+    const asOf = sprint ? sprintAsOf(sprint, period.end, now) : null;
+    if (asOf && asOf.getTime() < since.getTime()) since = asOf;
+  }
+  const itemIds = new Set(items.map((i) => i.id));
+  const [statusEvents, sprintEvents] = items.length
+    ? await Promise.all([fetchStatusEvents(admin, since, itemIds), fetchSprintEvents(admin, since, itemIds)])
+    : [[], []];
 
-  const periodLabel = `${fmtDate(period.start)} a ${fmtDate(period.end)}`;
+  const { projects: progress, withoutSprint } = buildWeeklyProgress({
+    projects: marked,
+    items,
+    sprintsByProject,
+    planningSprintId: planning?.sprint_id ?? null,
+    period,
+    now,
+    statusEvents,
+    sprintEvents,
+  });
+
+  const periodLabel = `${fmtDate(period.start)} a ${fmtDate(period.labelEnd)}`;
   const weekNumber = weekNumberFromKey(period.key);
   const pdf = await renderWeeklyPdf({
     periodStart: period.start,
-    periodEnd: period.end,
+    periodEnd: period.labelEnd,
     generatedAt: now,
     weekNumber,
     projects: progress,
+    withoutSprint,
     // Texto complementar digitado na tela Métricas ("Principais entregas").
     highlights: settings.message_text,
   });
-  const fileName = weeklyPdfFileName(period.start, period.end, weekNumber);
+  const fileName = weeklyPdfFileName(period.start, period.labelEnd, weekNumber);
 
   return {
     report_type: "weekly",
@@ -365,20 +511,33 @@ async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date)
     period: { key: period.key, start: period.start.toISOString(), end: period.end.toISOString(), label: periodLabel },
     subject: `Time Inovação · Acompanhamento semanal · ${periodLabel}`,
     // Versão em texto: fica no histórico e serve de reserva se o n8n ainda não manda o PDF.
-    text: formatWeeklyText({ periodStart: period.start, periodEnd: period.end, projects: progress }),
+    text: formatWeeklyText({ periodStart: period.start, periodEnd: period.labelEnd, projects: progress, withoutSprint }),
     html: null,
     document: {
       file_name: fileName,
       mimetype: "application/pdf",
       base64: toBase64(pdf),
-      caption: formatWeeklyCaption({ periodStart: period.start, periodEnd: period.end, weekNumber, projects: progress }),
+      caption: formatWeeklyCaption({ periodStart: period.start, periodEnd: period.labelEnd, weekNumber, projects: progress }),
     },
     metrics: {
-      projects: progress.map(({ name, pct, delta, done, total, sprint }) => ({ name, pct, delta, done, total, sprint })),
+      projects: progress.map(({ name, pct, done, testing, total, deliveries, sentToTest }) => ({
+        name,
+        pct,
+        done,
+        testing,
+        total,
+        sprint: true,
+        deliveries,
+        sent_to_test: sentToTest,
+      })),
+      without_sprint: withoutSprint,
+      deliveries: progress.reduce((s, p) => s + p.deliveries, 0),
+      sent_to_test: progress.reduce((s, p) => s + p.sentToTest, 0),
+      from_planning: period.fromPlanning,
       pdf: { file_name: fileName, bytes: pdf.length },
       highlights: !!settings.message_text?.trim(),
     },
-    // Sem nenhum projeto para mostrar, o envio automático é pulado.
+    // Sem nenhum projeto com sprint na semana, o envio automático é pulado.
     empty: progress.length === 0,
   };
 }
@@ -428,6 +587,10 @@ function missingConfig(settings: Settings): string | null {
   return null;
 }
 
+/** Aviso do registro feito antes do envio; some quando o n8n responde. */
+const PENDING_ERROR =
+  "Sem confirmação do n8n: o envio foi interrompido antes da resposta (a mensagem pode ter saído ou não).";
+
 async function deliver(
   admin: SupabaseClient,
   settings: Settings,
@@ -461,6 +624,16 @@ async function deliver(
     return { status: "skipped" as const };
   }
 
+  // O registro vem ANTES do envio: se a função cair esperando o n8n (ou o cron desistir),
+  // o histórico mostra a tentativa. Fica como "Falhou" com este aviso até a resposta
+  // chegar e virar "Enviado" ou a falha real (sem status novo: a tela já sabe mostrar).
+  const { data: pending, error: pendingErr } = await admin
+    .from("report_runs")
+    .insert({ ...base, status: "failed", error: PENDING_ERROR })
+    .select("id")
+    .single();
+  if (pendingErr) console.error("team-reports: não registrou o envio antes de mandar", pendingErr);
+
   let error: string | null = null;
   try {
     const res = await fetch(settings.webhook_url!, {
@@ -492,12 +665,17 @@ async function deliver(
     error = `Não foi possível falar com o n8n: ${e instanceof Error ? e.message : String(e)}`;
   }
 
-  const { data: run } = await admin
-    .from("report_runs")
-    .insert({ ...base, status: error ? "failed" : "sent", error })
-    .select("id")
-    .single();
-  return { status: error ? ("failed" as const) : ("sent" as const), error, run_id: run?.id ?? null };
+  const final = { status: error ? "failed" : "sent", error };
+  let runId: string | null = pending?.id ?? null;
+  if (runId) {
+    const { error: updErr } = await admin.from("report_runs").update(final).eq("id", runId);
+    if (updErr) console.error("team-reports: não atualizou o histórico do envio", runId, updErr);
+  } else {
+    // Sem o registro prévio, grava agora (como era antes).
+    const { data: run } = await admin.from("report_runs").insert({ ...base, ...final }).select("id").single();
+    runId = run?.id ?? null;
+  }
+  return { status: error ? ("failed" as const) : ("sent" as const), error, run_id: runId };
 }
 
 function build(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {

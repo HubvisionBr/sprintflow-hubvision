@@ -50,6 +50,9 @@ describe("Bugs", () => {
     expect(filterBugs(bugs, { ...base, status: "fixed" })).toHaveLength(3);
     expect(filterBugs(bugs, { ...base, status: "all", projectId: "pc" }).map((b) => b.title)).toEqual(["SLA não calcula"]);
     expect(filterBugs(bugs, { ...base, status: "all", search: "relatorio" })).toHaveLength(1);
+    expect(filterBugs(bugs, { ...base, status: "all", person: "jean" })).toHaveLength(4);
+    expect(filterBugs(bugs, { ...base, status: "all", person: "me", userId: "outro" })).toHaveLength(0);
+    expect(filterBugs(bugs, { ...base, status: "all", person: "none" })).toHaveLength(0);
     expect(filterBugs(bugs, { ...base, status: "all", search: "hp-12" }).map((b) => b.title)).toEqual(["Login antigo"]);
   });
 

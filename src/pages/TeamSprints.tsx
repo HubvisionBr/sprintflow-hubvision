@@ -11,7 +11,7 @@ import { planningSections } from "@/lib/sections";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
+import { TestingProgressBar } from "@/components/TestingProgressBar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -80,7 +80,7 @@ export default function TeamSprints() {
   );
 
   // Progresso: tarefas de cada sprint aberta (só dos projetos que a pessoa enxerga).
-  const { data: progress = new Map<string, { done: number; total: number }>() } = useQuery({
+  const { data: progress = new Map<string, { done: number; testing: number; total: number }>() } = useQuery({
     queryKey: ["team-sprints-progress", openSprints.map((s) => s.id).join(",")],
     enabled: openSprints.length > 0,
     queryFn: async () => {
@@ -89,11 +89,12 @@ export default function TeamSprints() {
         .select("sprint_id, status")
         .in("sprint_id", openSprints.map((s) => s.id));
       if (error) throw error;
-      const map = new Map<string, { done: number; total: number }>();
+      const map = new Map<string, { done: number; testing: number; total: number }>();
       for (const t of data ?? []) {
-        const e = map.get(t.sprint_id!) ?? { done: 0, total: 0 };
+        const e = map.get(t.sprint_id!) ?? { done: 0, testing: 0, total: 0 };
         e.total++;
         if (t.status === "done") e.done++;
+        if (t.status === "testing") e.testing++;
         map.set(t.sprint_id!, e);
       }
       return map;
@@ -189,8 +190,8 @@ export default function TeamSprints() {
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {list.map((s) => {
               const phase = sprintPhase(s);
-              const p = progress.get(s.id) ?? { done: 0, total: 0 };
-              const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+              const p = progress.get(s.id) ?? { done: 0, testing: 0, total: 0 };
+              const pct = p.total ? Math.round(((p.done + 0.5 * p.testing) / p.total) * 100) : 0;
               const { names, hidden } = projectChips(s);
               const closed = isSprintClosed(s);
               return (
@@ -266,11 +267,11 @@ export default function TeamSprints() {
                     <div className="mt-auto space-y-1">
                       <div className="flex justify-between text-xs text-muted-foreground">
                         <span>
-                          {p.done} de {p.total} tarefas
+                          {p.done} de {p.total} tarefas{p.testing > 0 && ` · ${p.testing} em teste`}
                         </span>
                         <span className="tabular-nums">{pct}%</span>
                       </div>
-                      <Progress value={pct} className="h-1.5" />
+                      <TestingProgressBar done={p.done} testing={p.testing} total={p.total} className="h-1.5" />
                     </div>
                   )}
                 </Card>

@@ -30,6 +30,36 @@ export function weeklyCapacityMinutes(c: WorkCapacity, daysOff: number[] = []) {
   return Math.max(0, c.work_minutes_per_day) * days.size;
 }
 
+/** "2026-12-08" -> dia da semana ISO (1 = segunda … 7 = domingo), sem fuso. */
+export function isoWeekdayOf(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+/** Datas "yyyy-MM-dd" de start a end (inclusive). Vazio se end < start ou datas inválidas. */
+export function datesBetween(start: string, end: string) {
+  const [y1, m1, d1] = start.split("-").map(Number);
+  const [y2, m2, d2] = end.split("-").map(Number);
+  const a = Date.UTC(y1, m1 - 1, d1);
+  const b = Date.UTC(y2, m2 - 1, d2);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return [];
+  const out: string[] = [];
+  for (let t = a; t <= b && out.length < 400; t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+
+/**
+ * Minutos disponíveis num intervalo de datas (planning): jornada × dias de trabalho da pessoa
+ * dentro do intervalo, menos os feriados (datas "yyyy-MM-dd").
+ */
+export function rangeCapacityMinutes(c: WorkCapacity, start: string, end: string, daysOffDates: string[] = []) {
+  const off = new Set(daysOffDates);
+  const work = new Set(c.work_days);
+  const days = datesBetween(start, end).filter((d) => work.has(isoWeekdayOf(d)) && !off.has(d)).length;
+  return Math.max(0, c.work_minutes_per_day) * days;
+}
+
 /** "seg a sex", "seg, qua e sex", "seg a qua e sáb", "nenhum dia". */
 export function formatWorkDays(days: number[]) {
   const sorted = [...new Set(days)].filter((d) => d >= 1 && d <= 7).sort((a, b) => a - b);

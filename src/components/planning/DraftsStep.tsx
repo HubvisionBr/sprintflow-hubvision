@@ -80,22 +80,22 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
     [data.profileIndex]
   );
   const loads = useMemo(
-    () => computeLoads(data.drafts.filter(isIncluded), data.capacities, data.planning.days_off, adjustments).sort(byName),
-    [data.drafts, data.capacities, data.planning.days_off, adjustments, byName]
+    () => computeLoads(data.drafts.filter(isIncluded), data.capacities, data.planning, adjustments).sort(byName),
+    [data.drafts, data.capacities, data.planning, adjustments, byName]
   );
   const idle = useMemo(() => {
     const busy = new Set(loads.map((l) => l.userId));
     const ids = [...data.profileIndex.values()].filter((p) => !busy.has(p.id) && (p as { is_active?: boolean }).is_active !== false).map((p) => p.id);
-    return computeLoads([], data.capacities, data.planning.days_off, adjustments, ids).sort(byName);
-  }, [loads, data.profileIndex, data.capacities, data.planning.days_off, adjustments, byName]);
+    return computeLoads([], data.capacities, data.planning, adjustments, ids).sort(byName);
+  }, [loads, data.profileIndex, data.capacities, data.planning, adjustments, byName]);
   const loadOf = useCallback(
     (userId: string): LoadInfo => {
       const l = loads.find((x) => x.userId === userId);
       if (l) return l;
-      const { minutes: available } = availableMinutes(userId, data.capacities, data.planning.days_off, adjustments);
+      const { minutes: available } = availableMinutes(userId, data.capacities, data.planning, adjustments);
       return { minutes: 0, available, tone: loadTone(0, available) };
     },
-    [loads, data.capacities, data.planning.days_off, adjustments]
+    [loads, data.capacities, data.planning, adjustments]
   );
   const unassigned = own.filter((d) => isIncluded(d) && !d.assignee_id).length;
 

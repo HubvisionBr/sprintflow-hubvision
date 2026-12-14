@@ -1,11 +1,17 @@
 import { AppLayout } from "@/components/AppLayout";
+import { PageHeader } from "@/components/PageHeader";
+import { useGoBack } from "@/hooks/useGoBack";
 
 export default function ProjectDetails() {
+  const goBack = useGoBack("/dashboard");
   return (
     <AppLayout>
-      <div>
-        <h2 className="font-display text-3xl font-bold tracking-tight">Em construção</h2>
-        <p className="text-muted-foreground mt-2">Os detalhes do projeto chegam em breve.</p>
+      <div className="space-y-5">
+        <PageHeader
+          title="Em construção"
+          description="Os detalhes do projeto chegam em breve."
+          onBack={goBack}
+        />
       </div>
     </AppLayout>
   );

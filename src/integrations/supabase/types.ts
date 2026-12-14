@@ -109,6 +109,7 @@ export type Database = {
           email: string | null
           id: string
           is_active: boolean
+          is_qa: boolean
           work_days: number[]
           work_minutes_per_day: number
         }
@@ -119,6 +120,7 @@ export type Database = {
           email?: string | null
           id: string
           is_active?: boolean
+          is_qa?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -129,6 +131,7 @@ export type Database = {
           email?: string | null
           id?: string
           is_active?: boolean
+          is_qa?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -163,6 +166,121 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_owner_report_runs: {
+        Row: {
+          content_html: string | null
+          content_text: string | null
+          created_at: string
+          created_by: string | null
+          error: string | null
+          id: string
+          period_key: string
+          period_label: string | null
+          project_id: string
+          recipients: string[]
+          status: string
+          subject: string | null
+          trigger: string
+        }
+        Insert: {
+          content_html?: string | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          id?: string
+          period_key: string
+          period_label?: string | null
+          project_id: string
+          recipients?: string[]
+          status: string
+          subject?: string | null
+          trigger: string
+        }
+        Update: {
+          content_html?: string | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          id?: string
+          period_key?: string
+          period_label?: string | null
+          project_id?: string
+          recipients?: string[]
+          status?: string
+          subject?: string | null
+          trigger?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_owner_report_runs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_owner_report_settings: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          send_hour: number
+          updated_at: string
+          updated_by: string | null
+          weekdays: number[]
+        }
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          send_hour?: number
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          send_hour?: number
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Relationships: []
+      }
+      project_owner_reports: {
+        Row: {
+          enabled: boolean
+          project_id: string
+          recipients: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          project_id: string
+          recipients?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          project_id?: string
+          recipients?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_owner_reports_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
             referencedColumns: ["id"]
           },
         ]
@@ -402,6 +520,16 @@ export type Database = {
           status: string
           task_type: string | null
           kind: string
+          qa_state: string | null
+          qa_entered_at: string | null
+          qa_started_at: string | null
+          qa_tester_id: string | null
+          qa_reject_count: number
+          qa_last_reject_reason: string | null
+          qa_last_rejected_at: string | null
+          qa_last_rejected_by: string | null
+          qa_approved_at: string | null
+          qa_approved_by: string | null
           title: string
           updated_at: string
           user_id: string
@@ -432,6 +560,16 @@ export type Database = {
           status?: string
           task_type?: string | null
           kind?: string
+          qa_state?: string | null
+          qa_entered_at?: string | null
+          qa_started_at?: string | null
+          qa_tester_id?: string | null
+          qa_reject_count?: number
+          qa_last_reject_reason?: string | null
+          qa_last_rejected_at?: string | null
+          qa_last_rejected_by?: string | null
+          qa_approved_at?: string | null
+          qa_approved_by?: string | null
           title: string
           updated_at?: string
           user_id: string
@@ -462,6 +600,16 @@ export type Database = {
           status?: string
           task_type?: string | null
           kind?: string
+          qa_state?: string | null
+          qa_entered_at?: string | null
+          qa_started_at?: string | null
+          qa_tester_id?: string | null
+          qa_reject_count?: number
+          qa_last_reject_reason?: string | null
+          qa_last_rejected_at?: string | null
+          qa_last_rejected_by?: string | null
+          qa_approved_at?: string | null
+          qa_approved_by?: string | null
           title?: string
           updated_at?: string
           user_id?: string
@@ -700,6 +848,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           days_off: number[]
+          days_off_dates: string[]
           finalized_at: string | null
           finalized_by: string | null
           id: string
@@ -716,6 +865,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           days_off?: number[]
+          days_off_dates?: string[]
           finalized_at?: string | null
           finalized_by?: string | null
           id?: string
@@ -732,6 +882,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           days_off?: number[]
+          days_off_dates?: string[]
           finalized_at?: string | null
           finalized_by?: string | null
           id?: string
@@ -1510,7 +1661,40 @@ export type Database = {
           sprint_title: string | null
           sprint_done: number
           sprint_total: number
+          sprint_testing: number
         }[]
+      }
+      is_qa: {
+        Args: { _uid: string }
+        Returns: boolean
+      }
+      set_user_qa: {
+        Args: { _user_id: string; _is_qa: boolean }
+        Returns: Json
+      }
+      list_qa_tasks: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      qa_start_test: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
+      qa_approve: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
+      qa_reject: {
+        Args: { _item_id: string; _reason: string }
+        Returns: Json
+      }
+      qa_reopen: {
+        Args: { _item_id: string; _reason: string }
+        Returns: Json
+      }
+      qa_stop_test: {
+        Args: { _item_id: string }
+        Returns: Json
       }
       my_planned_drafts: {
         Args: Record<PropertyKey, never>
@@ -1567,12 +1751,20 @@ export type Database = {
         Returns: undefined
       }
       start_planning: {
-        Args: { _week_start: string; _days_off?: number[] }
+        Args: { _week_start: string; _days_off?: number[]; _week_end?: string; _days_off_dates?: string[] }
         Returns: string
       }
       move_planning_week: {
         Args: { _planning_id: string; _week_start: string }
         Returns: undefined
+      }
+      set_planning_dates: {
+        Args: { _planning_id: string; _start: string; _end: string }
+        Returns: Database["public"]["Tables"]["weekly_plannings"]["Row"]
+      }
+      planning_week_label: {
+        Args: { _start: string; _end?: string }
+        Returns: string
       }
       send_drafts_to_inbox: {
         Args: { _draft_ids: string[] }

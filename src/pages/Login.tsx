@@ -31,19 +31,9 @@ export default function Login() {
     setSubmitting(true);
 
     try {
-      if (isSignUp) {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: { emailRedirectTo: window.location.origin },
-        });
-        if (error) throw error;
-        toast.success("Conta criada! Verifique seu email para confirmar.");
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        toast.success("Login realizado!");
-      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      toast.success("Login realizado!");
     } catch (error) {
       notifyError(error);
     } finally {
@@ -63,10 +53,8 @@ export default function Login() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="font-display">{isSignUp ? "Criar conta" : "Entrar"}</CardTitle>
-            <CardDescription>
-              {isSignUp ? "Preencha para criar sua conta" : "Acesse sua conta para continuar"}
-            </CardDescription>
+            <CardTitle className="font-display">Entrar</CardTitle>
+            <CardDescription>Acesse sua conta para continuar</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -94,26 +82,17 @@ export default function Login() {
                 />
               </div>
               <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? "Carregando..." : isSignUp ? "Criar conta" : "Entrar"}
+                {submitting ? "Carregando..." : "Entrar"}
               </Button>
             </form>
-            {!isSignUp && (
-              <div className="mt-3 text-center text-sm">
-                <Link to="/forgot-password" className="font-medium text-primary hover:underline">
-                  Esqueci minha senha
-                </Link>
-              </div>
-            )}
-            <div className="mt-4 text-center text-sm text-muted-foreground">
-              {isSignUp ? "Já tem conta?" : "Não tem conta?"}{" "}
-              <button
-                type="button"
-                className="font-medium text-primary hover:underline"
-                onClick={() => setIsSignUp(!isSignUp)}
-              >
-                {isSignUp ? "Fazer login" : "Criar conta"}
-              </button>
+            <div className="mt-3 text-center text-sm">
+              <Link to="/forgot-password" className="font-medium text-primary hover:underline">
+                Esqueci minha senha
+              </Link>
             </div>
+            <p className="mt-4 text-center text-sm text-muted-foreground">
+              Não tem acesso? Fale com um administrador.
+            </p>
           </CardContent>
         </Card>
       </div>

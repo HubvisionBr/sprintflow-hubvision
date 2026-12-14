@@ -20,7 +20,7 @@ import {
   finalizePlanning,
   isIncluded,
   projectJoins,
-  weekLabel,
+  planningLabel,
 } from "@/lib/planning";
 import { SPRINT_QUERY_KEYS, datesOverlap, fetchTeamSprints, isSprintClosed } from "@/lib/team-sprints";
 import { formatMinutes } from "@/lib/work-time";
@@ -44,7 +44,7 @@ export function FinalizePlanningDialog({
     const pending = inc.filter((d) => draftIssues(d, data.membersByProject).length > 0);
     const projects = new Set(inc.map((d) => d.project_id).filter(Boolean) as string[]);
     const adjustments = new Map(data.adjustments.map((a) => [a.user_id, a.available_minutes]));
-    const loads = computeLoads(inc, data.capacities, planning.days_off, adjustments);
+    const loads = computeLoads(inc, data.capacities, planning, adjustments);
     return {
       created: inc.filter((d) => d.kind === "new").length,
       pulled: inc.filter((d) => d.kind === "existing").length,
@@ -57,7 +57,7 @@ export function FinalizePlanningDialog({
       over: loads.filter((l) => l.tone === "over"),
       minutes: inc.reduce((s, d) => s + (d.estimated_minutes ?? 0), 0),
     };
-  }, [drafts, data, planning.days_off]);
+  }, [drafts, data, planning]);
 
   // Sprints de projeto ainda abertas nos mesmos projetos e datas: as tarefas delas ficam onde estão.
   const { data: sprints = [] } = useQuery({ queryKey: ["team-sprints"], queryFn: fetchTeamSprints, enabled: open });
@@ -81,7 +81,7 @@ export function FinalizePlanningDialog({
       }
       const total = r.created + r.pulled + r.carried;
       toast.success(
-        `Planning finalizado: ${total} ${total === 1 ? "tarefa" : "tarefas"} na semana ${weekLabel(planning.week_start)}. ${r.people} ${
+        `Planning finalizado: ${total} ${total === 1 ? "tarefa" : "tarefas"} na semana ${planningLabel(planning.week_start, planning.week_end)}. ${r.people} ${
           r.people === 1 ? "pessoa avisada" : "pessoas avisadas"
         }${r.joined ? `, ${r.joined} ${r.joined === 1 ? "entrada" : "entradas"} em projetos` : ""}.`
       );
@@ -106,7 +106,7 @@ export function FinalizePlanningDialog({
             <Flag className="h-5 w-5 text-primary" /> Finalizar planning
           </DialogTitle>
           <DialogDescription>
-            Semana {weekLabel(planning.week_start)}. Cria a sprint "Semana {weekLabel(planning.week_start)}", as tarefas e avisa cada pessoa
+            Semana {planningLabel(planning.week_start, planning.week_end)}. Cria a sprint "Semana {planningLabel(planning.week_start, planning.week_end)}", as tarefas e avisa cada pessoa
             no sino e por e-mail. Não dá para desfazer.
           </DialogDescription>
         </DialogHeader>

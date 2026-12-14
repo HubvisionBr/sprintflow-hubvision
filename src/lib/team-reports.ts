@@ -27,13 +27,13 @@ export const reportMeta: Record<ReportType, { title: string; channel: string; de
     title: "Resumo diário",
     channel: "WhatsApp privado",
     description:
-      "Para os gestores, no privado de cada um: o que cada pessoa concluiu, o que está em andamento e o que está atrasado.",
+      "Para os gestores, no privado de cada um: o que cada pessoa concluiu desde o último envio (dias inteiros) e as horas das tarefas concluídas, o que está em andamento, impedido ou atrasado e o que aguarda o QA.",
   },
   weekly: {
     title: "Relatório semanal",
     channel: "WhatsApp · grupo",
     description:
-      "PDF de acompanhamento do Time Inovação: progresso (%) de cada projeto marcado abaixo e a variação da semana, para o grupo geral.",
+      "PDF de acompanhamento do Time Inovação: progresso (%) da sprint da semana de cada projeto marcado abaixo (Testando vale metade) e as entregas da semana, para o grupo geral.",
   },
   custom: {
     title: "Mensagem personalizada",

@@ -31,6 +31,7 @@ const pageLoaders = {
   Planning: () => import("./pages/Planning"),
   InboxPage: () => import("./pages/InboxPage"),
   BugsPage: () => import("./pages/BugsPage"),
+  QaPage: () => import("./pages/QaPage"),
   Dispatches: () => import("./pages/Dispatches"),
 };
 
@@ -52,6 +53,7 @@ const NotFound = lazy(pageLoaders.NotFound);
 const Planning = lazy(pageLoaders.Planning);
 const InboxPage = lazy(pageLoaders.InboxPage);
 const BugsPage = lazy(pageLoaders.BugsPage);
+const QaPage = lazy(pageLoaders.QaPage);
 const Dispatches = lazy(pageLoaders.Dispatches);
 
 // Depois que a primeira tela aparece, baixa as demais em segundo plano.
@@ -133,6 +135,7 @@ const App = () => {
                 <Route path="/movimentacoes" element={<ProtectedRoute><Movements /></ProtectedRoute>} />
                 <Route path="/backlog-sem-projeto" element={<ProtectedRoute><InboxPage /></ProtectedRoute>} />
                 <Route path="/bugs" element={<ProtectedRoute><BugsPage /></ProtectedRoute>} />
+                <Route path="/teste" element={<ProtectedRoute><QaPage /></ProtectedRoute>} />
                 <Route path="/configuracoes" element={<Navigate to="/admin" replace />} />
                 <Route path="/configuracoes/disparos" element={<ProtectedRoute><Dispatches /></ProtectedRoute>} />
                 <Route path="/planning" element={<ProtectedRoute><Planning /></ProtectedRoute>} />

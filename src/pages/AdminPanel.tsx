@@ -9,6 +9,8 @@ import { SectionNav } from "@/components/SectionNav";
 import { settingsSections } from "@/lib/sections";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { setUserQa } from "@/lib/qa";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -21,6 +23,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Pencil, Trash2, UserX, UserCheck } from "lucide-react";
+import { NewUserDialog } from "@/components/admin/NewUserDialog";
 import { WorkCapacityDialog } from "@/components/WorkCapacityDialog";
 import { fetchCapacities, formatMinutesShort, type WorkCapacity } from "@/lib/work-capacity";
 import { toast } from "sonner";
@@ -63,6 +66,27 @@ export default function AdminPanel() {
     enabled: !!isAdmin,
     meta: { silent: true },
     retry: false,
+  });
+  // Quem é QA (profiles.is_qa). Banco sem a migration: a coluna fica desligada.
+  const { data: qaMap } = useQuery({
+    queryKey: ["profiles-qa"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id,is_qa");
+      if (error) throw error;
+      return new Map((data ?? []).map((p) => [p.id, !!p.is_qa]));
+    },
+    enabled: !!isAdmin,
+    meta: { silent: true },
+    retry: false,
+  });
+  const setQaMutation = useMutation({
+    mutationFn: ({ userId, isQa }: { userId: string; isQa: boolean }) => setUserQa(userId, isQa),
+    onSuccess: (_d, v) => {
+      queryClient.invalidateQueries({ queryKey: ["profiles-qa"] });
+      queryClient.invalidateQueries({ queryKey: ["is-qa"] });
+      toast.success(v.isQa ? "Agora essa pessoa é QA." : "Essa pessoa deixou de ser QA.");
+    },
+    onError: (e) => notifyError(e),
   });
   const [editingCapacity, setEditingCapacity] = useState<{ id: string; label: string; capacity?: WorkCapacity } | null>(null);
 
@@ -123,6 +147,7 @@ export default function AdminPanel() {
           <PageHeader
             title="Configurações"
             description="Usuários: quem tem acesso ao workspace, com que perfil e em que situação."
+            actions={<NewUserDialog />}
           />
           <SectionNav items={settingsSections(true)} label="Configurações" />
         </div>
@@ -136,6 +161,7 @@ export default function AdminPanel() {
                 <TableRow>
                   <TableHead>Email</TableHead>
                   <TableHead>Perfil</TableHead>
+                  <TableHead title="Recebe as atividades em Testando para testar">QA</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Jornada</TableHead>
                   <TableHead>Criado em</TableHead>
@@ -166,6 +192,15 @@ export default function AdminPanel() {
                             <SelectItem value="user">Usuário</SelectItem>
                           </SelectContent>
                         </Select>
+                      </TableCell>
+                      <TableCell>
+                        <Switch
+                          checked={!!qaMap?.get(u.id)}
+                          disabled={!qaMap || setQaMutation.isPending}
+                          onCheckedChange={(v) => setQaMutation.mutate({ userId: u.id, isQa: v })}
+                          aria-label={`QA: ${u.email}. Recebe as atividades em Testando para testar`}
+                          title="Recebe as atividades em Testando para testar"
+                        />
                       </TableCell>
                       <TableCell>
                         <Badge variant={u.is_active ? "default" : "destructive"}>

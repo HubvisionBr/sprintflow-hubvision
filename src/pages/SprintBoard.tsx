@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { useReturnTo } from "@/hooks/useReturnTo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 
 type RoadmapItem = Tables<"roadmap_items">;
 type Sprint = Tables<"sprints">;
+import { PersonFilterSelect } from "@/components/PersonFilterSelect";
+import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -78,10 +81,11 @@ import {
   difficultyLabels,
   taskTypeColors,
 } from "@/lib/task-constants";
-import { useProfileMap } from "@/hooks/useProfiles";
+import { useProfileIndex, useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import { staleDays, taskKey } from "@/lib/task-key";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { LiveTrophyRace } from "@/components/LiveTrophyRace";
 
 const kanbanColumns = [
@@ -95,21 +99,25 @@ const kanbanColumns = [
 export default function SprintBoard() {
   const { user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
+  const { data: isQa } = useIsQa();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const returnTo = useReturnTo();
   const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project");
   const goBack = useGoBack(projectId ? `/sprints?project=${projectId}` : "/sprints");
   const sprintId = searchParams.get("sprint");
 
   const profileMap = useProfileMap();
+  const profileIndex = useProfileIndex();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedTask, setSelectedTask] = useState<RoadmapItem | null>(null);
   const [editingSprint, setEditingSprint] = useState<Sprint | null>(null);
   const [donePeriod, setDonePeriod] = useState<"all" | "today" | "week">("all");
   const [onlyBugs, setOnlyBugs] = useState(false);
   const [doneLimit, setDoneLimit] = useState(15);
-  const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
+  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
+  const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string; status: "done" | "testing" } | null>(null);
 
 
   const { data: sprint } = useQuery({
@@ -265,6 +273,22 @@ export default function SprintBoard() {
     members: profiles.map((p) => ({ id: p.id, label: profileMap.get(p.id) ?? p.email ?? "Sem nome" })),
   });
 
+  // Pessoas do filtro: membros do projeto + quem aparece como responsável (sprint da equipe).
+  const personOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const p of profiles) byId.set(p.id, profileMap.get(p.id) ?? p.email ?? "Sem nome");
+    for (const i of items) {
+      const id = i.assignee_id;
+      if (!id || byId.has(id)) continue;
+      const email = profileIndex.get(id)?.email;
+      if (isRetiredAccount(email)) continue;
+      byId.set(id, profileMap.get(id) ?? email ?? "Sem nome");
+    }
+    return [...byId.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [profiles, items, profileMap, profileIndex]);
+
   const taskById = new Map(projectTasks.map((t) => [t.id, t]));
   const getBlocker = (item: { depends_on_task_id?: string | null }) => {
     if (!item?.depends_on_task_id) return null;
@@ -344,6 +368,7 @@ export default function SprintBoard() {
       queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
+      queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
 
       // Última tarefa foi para "Concluído": a sprint zerou.
       if (variables.status === "done") {
@@ -414,7 +439,9 @@ export default function SprintBoard() {
       ? now - 7 * 24 * 60 * 60 * 1000
       : 0;
 
-  const doneItemsAll = items
+  const personItems = items.filter((i) => matchesPerson(i.assignee_id, personFilter, user?.id));
+
+  const doneItemsAll = personItems
     .filter((i) => i.status === "done")
     .filter((i) => periodCutoff === 0 || new Date(i.updated_at).getTime() >= periodCutoff)
     .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
@@ -422,15 +449,15 @@ export default function SprintBoard() {
   const doneVisibleIds = new Set(doneVisible.map((i) => i.id));
 
   const bugCount = items.filter((i) => i.kind === "bug").length;
-  const visibleItems = items
+  const visibleItems = personItems
     .filter((i) => i.status !== "done" || doneVisibleIds.has(i.id))
     .filter((i) => !onlyBugs || i.kind === "bug");
 
   const columnCounts: Record<string, number> = {
-    backlog: items.filter((i) => i.status === "backlog").length,
-    in_progress: items.filter((i) => i.status === "in_progress").length,
-    testing: items.filter((i) => i.status === "testing").length,
-    blocked: items.filter((i) => i.status === "blocked").length,
+    backlog: personItems.filter((i) => i.status === "backlog").length,
+    in_progress: personItems.filter((i) => i.status === "in_progress").length,
+    testing: personItems.filter((i) => i.status === "testing").length,
+    blocked: personItems.filter((i) => i.status === "blocked").length,
     done: doneItemsAll.length,
   };
 
@@ -463,8 +490,17 @@ export default function SprintBoard() {
         blockedToast(blocker.title);
         return;
       }
+      if (status === "done" && item.status === "testing" && !isAdmin && !isQa) {
+        toast.error(QA_ONLY_MESSAGE);
+        return;
+      }
       if (status === "done") {
-        setPendingComplete({ id: item.id, title: item.title });
+        setPendingComplete({ id: item.id, title: item.title, status: "done" });
+        return;
+      }
+      // Testando pede os minutos gastos antes de ir para o QA.
+      if (status === "testing" && !((item.actual_minutes ?? 0) > 0)) {
+        setPendingComplete({ id: item.id, title: item.title, status: "testing" });
         return;
       }
       handleStatusChange.mutate({ id: item.id, status });
@@ -642,8 +678,11 @@ export default function SprintBoard() {
           }
         />
 
+        {/* Uma linha só: projetos da sprint à esquerda e filtros à direita. */}
+        {(sprintProjects.length > 1 || (!isLoading && items.length > 0)) && (
+        <div className="-mt-1 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         {sprintProjects.length > 1 && (
-          <nav aria-label="Projetos desta sprint" className="-mt-1 flex flex-wrap items-center gap-1.5">
+          <nav aria-label="Projetos desta sprint" className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs font-medium text-muted-foreground">Sprint da equipe ·</span>
             {sprintProjects.map((p) => (
               <button
@@ -662,6 +701,31 @@ export default function SprintBoard() {
               </button>
             ))}
           </nav>
+        )}
+
+        {!isLoading && items.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 md:ml-auto md:justify-end">
+            <PersonFilterSelect value={personFilter} onChange={setPersonFilter} members={personOptions} />
+            <Select
+              value={donePeriod}
+              onValueChange={(v: "all" | "today" | "week") => {
+                setDonePeriod(v);
+                setDoneLimit(15);
+              }}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[10rem] gap-2 text-sm" aria-label="Período das concluídas">
+                <span className="text-muted-foreground">Concluídas:</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Toda a sprint</SelectItem>
+                <SelectItem value="week">Últimos 7 dias</SelectItem>
+                <SelectItem value="today">Hoje</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        </div>
         )}
 
         <div className="flex-1 min-h-0">
@@ -683,7 +747,11 @@ export default function SprintBoard() {
                   return;
                 }
                 if (status === "done") {
-                  setPendingComplete({ id: item.id, title: item.title });
+                  setPendingComplete({ id: item.id, title: item.title, status: "done" });
+                  return;
+                }
+                if (status === "testing" && !((item.actual_minutes ?? 0) > 0)) {
+                  setPendingComplete({ id: item.id, title: item.title, status: "testing" });
                   return;
                 }
                 handleStatusChange.mutate({ id, status });
@@ -694,6 +762,7 @@ export default function SprintBoard() {
                 // Impedir é livre; começar (sair de A fazer) ainda exige a dependência concluída.
                 if (orig.status === "backlog" && colKey !== "backlog" && colKey !== "blocked" && getBlocker(orig)) return false;
                 if (colKey !== "done") return true;
+                if (orig.status === "testing" && !isAdmin && !isQa) return false;
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
               onDropDenied={(item) => {
@@ -703,31 +772,15 @@ export default function SprintBoard() {
                   blockedToast(blocker.title);
                   return;
                 }
+                if (orig?.status === "testing" && !isAdmin && !isQa) {
+                  toast.error(QA_ONLY_MESSAGE);
+                  return;
+                }
                 toast.error("Apenas o criador, o responsável, o dono do projeto ou da sprint pode concluir a tarefa.");
               }}
 
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
-              renderColumnHeaderExtra={(key) =>
-                key === "done" ? (
-                  <Select
-                    value={donePeriod}
-                    onValueChange={(v: "all" | "today" | "week") => {
-                      setDonePeriod(v);
-                      setDoneLimit(15);
-                    }}
-                  >
-                    <SelectTrigger className="h-7 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Toda a sprint</SelectItem>
-                      <SelectItem value="week">Últimos 7 dias</SelectItem>
-                      <SelectItem value="today">Hoje</SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : null
-              }
               renderColumnFooter={(key) => {
                 if (key !== "done") return null;
                 const total = doneItemsAll.length;
@@ -770,7 +823,11 @@ export default function SprintBoard() {
       <TaskDetailModal
         task={items.find((i) => i.id === selectedTask?.id) ?? selectedTask}
         open={!!selectedTask}
-        onOpenChange={(v) => !v && setSelectedTask(null)}
+        onOpenChange={(v) => {
+          if (v) return;
+          setSelectedTask(null);
+          if (returnTo) navigate(returnTo);
+        }}
         profiles={profiles}
         canEdit={selectedCanEdit}
         canComplete={selectedCanComplete}
@@ -794,12 +851,13 @@ export default function SprintBoard() {
       <CompleteTaskDialog
         open={!!pendingComplete}
         taskTitle={pendingComplete?.title ?? ""}
+        mode={pendingComplete?.status === "testing" ? "testing" : "done"}
         loading={handleStatusChange.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
         onConfirm={(minutes) => {
           if (!pendingComplete) return;
           handleStatusChange.mutate(
-            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
+            { id: pendingComplete.id, status: pendingComplete.status, actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) }
           );
         }}

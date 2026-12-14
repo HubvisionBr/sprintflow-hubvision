@@ -66,6 +66,8 @@ import { format, differenceInCalendarDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { cn, parseLocalDate } from "@/lib/utils";
 import { notifyError } from "@/lib/errors";
+import { progressWithTesting } from "@/lib/qa";
+import { TestingProgressBar } from "@/components/TestingProgressBar";
 import { sprintSchema, firstZodMessage } from "@/lib/validation";
 
 type SprintRow = {
@@ -87,7 +89,7 @@ type TaskRow = { id: string; sprint_id: string | null; status: string };
 export default function Sprints() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const goBack = useGoBack("/sprints");
+  const goBack = useGoBack("/dashboard");
   const [trophySprint, setTrophySprint] = useState<{ id: string; title: string } | null>(null);
   const [closingSprint, setClosingSprint] = useState<SprintToClose | null>(null);
   const [deletingSprint, setDeletingSprint] = useState<SprintRow | null>(null);
@@ -126,9 +128,8 @@ export default function Sprints() {
   const progressFor = (sprintId: string) => {
     const items = tasks.filter((t) => t.sprint_id === sprintId);
     const total = items.length;
-    const done = items.filter((t) => t.status === "done").length;
-    const pct = total === 0 ? 0 : Math.round((done / total) * 100);
-    return { total, done, pct };
+    const { done, testing, percent } = progressWithTesting(items);
+    return { total, done, testing, pct: percent };
   };
 
   const createMutation = useMutation({
@@ -220,7 +221,7 @@ export default function Sprints() {
   };
 
   const renderActiveCard = (sprint: SprintRow) => {
-    const { total, done, pct } = progressFor(sprint.id);
+    const { total, done, testing, pct } = progressFor(sprint.id);
     return (
       <Card
         key={sprint.id}
@@ -288,15 +289,10 @@ export default function Sprints() {
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-foreground">Progresso</span>
               <span className="font-semibold tabular-nums text-foreground">
-                {done} de {total} tarefas · {pct}%
+                {done} de {total} tarefas{testing > 0 && ` · ${testing} em teste`} · {pct}%
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-secondary overflow-hidden">
-              <div
-                className="h-full bg-primary rounded-full transition-opacity duration-500 ease-out"
-                style={{ width: `${pct}%` }}
-              />
-            </div>
+            <TestingProgressBar done={done} testing={testing} total={total} />
           </div>
 
           {/* Dates */}

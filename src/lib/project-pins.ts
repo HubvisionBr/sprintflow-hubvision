@@ -10,6 +10,8 @@ export type ProjectStats = {
   sprint_id: string | null;
   sprint_title: string | null;
   sprint_done: number;
+  /** Tarefas da sprint em Testando (valem meia concluída na barra). Ausente em banco antigo. */
+  sprint_testing?: number;
   sprint_total: number;
 };
 

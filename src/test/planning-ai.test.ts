@@ -8,6 +8,7 @@ import {
   parseJsonLoose,
   readActivities,
   splitBlocks,
+  SYSTEM_PROMPT,
   toDraft,
   type Activity,
 } from "../../supabase/functions/planning-ai/logic";
@@ -133,5 +134,13 @@ describe("pedido e revisão", () => {
     expect(draftIssues({ ...d, source: "ai", review_status: "pending" })).toEqual(["A revisar"]);
     expect(draftIssues({ ...d, source: "ai", review_status: "confirmed" })).toEqual([]);
     expect(draftIssues({ ...d, source: "manual", review_status: null })).toEqual([]);
+  });
+});
+
+describe("prompt de planilha", () => {
+  it("explica como ler partes que começam com PLANILHA:", () => {
+    expect(SYSTEM_PROMPT).toContain("PLANILHA:");
+    expect(SYSTEM_PROMPT).toContain("uma atividade por linha");
+    expect(SYSTEM_PROMPT).toContain("[Linha N]");
   });
 });

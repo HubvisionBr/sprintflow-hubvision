@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LOAD_BAR_CLASS, LOAD_TEXT_CLASS, loadTone, weekLabel, workWeekDays } from "@/lib/planning";
+import { LOAD_BAR_CLASS, LOAD_TEXT_CLASS, daysOffLabels, loadTone, planningLabel, workWeekDays } from "@/lib/planning";
 import { fetchMyWeek, weekTotals, type MyWeekInfo } from "@/lib/my-week";
 import { BugBadge, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { taskKey } from "@/lib/task-key";
@@ -126,8 +126,13 @@ export function MyWeekView({
   const available = week.available_minutes ?? 0;
   const tone = loadTone(totals.estimated, available);
   const width = available > 0 ? Math.min(100, (totals.estimated / available) * 100) : totals.estimated > 0 ? 100 : 0;
-  const pct = totals.total ? Math.round((totals.done / totals.total) * 100) : 0;
-  const daysOff = workWeekDays(week.week_start).filter((d) => week.days_off.includes(d.iso));
+  const pct = totals.percent;
+  // Feriados por data; banco antigo (sem days_off_dates): pelos dias da semana.
+  const daysOff = week.days_off_dates
+    ? daysOffLabels(week.days_off_dates)
+    : workWeekDays(week.week_start)
+        .filter((d) => (week.days_off ?? []).includes(d.iso))
+        .map((d) => `${d.name.toLowerCase()} ${d.date}`);
 
   const open = onOpen;
 
@@ -139,13 +144,13 @@ export function MyWeekView({
             <CalendarCheck className="h-5 w-5 text-primary" />
           </div>
           <div className="min-w-0">
-            <h2 className="font-display text-lg font-semibold tabular-nums">Semana {weekLabel(week.week_start)}</h2>
+            <h2 className="font-display text-lg font-semibold tabular-nums">Semana {planningLabel(week.week_start, week.week_end)}</h2>
             {week.notes && <p className="text-sm text-muted-foreground">Objetivo: {week.notes}</p>}
             {daysOff.length > 0 && (
               <p className="mt-1 flex flex-wrap gap-1.5 text-xs">
                 {daysOff.map((d) => (
-                  <span key={d.iso} className="rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-destructive">
-                    Sem trabalho: {d.name.toLowerCase()} {d.date}
+                  <span key={d} className="rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-destructive">
+                    Sem trabalho: {d}
                   </span>
                 ))}
               </p>
@@ -158,7 +163,13 @@ export function MyWeekView({
             <div className="font-display text-xl font-semibold tabular-nums leading-none">
               {totals.done}/{totals.total}
             </div>
-            <div className="mt-1 text-xs text-muted-foreground">Concluídas · {pct}%</div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Concluídas · {pct}%{totals.testing > 0 && ` · ${totals.testing} em teste`}
+            </div>
+            <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="h-full bg-primary" style={{ width: `${totals.total ? (totals.done / totals.total) * 100 : 0}%` }} />
+              <div className="h-full bg-primary/40" style={{ width: `${totals.total ? ((0.5 * totals.testing) / totals.total) * 100 : 0}%` }} />
+            </div>
           </div>
           <div className="bg-card px-4 py-3">
             <div className={cn("font-display text-xl font-semibold tabular-nums leading-none", LOAD_TEXT_CLASS[tone])}>{hours(totals.estimated)}</div>

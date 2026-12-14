@@ -6,8 +6,8 @@ import {
   fetchCapacityAdjustments,
   fetchDrafts,
   isIncluded,
-  weekLabel,
-  workWeekDays,
+  daysOffLabels,
+  planningLabel,
   type Planning,
   type PlanningDraft,
 } from "@/lib/planning";
@@ -64,7 +64,7 @@ export function planningPdfInput(args: {
     tag: tag !== undefined ? tag : TAG[d.kind] ?? null,
   });
 
-  const loads = computeLoads(included, capacities, planning.days_off, adjustments);
+  const loads = computeLoads(included, capacities, planning, adjustments);
   const people: PdfPerson[] = loads
     .map((l) => ({
       name: profileLabel(byId.get(l.userId)),
@@ -79,13 +79,11 @@ export function planningPdfInput(args: {
     .map((d) => task(d, d.assignee_id ? profileLabel(byId.get(d.assignee_id)) : null));
 
   return {
-    weekLabel: weekLabel(planning.week_start),
+    weekLabel: planningLabel(planning.week_start, planning.week_end),
     year: Number(planning.week_end.slice(0, 4)),
     statusLabel: PLANNING_STATUS_LABEL[planning.status] ?? planning.status,
     notes: planning.notes,
-    daysOff: workWeekDays(planning.week_start)
-      .filter((d) => planning.days_off.includes(d.iso))
-      .map((d) => `${d.name.toLowerCase()} ${d.date}`),
+    daysOff: daysOffLabels(planning.days_off_dates),
     people,
     unassigned: included.filter((d) => !d.assignee_id).map((d) => task(d)),
     toBacklog,

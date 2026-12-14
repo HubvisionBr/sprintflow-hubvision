@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   DAILY_LIMITS,
+  INACTIVE_PERSON,
+  activeProfileLabel,
+  creditUserId,
   dailyPeriod,
+  fetchAllPages,
+  fmtRange,
   formatDailyText,
+  isOverdueForReport,
   normalizeWhatsapp,
   type DailyTask,
 } from "../../supabase/functions/team-reports/format";
@@ -52,8 +58,10 @@ describe("parseWhatsappNumbers", () => {
 describe("dailyPeriod", () => {
   it("na segunda, com envio de seg a sex, cobre desde sexta", () => {
     const monday = new Date("2026-11-02T11:00:00.000Z");
-    const { start, key } = dailyPeriod(monday, [1, 2, 3, 4, 5]);
+    const { start, end, key } = dailyPeriod(monday, [1, 2, 3, 4, 5]);
+    // Sexta 00:00 até domingo 24:00 (Brasília), sem pegar nada de segunda.
     expect(start.toISOString()).toBe("2026-10-30T03:00:00.000Z");
+    expect(end.toISOString()).toBe("2026-11-02T03:00:00.000Z");
     expect(key).toBe("daily:2026-11-02");
   });
 });
@@ -78,12 +86,13 @@ describe("formatDailyText", () => {
     });
 
     expect(totalHours).toBe(7);
-    expect(text.split("\n").slice(0, 5)).toEqual([
+    expect(text.split("\n").slice(0, 6)).toEqual([
       "*RESUMO DIÁRIO · 04/11 (quarta-feira)*",
+      "Concluídas em 03/11",
       "",
       "📊 *Visão geral*",
       "3 concluídas · 2 em andamento · 1 atrasada",
-      "7h registradas",
+      "Horas das tarefas concluídas: 7h",
     ]);
     expect(text).toContain("*Dev Um* · 2 concluídas · 4h\n🔄 Hora Point — Horas extras");
     expect(text).toContain("*Dev Dois* · 1 concluída · 3h\n⚠️ Hora Point — SSO (venceu 01/11)");
@@ -107,5 +116,134 @@ describe("formatDailyText", () => {
   it("avisa quando não houve movimentação", () => {
     const { text } = formatDailyText({ ...base, done: [], open: [], overdue: [] });
     expect(text).toContain("Nenhuma movimentação no período.");
+  });
+});
+
+describe("janela do diário", () => {
+  const weekdays = [1, 2, 3, 4, 5];
+
+  it("terça cobre a segunda inteira (00:00–24:00 de Brasília)", () => {
+    const tuesday = new Date("2026-11-03T11:02:00.000Z"); // 08:02
+    const p = dailyPeriod(tuesday, weekdays);
+    expect(p.start.toISOString()).toBe("2026-11-02T03:00:00.000Z");
+    expect(p.end.toISOString()).toBe("2026-11-03T03:00:00.000Z");
+    expect(fmtRange(p.start, p.end)).toBe("02/11");
+  });
+
+  it("relatórios seguidos não se sobrepõem nem deixam buraco", () => {
+    const days = ["2026-10-30", "2026-11-02", "2026-11-03", "2026-11-04"].map((d) => new Date(`${d}T11:02:00.000Z`));
+    const periods = days.map((d) => dailyPeriod(d, weekdays));
+    for (let i = 1; i < periods.length; i++) {
+      expect(periods[i].start.toISOString()).toBe(periods[i - 1].end.toISOString());
+    }
+    expect(fmtRange(periods[1].start, periods[1].end)).toBe("30/10 a 01/11");
+  });
+
+  it("às 23h de Brasília ainda é o mesmo dia (sem horário de verão)", () => {
+    const late = new Date("2026-11-04T02:30:00.000Z"); // terça 23:30
+    expect(dailyPeriod(late, weekdays).end.toISOString()).toBe("2026-11-03T03:00:00.000Z");
+  });
+});
+
+describe("crédito das concluídas", () => {
+  it("aprovação do QA conta para o responsável, ou para quem criou; nunca para o QA", () => {
+    const base = { user_id: "criador", done_by: "qa", done_from: "testing", qa_approved_by: "qa" };
+    expect(creditUserId({ ...base, assignee_id: "dev" })).toBe("dev");
+    expect(creditUserId({ ...base, assignee_id: null })).toBe("criador");
+  });
+
+  it("sem QA: responsável, senão quem concluiu, senão quem criou", () => {
+    expect(creditUserId({ assignee_id: null, user_id: "criador", done_by: "ana", done_from: "in_progress" })).toBe("ana");
+    expect(creditUserId({ assignee_id: null, user_id: "criador", done_by: null })).toBe("criador");
+  });
+});
+
+describe("atrasadas do diário", () => {
+  const now = new Date("2026-11-04T11:02:00.000Z"); // quarta 08:02
+  const t = (status: string, due: string | null, sprint_id: string | null = "s1") => ({ status, due_date: due, sprint_id });
+
+  it("compara pelo dia de Brasília, não pelo horário do envio", () => {
+    expect(isOverdueForReport(t("in_progress", "2026-11-04T10:00:00.000Z"), now)).toBe(false); // hoje cedo
+    expect(isOverdueForReport(t("in_progress", "2026-11-04T02:59:00.000Z"), now)).toBe(true); // ontem 23:59
+    expect(isOverdueForReport(t("in_progress", "2026-11-04T03:00:00.000Z"), now)).toBe(false); // hoje 00:00
+  });
+
+  it("fora: concluídas, impedidas e backlog sem sprint", () => {
+    const old = "2026-10-01T12:00:00.000Z";
+    expect(isOverdueForReport(t("done", old), now)).toBe(false);
+    expect(isOverdueForReport(t("blocked", old), now)).toBe(false);
+    expect(isOverdueForReport(t("backlog", old, null), now)).toBe(false);
+    expect(isOverdueForReport(t("backlog", old, "s1"), now)).toBe(true);
+    expect(isOverdueForReport(t("testing", old), now)).toBe(true);
+    expect(isOverdueForReport(t("in_progress", null), now)).toBe(false);
+  });
+});
+
+describe("pessoas ativas", () => {
+  it("conta desativada ou aposentada (old_) não tem nome no relatório", () => {
+    expect(activeProfileLabel({ id: "1", email: "ana@x.com", display_name: "Ana", is_active: true })).toBe("Ana");
+    expect(activeProfileLabel({ id: "1", email: "ana@x.com", display_name: null })).toBe("ana@x.com");
+    expect(activeProfileLabel({ id: "1", email: "ana@x.com", is_active: false })).toBeNull();
+    expect(activeProfileLabel({ id: "1", email: "old_ana@x.com", display_name: "Ana" })).toBeNull();
+    expect(activeProfileLabel(undefined)).toBeNull();
+  });
+});
+
+describe("resumo diário: QA e responsável inativo", () => {
+  const p = dailyPeriod(now, [1, 2, 3, 4, 5]);
+  const base = { now, periodStart: p.start, periodEnd: p.end };
+
+  it("em teste vai para 'Aguardando QA' (com a idade na fila), não como parada de quem fez", () => {
+    const { text, people } = formatDailyText({
+      ...base,
+      done: [],
+      open: [task({ title: "Fazendo" })],
+      overdue: [],
+      awaitingQa: [
+        task({ title: "Nova no QA", status: "testing", qa_days: 0 }),
+        task({ title: "Antiga no QA", person: "Dev Dois", status: "testing", qa_days: 5 }),
+      ],
+    });
+    expect(text).toContain("1 em andamento");
+    expect(text).toContain("🧪 aguardando QA: 2");
+    expect(text).toContain(
+      "*Aguardando QA* · 2\n🧪 Hora Point — Antiga no QA (Dev Dois, há 5 dias)\n🧪 Hora Point — Nova no QA (Dev Um, entrou hoje)"
+    );
+    expect(text).not.toContain("parada");
+    // Quem só tem tarefa no QA não ganha seção própria.
+    expect(people.map((x) => x.name)).toEqual(["Dev Um"]);
+  });
+
+  it("'Sem responsável ativo' entra nos totais e fica por último", () => {
+    const { text, people } = formatDailyText({
+      ...base,
+      done: [task({ person: INACTIVE_PERSON, hours: 1 }), task({ person: INACTIVE_PERSON, hours: 1 })],
+      open: [task({ title: "Ativa" })],
+      overdue: [],
+    });
+    expect(text).toContain("2 concluídas · 1 em andamento");
+    expect(text).toContain("Horas das tarefas concluídas: 2h");
+    expect(people.map((x) => x.name)).toEqual(["Dev Um", INACTIVE_PERSON]);
+  });
+});
+
+describe("fetchAllPages", () => {
+  it("segue pedindo páginas até vir uma incompleta (o PostgREST corta em 1000)", async () => {
+    const rows = Array.from({ length: 2500 }, (_, i) => i);
+    const calls: [number, number][] = [];
+    const all = await fetchAllPages<number>(async (from, to) => {
+      calls.push([from, to]);
+      return { data: rows.slice(from, to + 1), error: null };
+    });
+    expect(all).toHaveLength(2500);
+    expect(calls).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [2000, 2999],
+    ]);
+  });
+
+  it("propaga o erro da consulta", async () => {
+    await expect(fetchAllPages(async () => ({ data: null, error: new Error("falhou") }))).rejects.toThrow("falhou");
   });
 });

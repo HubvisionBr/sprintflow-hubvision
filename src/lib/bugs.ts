@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { taskKey } from "@/lib/task-key";
 import { personName } from "@/lib/team-metrics";
 import { fold } from "@/lib/transcript";
+import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
 
 /**
  * Bugs: toda atividade é "Tarefa" ou "Bug" (roadmap_items.kind). O bug fica no projeto onde o
@@ -91,7 +92,7 @@ export type BugPeriod = "7" | "30" | "90" | "all";
 /** Corrigidos: pela data da correção, dentro do período. Abertos aparecem sempre. */
 export function filterBugs(
   bugs: BugRow[],
-  opts: { status: BugStatusFilter; projectId: string | "all"; period: BugPeriod; search: string; now?: Date }
+  opts: { status: BugStatusFilter; projectId: string | "all"; period: BugPeriod; search: string; now?: Date; person?: PersonFilter; userId?: string | null }
 ) {
   const since = opts.period === "all" ? null : (opts.now ?? new Date()).getTime() - Number(opts.period) * 86_400_000;
   const q = fold(opts.search.trim());
@@ -99,6 +100,7 @@ export function filterBugs(
     if (opts.status === "open" && !isOpenBug(b)) return false;
     if (opts.status === "fixed" && isOpenBug(b)) return false;
     if (opts.projectId !== "all" && b.project_id !== opts.projectId) return false;
+    if (!matchesPerson(b.assignee_id, opts.person ?? "all", opts.userId)) return false;
     if (since !== null && !isOpenBug(b) && new Date(b.completed_at ?? b.created_at).getTime() < since) return false;
     if (!q) return true;
     return [bugKey(b) ?? "", b.title, b.project_name, bugPerson(b.assignee_email, b.assignee_display_name)].some((v) => fold(v).includes(q));

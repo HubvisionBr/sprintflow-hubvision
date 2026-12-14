@@ -9,10 +9,10 @@ describe("números da minha semana", () => {
       { status: "backlog", estimated_hours: 2, added_after_sprint_start: true },
       { status: "done", estimated_minutes: null, actual_hours: 1.5, added_after_sprint_start: true },
     ]);
-    expect(t).toEqual({ total: 4, done: 2, estimated: 300, worked: 240, unplanned: 2 });
+    expect(t).toMatchObject({ total: 4, done: 2, estimated: 300, worked: 240, unplanned: 2 });
   });
 
   it("semana vazia", () => {
-    expect(weekTotals([])).toEqual({ total: 0, done: 0, estimated: 0, worked: 0, unplanned: 0 });
+    expect(weekTotals([])).toEqual({ total: 0, done: 0, testing: 0, percent: 0, estimated: 0, worked: 0, unplanned: 0 });
   });
 });

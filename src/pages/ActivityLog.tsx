@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
+import { useReturnTo } from "@/hooks/useReturnTo";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { PersonFilterSelect } from "@/components/PersonFilterSelect";
+import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
+import { isRetiredAccount } from "@/lib/accounts";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -300,6 +304,7 @@ function EntryDialog({
 export default function ActivityLog() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const returnTo = useReturnTo();
   const goBack = useGoBack("/dashboard");
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -308,6 +313,7 @@ export default function ActivityLog() {
 
   const [donePeriod, setDonePeriod] = useState<"all" | "week" | "today">("all");
   const [doneLimit, setDoneLimit] = useState(15);
+  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
   const [dialogEntry, setDialogEntry] = useState<Entry | null | undefined>(undefined); // undefined = closed
   const [dialogDefaultStatus, setDialogDefaultStatus] = useState("backlog");
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
@@ -379,17 +385,36 @@ export default function ActivityLog() {
   const periodCutoff =
     donePeriod === "today" ? now - 24 * 60 * 60 * 1000 : donePeriod === "week" ? now - 7 * 24 * 60 * 60 * 1000 : 0;
 
-  const doneEntriesAll = entries
+  // No Diário a pessoa é quem recebeu a atividade; sem responsável, quem registrou.
+  const personEntries = entries.filter((e) =>
+    matchesPerson(e.assignee_id ?? e.user_id, personFilter, user?.id)
+  );
+  const personOptions = (() => {
+    const byId = new Map<string, string>();
+    for (const m of members) {
+      if (isRetiredAccount(m.email)) continue;
+      byId.set(m.id, profileMap.get(m.id) ?? m.email ?? "Sem nome");
+    }
+    for (const e of entries) {
+      const id = e.assignee_id ?? e.user_id;
+      if (id && !byId.has(id) && profileMap.has(id)) byId.set(id, profileMap.get(id)!);
+    }
+    return [...byId.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  })();
+
+  const doneEntriesAll = personEntries
     .filter((e) => e.status === "done")
     .filter((e) => periodCutoff === 0 || new Date(e.updated_at).getTime() >= periodCutoff);
   const doneVisible = doneEntriesAll.slice(0, doneLimit);
   const doneVisibleIds = new Set(doneVisible.map((e) => e.id));
-  const visibleEntries = entries.filter((e) => e.status !== "done" || doneVisibleIds.has(e.id));
+  const visibleEntries = personEntries.filter((e) => e.status !== "done" || doneVisibleIds.has(e.id));
 
   const columnCounts: Record<string, number> = {
-    backlog: entries.filter((e) => e.status === "backlog").length,
-    in_progress: entries.filter((e) => e.status === "in_progress").length,
-    blocked: entries.filter((e) => e.status === "blocked").length,
+    backlog: personEntries.filter((e) => e.status === "backlog").length,
+    in_progress: personEntries.filter((e) => e.status === "in_progress").length,
+    blocked: personEntries.filter((e) => e.status === "blocked").length,
     done: doneEntriesAll.length,
   };
 
@@ -529,6 +554,29 @@ export default function ActivityLog() {
           }
         />
 
+        {!isLoading && entries.length > 0 && (
+          <div className="-mt-1 flex flex-wrap items-center gap-2">
+            <PersonFilterSelect value={personFilter} onChange={setPersonFilter} members={personOptions} hideNone />
+            <Select
+              value={donePeriod}
+              onValueChange={(v: "all" | "today" | "week") => {
+                setDonePeriod(v);
+                setDoneLimit(15);
+              }}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[10rem] gap-2 text-sm" aria-label="Período das concluídas">
+                <span className="text-muted-foreground">Concluídas:</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Tudo</SelectItem>
+                <SelectItem value="week">Últimos 7 dias</SelectItem>
+                <SelectItem value="today">Hoje</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
         <div className="flex-1 min-h-0">
           {!isLoading && entries.length > 0 ? (
             <KanbanBoard
@@ -555,26 +603,6 @@ export default function ActivityLog() {
               }}
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
-              renderColumnHeaderExtra={(key) =>
-                key === "done" ? (
-                  <Select
-                    value={donePeriod}
-                    onValueChange={(v: "all" | "today" | "week") => {
-                      setDonePeriod(v);
-                      setDoneLimit(15);
-                    }}
-                  >
-                    <SelectTrigger className="h-7 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Tudo</SelectItem>
-                      <SelectItem value="week">Últimos 7 dias</SelectItem>
-                      <SelectItem value="today">Hoje</SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : null
-              }
               renderColumnFooter={(key) => {
                 if (key !== "done") return null;
                 const total = doneEntriesAll.length;
@@ -610,7 +638,11 @@ export default function ActivityLog() {
 
       <EntryDialog
         open={dialogEntry !== undefined}
-        onOpenChange={(v) => !v && setDialogEntry(undefined)}
+        onOpenChange={(v) => {
+          if (v) return;
+          setDialogEntry(undefined);
+          if (returnTo) navigate(returnTo);
+        }}
         entry={dialogEntry ?? null}
         defaultStatus={dialogDefaultStatus}
         loading={upsertEntry.isPending}
