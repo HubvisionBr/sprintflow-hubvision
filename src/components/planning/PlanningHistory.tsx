@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CalendarRange } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,11 +8,12 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SprintDetailDialog } from "@/components/sprints/SprintDetailDialog";
 import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
+import { EditPlanningDatesDialog } from "@/components/planning/EditPlanningDatesDialog";
 import {
   PLANNING_STATUS_CLASS,
   PLANNING_STATUS_LABEL,
   fetchPlanningStats,
-  weekLabel,
+  planningLabel,
   type Planning,
 } from "@/lib/planning";
 import { fetchTeamSprint, type TeamSprint } from "@/lib/team-sprints";
@@ -22,6 +24,7 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
   const done = plannings.filter((p) => p.status !== "preparing");
   const sprintIds = done.map((p) => p.sprint_id).filter(Boolean) as string[];
   const [detail, setDetail] = useState<TeamSprint | null>(null);
+  const [editing, setEditing] = useState<Planning | null>(null);
 
   const { data: stats = new Map() } = useQuery({
     queryKey: ["planning-stats", sprintIds.join(",")],
@@ -61,7 +64,7 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
                 const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
                 return (
                   <TableRow key={p.id}>
-                    <TableCell className="whitespace-nowrap font-medium tabular-nums">{weekLabel(p.week_start)}</TableCell>
+                    <TableCell className="whitespace-nowrap font-medium tabular-nums">{planningLabel(p.week_start, p.week_end)}</TableCell>
                     <TableCell>
                       <span className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", PLANNING_STATUS_CLASS[p.status])}>
                         {PLANNING_STATUS_LABEL[p.status] ?? p.status}
@@ -79,6 +82,16 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
                       {s.unplanned}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => setEditing(p)}
+                        title="Editar datas"
+                        aria-label={`Editar datas do planning ${planningLabel(p.week_start, p.week_end)}`}
+                      >
+                        <CalendarRange className="mr-1 h-3.5 w-3.5" /> Datas
+                      </Button>
                       <PlanningPdfButton planning={p} size="sm" variant="ghost" label="Ata" />
                       {p.sprint_id && (
                         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => openSprint(p.sprint_id!)}>
@@ -94,6 +107,7 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
         </div>
       )}
       <SprintDetailDialog sprint={detail} onOpenChange={(v) => !v && setDetail(null)} />
+      <EditPlanningDatesDialog planning={editing} plannings={plannings} open={!!editing} onOpenChange={(v) => !v && setEditing(null)} />
     </Card>
   );
 }

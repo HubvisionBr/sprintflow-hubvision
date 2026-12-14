@@ -18,9 +18,11 @@ import {
   setCapacityAdjustment,
   type PersonLoad,
   type PlanningDraft,
+  normalMinutes,
+  planningLength,
 } from "@/lib/planning";
 import { cn } from "@/lib/utils";
-import { parseDailyInput, weeklyCapacityMinutes, DEFAULT_CAPACITY } from "@/lib/work-capacity";
+import { parseDailyInput, DEFAULT_CAPACITY } from "@/lib/work-capacity";
 import { formatMinutes } from "@/lib/work-time";
 import type { PlanningData } from "@/components/planning/planning-context";
 
@@ -43,10 +45,10 @@ export function ReviewStep({
   );
   const loads = useMemo(
     () =>
-      computeLoads(included, data.capacities, data.planning.days_off, adjustments).sort((a, b) =>
+      computeLoads(included, data.capacities, data.planning, adjustments).sort((a, b) =>
         profileLabel(data.profileIndex.get(a.userId)).localeCompare(profileLabel(data.profileIndex.get(b.userId)), "pt-BR")
       ),
-    [included, data.capacities, data.planning.days_off, adjustments, data.profileIndex]
+    [included, data.capacities, data.planning, adjustments, data.profileIndex]
   );
   const unassigned = included.filter((d) => !d.assignee_id);
 
@@ -159,14 +161,16 @@ function PersonColumn({
   );
 }
 
-/** Horas desta pessoa só nesta semana (férias, folga). */
+/** Horas desta pessoa só neste planning (férias, folga). */
 function CapacityPopover({ load, data }: { load: PersonLoad; data: PlanningData }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
-  const normal = weeklyCapacityMinutes(data.capacities.get(load.userId) ?? DEFAULT_CAPACITY, data.planning.days_off);
+  const normal = normalMinutes(data.capacities.get(load.userId) ?? DEFAULT_CAPACITY, data.planning);
   const minutes = parseDailyInput(value);
-  const invalid = minutes == null || minutes < 0 || minutes > 5040;
+  // Limite do banco: 84h por semana do planning (até 6 semanas).
+  const maxMinutes = 5040 * Math.min(6, Math.max(1, Math.ceil(planningLength(data.planning.week_start, data.planning.week_end) / 7)));
+  const invalid = minutes == null || minutes < 0 || minutes > maxMinutes;
 
   const save = useMutation({
     mutationFn: (m: number | null) => setCapacityAdjustment(data.planning.id, load.userId, m),

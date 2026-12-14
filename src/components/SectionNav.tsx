@@ -23,7 +23,7 @@ export function SectionNav({
   return (
     <nav
       aria-label={label}
-      className={cn("no-print -mx-1 flex gap-1 overflow-x-auto border-b border-border", className)}
+      className={cn("no-print -mx-1 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border", className)}
     >
       {items.map((item) => {
         const active = sectionMatches(item, pathname);
@@ -36,7 +36,7 @@ export function SectionNav({
             className={cn(
               "relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-t-md px-3 py-2.5 text-sm font-medium transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              "after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:transition-colors",
+              "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors",
               active
                 ? "text-foreground after:bg-primary"
                 : "text-muted-foreground after:bg-transparent hover:text-foreground"

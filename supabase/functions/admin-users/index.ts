@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const { action, userId, role } = await req.json();
+    const { action, userId, role, email, password } = await req.json();
 
     if (action === "delete_user") {
       if (!userId || userId === caller.id) {
@@ -110,6 +110,51 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (action === "create_user") {
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+
+      // Mesmas regras de src/lib/new-user.ts (Deno não importa de src).
+      const newEmail = String(email ?? "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail) || /^old_/i.test(newEmail)) {
+        return json({ error: "Informe um e-mail válido." }, 400);
+      }
+      if (typeof password !== "string" || password.length < 6) {
+        return json({ error: "A senha precisa ter no mínimo 6 caracteres." }, 400);
+      }
+
+      const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+        email: newEmail,
+        password,
+        email_confirm: true,
+      });
+      if (createError || !created?.user) {
+        const code = (createError as { code?: string } | null)?.code ?? "";
+        const msg = createError?.message ?? "";
+        if (code === "email_exists" || code === "user_already_exists" || /already (been )?registered|already exists/i.test(msg)) {
+          return json({ error: "Já existe uma conta com esse e-mail." }, 409);
+        }
+        if (code === "weak_password" || /password/i.test(msg)) {
+          return json({ error: "Senha fraca demais. Use uma senha mais forte." }, 400);
+        }
+        if (code === "validation_failed" || /invalid.*email|email.*invalid/i.test(msg)) {
+          return json({ error: "Informe um e-mail válido." }, 400);
+        }
+        throw createError ?? new Error("createUser sem retorno");
+      }
+
+      if (role === "admin") {
+        const { error: roleError } = await supabaseAdmin
+          .from("user_roles")
+          .upsert({ user_id: created.user.id, role: "admin" }, { onConflict: "user_id,role" });
+        if (roleError) throw roleError;
+      }
+
+      return json({ id: created.user.id, email: created.user.email ?? newEmail });
     }
 
     if (action === "list_users") {

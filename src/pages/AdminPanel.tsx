@@ -21,6 +21,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Pencil, Trash2, UserX, UserCheck } from "lucide-react";
+import { NewUserDialog } from "@/components/admin/NewUserDialog";
 import { WorkCapacityDialog } from "@/components/WorkCapacityDialog";
 import { fetchCapacities, formatMinutesShort, type WorkCapacity } from "@/lib/work-capacity";
 import { toast } from "sonner";
@@ -123,6 +124,7 @@ export default function AdminPanel() {
           <PageHeader
             title="Configurações"
             description="Usuários: quem tem acesso ao workspace, com que perfil e em que situação."
+            actions={<NewUserDialog />}
           />
           <SectionNav items={settingsSections(true)} label="Configurações" />
         </div>

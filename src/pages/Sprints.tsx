@@ -87,7 +87,7 @@ type TaskRow = { id: string; sprint_id: string | null; status: string };
 export default function Sprints() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const goBack = useGoBack("/sprints");
+  const goBack = useGoBack("/dashboard");
   const [trophySprint, setTrophySprint] = useState<{ id: string; title: string } | null>(null);
   const [closingSprint, setClosingSprint] = useState<SprintToClose | null>(null);
   const [deletingSprint, setDeletingSprint] = useState<SprintRow | null>(null);

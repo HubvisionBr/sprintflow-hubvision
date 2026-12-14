@@ -6,7 +6,10 @@ export type MyWeekInfo = {
   id: string;
   week_start: string;
   week_end: string;
+  /** Sem uso desde 20261226000000_planning_datas (veja days_off_dates). */
   days_off: number[];
+  /** Feriados do planning ("yyyy-MM-dd"). Banco sem a migration 20261226: ausente. */
+  days_off_dates?: string[];
   notes: string | null;
   sprint_id: string | null;
   finalized_at: string | null;

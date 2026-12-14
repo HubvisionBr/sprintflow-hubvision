@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { computeLoads, draftIssues, joinsProject, loadTone, projectJoins, upcomingWeeks, weekLabel, workWeekDays } from "@/lib/planning";
+import {
+  addDaysIso,
+  computeLoads,
+  countWorkDays,
+  daysOffLabels,
+  draftIssues,
+  findOverlap,
+  joinsProject,
+  loadTone,
+  planningLabel,
+  planningLength,
+  projectJoins,
+  upcomingWeeks,
+  weekLabel,
+  workDaysBetween,
+  workWeekDays,
+} from "@/lib/planning";
 import { getErrorMessage } from "@/lib/errors";
 
 const caps = new Map([
@@ -35,6 +51,48 @@ describe("semanas do planning", () => {
       "Qui 10/12",
       "Sex 11/12",
     ]);
+  });
+});
+
+describe("datas livres do planning", () => {
+  it("rótulo com as datas reais", () => {
+    expect(planningLabel("2026-12-08", "2026-12-19")).toBe("08/12 a 19/12");
+    expect(planningLabel("2026-12-29", "2027-01-08")).toBe("29/12 a 08/01");
+    // Sem fim: volta ao padrão de segunda a sexta.
+    expect(planningLabel("2026-12-07", null)).toBe("07/12 a 11/12");
+  });
+
+  it("dias úteis entre duas datas (seg a sex; sábado/domingo só se a jornada tiver)", () => {
+    const days = workDaysBetween("2026-12-10", "2026-12-16");
+    expect(days.map((d) => `${d.name} ${d.label}`)).toEqual(["Qui 10/12", "Sex 11/12", "Seg 14/12", "Ter 15/12", "Qua 16/12"]);
+    expect(days[0]).toMatchObject({ date: "2026-12-10", iso: 4 });
+    expect(workDaysBetween("2026-12-12", "2026-12-13")).toEqual([]);
+    expect(workDaysBetween("2026-12-12", "2026-12-13", [6, 7]).map((d) => d.name)).toEqual(["Sáb", "Dom"]);
+    expect(workDaysBetween("2026-12-19", "2026-12-18")).toEqual([]);
+  });
+
+  it("conta dias úteis sem os feriados", () => {
+    expect(countWorkDays("2026-12-07", "2026-12-18")).toBe(10);
+    expect(countWorkDays("2026-12-07", "2026-12-18", ["2026-12-09", "2026-12-12", "2026-12-25"])).toBe(9);
+  });
+
+  it("feriados por data para mostrar", () => {
+    expect(daysOffLabels(["2026-12-25", "2026-12-08", "2026-12-08"])).toEqual(["ter 08/12", "sex 25/12"]);
+    expect(daysOffLabels(null)).toEqual([]);
+  });
+
+  it("duração, soma de dias e planning que cruza", () => {
+    expect(planningLength("2026-12-07", "2026-12-11")).toBe(5);
+    expect(planningLength("2026-12-07", "2026-12-07")).toBe(1);
+    expect(addDaysIso("2026-12-28", 4)).toBe("2027-01-01");
+    const plannings = [
+      { id: "a", week_start: "2026-11-30", week_end: "2026-12-04" },
+      { id: "b", week_start: "2026-12-07", week_end: "2026-12-18" },
+    ];
+    expect(findOverlap(plannings, "2026-12-14", "2026-12-18")?.id).toBe("b");
+    expect(findOverlap(plannings, "2026-12-14", "2026-12-18", "b")).toBeNull();
+    expect(findOverlap(plannings, "2026-12-05", "2026-12-06")).toBeNull();
+    expect(findOverlap(plannings, "2026-12-04", "2026-12-04")?.id).toBe("a");
   });
 });
 
@@ -83,7 +141,8 @@ describe("carga da semana", () => {
       { assignee_id: "est", estimated_minutes: 1800, decision: "include" },
       { assignee_id: null, estimated_minutes: 60, decision: "include" },
     ];
-    const loads = computeLoads(drafts, caps, [3], new Map([["est", 1200]]));
+    const week = { week_start: "2026-12-07", week_end: "2026-12-11", days_off_dates: ["2026-12-09"] };
+    const loads = computeLoads(drafts, caps, week, new Map([["est", 1200]]));
     const ana = loads.find((l) => l.userId === "ana")!;
     const est = loads.find((l) => l.userId === "est")!;
     expect(ana).toMatchObject({ count: 2, minutes: 600, withoutEstimate: 1, available: 1920, adjusted: false, tone: "ok" });
@@ -92,7 +151,22 @@ describe("carga da semana", () => {
   });
 });
 
+describe("carga de um planning de duas semanas", () => {
+  it("conta os dias de trabalho do intervalo menos os feriados", () => {
+    const period = { week_start: "2026-12-07", week_end: "2026-12-18", days_off_dates: ["2026-12-08", "2026-12-13"] };
+    const loads = computeLoads([{ assignee_id: "ana", estimated_minutes: 600, decision: "include" }], caps, period, new Map(), ["est"]);
+    // 10 dias úteis - 1 feriado (13/12 é domingo, não conta) = 9 dias.
+    expect(loads.find((l) => l.userId === "ana")).toMatchObject({ available: 9 * 480 });
+    expect(loads.find((l) => l.userId === "est")).toMatchObject({ available: 9 * 360, minutes: 0 });
+  });
+});
+
 describe("mensagens de erro do banco", () => {
+  it("planning que cruza com outro: mensagem do banco aparece como veio", () => {
+    const msg = "Essas datas cruzam com o planning de 08/12 a 12/12 (em andamento). Um dia só pode estar em um planning.";
+    expect(getErrorMessage({ code: "23514", message: msg })).toBe(msg);
+  });
+
   it("regra escrita por nós aparece como foi escrita", () => {
     expect(getErrorMessage({ code: "23514", message: "Explique por que a tarefa está mudando de sprint." })).toBe(
       "Explique por que a tarefa está mudando de sprint."

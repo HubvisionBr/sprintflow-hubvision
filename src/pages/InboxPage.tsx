@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useGoBack } from "@/hooks/useGoBack";
 import {
   CalendarCheck,
   ChevronRight,
@@ -104,6 +105,7 @@ const whoTabs: { value: InboxWho; label: string }[] = [
  * um item para um projeto de que participa, ou cria um projeto com os itens escolhidos.
  */
 export default function InboxPage() {
+  const goBack = useGoBack("/dashboard");
   const { user } = useAuth();
   const userId = user?.id ?? null;
   const { data: isAdmin = false } = useIsAdmin();
@@ -272,6 +274,7 @@ export default function InboxPage() {
       <div className="space-y-5 pb-20">
         <PageHeader
           title="Backlog sem projeto"
+          onBack={goBack}
           description="Atividades que ainda não têm projeto. Mande para um projeto de que você participa ou crie um projeto com elas."
         />
 

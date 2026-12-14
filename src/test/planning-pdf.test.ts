@@ -7,7 +7,7 @@ import type { MeetingNote } from "@/lib/meeting-notes";
 import type { Planning, PlanningDraft } from "@/lib/planning";
 
 const planning = {
-  id: "pl", week_start: "2026-12-07", week_end: "2026-12-11", days_off: [3], status: "preparing",
+  id: "pl", week_start: "2026-12-07", week_end: "2026-12-11", days_off: [], days_off_dates: ["2026-12-09"], status: "preparing",
   notes: "Entregar a triagem do HoraPoint e destravar o ProjectHV", sprint_id: null, previous_planning_id: null,
   created_by: null, created_at: "", finalized_at: null, finalized_by: null, closed_at: null,
 } as Planning;

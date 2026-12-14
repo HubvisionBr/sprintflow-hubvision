@@ -700,6 +700,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           days_off: number[]
+          days_off_dates: string[]
           finalized_at: string | null
           finalized_by: string | null
           id: string
@@ -716,6 +717,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           days_off?: number[]
+          days_off_dates?: string[]
           finalized_at?: string | null
           finalized_by?: string | null
           id?: string
@@ -732,6 +734,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           days_off?: number[]
+          days_off_dates?: string[]
           finalized_at?: string | null
           finalized_by?: string | null
           id?: string
@@ -1567,12 +1570,20 @@ export type Database = {
         Returns: undefined
       }
       start_planning: {
-        Args: { _week_start: string; _days_off?: number[] }
+        Args: { _week_start: string; _days_off?: number[]; _week_end?: string; _days_off_dates?: string[] }
         Returns: string
       }
       move_planning_week: {
         Args: { _planning_id: string; _week_start: string }
         Returns: undefined
+      }
+      set_planning_dates: {
+        Args: { _planning_id: string; _start: string; _end: string }
+        Returns: Database["public"]["Tables"]["weekly_plannings"]["Row"]
+      }
+      planning_week_label: {
+        Args: { _start: string; _end?: string }
+        Returns: string
       }
       send_drafts_to_inbox: {
         Args: { _draft_ids: string[] }

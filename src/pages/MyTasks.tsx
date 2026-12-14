@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays } from "@/lib/task-key";
 import { formatMinutes } from "@/lib/work-time";
-import { weekLabel } from "@/lib/planning";
+import { planningLabel } from "@/lib/planning";
 import { fetchInbox, inboxOrigin, type InboxItem } from "@/lib/inbox";
 import { profileLabel, useProfiles } from "@/hooks/useProfiles";
 import {
@@ -643,7 +643,7 @@ function InboxSection({
 }
 
 function PlannedSection({ drafts }: { drafts: PlannedDraft[] }) {
-  const week = drafts[0] ? weekLabel(drafts[0].week_start) : "";
+  const week = drafts[0] ? planningLabel(drafts[0].week_start, drafts[0].week_end) : "";
   return (
     <SectionCard
       title={`Previstas no planning ${week}`}

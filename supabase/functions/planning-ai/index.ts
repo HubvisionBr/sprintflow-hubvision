@@ -197,7 +197,7 @@ async function groupJobIds(admin: SupabaseClient, planningId: string, projectId:
 /** Contexto do planning (projetos, pessoas, o que já está no planning) para uma parte da pauta. */
 async function loadContext(admin: SupabaseClient, planningId: string, projectId: string | null) {
   const [{ data: p }, { data: projects }, { data: profiles }, { data: drafts }, groupIds] = await Promise.all([
-    admin.from("weekly_plannings").select("id, week_start, notes, status").eq("id", planningId).maybeSingle(),
+    admin.from("weekly_plannings").select("id, week_start, week_end, notes, status").eq("id", planningId).maybeSingle(),
     admin.from("projects").select("id, name, project_type, status"),
     admin.from("profiles").select("id, display_name, email, is_active"),
     admin.from("planning_drafts").select("title, source, review_status, decision, ai_job_id").eq("planning_id", planningId),
@@ -205,7 +205,8 @@ async function loadContext(admin: SupabaseClient, planningId: string, projectId:
   ]);
   if (!p) throw new Error("Planning não encontrado.");
   const start = new Date(`${p.week_start}T12:00:00Z`);
-  const end = new Date(start.getTime() + 4 * 86_400_000);
+  // O planning pode durar mais (ou menos) que uma semana: o fim vem da linha.
+  const end = p.week_end ? new Date(`${p.week_end}T12:00:00Z`) : new Date(start.getTime() + 4 * 86_400_000);
   const dm = (d: Date) => `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   const people: Person[] = (profiles ?? [])
     .filter((x) => x.is_active !== false)

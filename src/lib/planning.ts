@@ -2,7 +2,7 @@ import { addDays, format, startOfWeek } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesUpdate } from "@/integrations/supabase/types";
 import { parseLocalDate } from "@/lib/utils";
-import { weeklyCapacityMinutes, DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
+import { rangeCapacityMinutes, datesBetween, isoWeekdayOf, DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
 import { taskKey } from "@/lib/task-key";
 import type { SimilarTask } from "@/lib/similar";
 
@@ -45,12 +45,82 @@ export function mondayOf(d: Date) {
   return startOfWeek(d, { weekStartsOn: 1 });
 }
 
-/** "07/12 a 11/12" */
+/** "07/12 a 11/12" (semana de segunda a sexta a partir do início; para um planning, use planningLabel). */
 export function weekLabel(weekStart: string) {
   const start = parseLocalDate(weekStart);
   if (!start) return weekStart;
   return `${format(start, "dd/MM")} a ${format(addDays(start, 4), "dd/MM")}`;
 }
+
+/** "08/12 a 19/12": as datas reais do planning (pode durar mais ou menos que uma semana). */
+export function planningLabel(start: string, end: string | null | undefined) {
+  if (!end) return weekLabel(start);
+  const a = parseLocalDate(start);
+  const b = parseLocalDate(end);
+  if (!a || !b) return `${start} a ${end}`;
+  return `${format(a, "dd/MM")} a ${format(b, "dd/MM")}`;
+}
+
+const DAY_NAMES = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+/**
+ * Dias de trabalho entre duas datas (inclusive), com a data de cada um: "Seg 08/12".
+ * Por padrão, segunda a sexta; passe os dias da jornada (ISO) para incluir sábado/domingo.
+ */
+export function workDaysBetween(start: string, end: string, workDays: number[] = DEFAULT_CAPACITY.work_days) {
+  const work = new Set(workDays);
+  return datesBetween(start, end)
+    .map((date) => {
+      const iso = isoWeekdayOf(date);
+      return { date, iso, name: DAY_NAMES[iso % 7], label: `${date.slice(8, 10)}/${date.slice(5, 7)}` };
+    })
+    .filter((d) => work.has(d.iso));
+}
+
+/** Feriados por data, para mostrar: ["seg 08/12", "qui 25/12"] (em ordem). */
+export function daysOffLabels(dates: string[] | null | undefined) {
+  return [...new Set(dates ?? [])].sort().map((date) => `${DAY_NAMES[isoWeekdayOf(date) % 7].toLowerCase()} ${date.slice(8, 10)}/${date.slice(5, 7)}`);
+}
+
+/** Marca ou desmarca uma data na lista (sempre em ordem). */
+export function toggleDate(list: string[], date: string) {
+  return list.includes(date) ? list.filter((d) => d !== date) : [...list, date].sort();
+}
+
+/** Dias úteis (seg a sex) do intervalo, sem os feriados. */
+export function countWorkDays(start: string, end: string, daysOffDates: string[] = []) {
+  const off = new Set(daysOffDates);
+  return workDaysBetween(start, end).filter((d) => !off.has(d.date)).length;
+}
+
+/** "2026-12-08" + n dias, sem fuso. */
+export function addDaysIso(date: string, n: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+/** Dias corridos do planning (início e fim contam). */
+export function planningLength(start: string, end: string) {
+  const [y1, m1, d1] = start.split("-").map(Number);
+  const [y2, m2, d2] = end.split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000) + 1;
+}
+
+/** Duração máxima de um planning (6 semanas), igual à regra do banco. */
+export const MAX_PLANNING_DAYS = 42;
+
+/** O planning (outro que não exceptId) que cobre algum dia de start..end, se houver. */
+export function findOverlap<T extends Pick<Planning, "id" | "week_start" | "week_end">>(
+  plannings: T[],
+  start: string,
+  end: string,
+  exceptId?: string
+): T | null {
+  return plannings.find((p) => p.id !== exceptId && p.week_start <= end && p.week_end >= start) ?? null;
+}
+
+/** O que a carga precisa saber do planning: o intervalo e os feriados (datas). */
+export type PlanningPeriod = Pick<Planning, "week_start" | "week_end" | "days_off_dates">;
 
 /**
  * A semana atual só pode ser planejada na segunda e na terça (reunião no começo da semana).
@@ -108,16 +178,40 @@ export async function fetchCapacityAdjustments(planningId: string) {
   return data ?? [];
 }
 
-export async function startPlanning(weekStart: string, daysOff: number[]) {
-  const { data, error } = await supabase.rpc("start_planning", { _week_start: weekStart, _days_off: daysOff });
-  if (error) throw error;
+export async function startPlanning(weekStart: string, weekEnd: string, daysOffDates: string[]) {
+  const { data, error } = await supabase.rpc("start_planning", {
+    _week_start: weekStart,
+    _week_end: weekEnd,
+    _days_off_dates: daysOffDates,
+  });
+  if (error) throw friendlyPlanningError(error);
   return data as string;
+}
+
+/**
+ * Erro do banco: as funções do planning já mandam o texto em português (código 23514), que o
+ * notifyError mostra como veio. Banco sem a migration nova: avisa o que falta.
+ */
+export function friendlyPlanningError<E extends { code?: string; message?: string }>(error: E): E | Error {
+  if (error.code === "PGRST202" || /function .* does not exist/i.test(error.message ?? "")) {
+    return new Error("O banco ainda não tem a atualização das datas do planning (migration 20261226000000_planning_datas).");
+  }
+  return error;
+}
+
+/** Admin: muda o início e o fim de qualquer planning (em preparação, em andamento ou fechado). */
+export async function setPlanningDates(planningId: string, start: string, end: string) {
+  if (!start || !end) throw new Error("Informe o início e o fim do planning.");
+  if (end < start) throw new Error("O fim do planning não pode ser antes do início.");
+  const { data, error } = await supabase.rpc("set_planning_dates", { _planning_id: planningId, _start: start, _end: end });
+  if (error) throw friendlyPlanningError(error);
+  return data as Planning;
 }
 
 /** Troca a semana de um planning em preparação (as atividades ficam). */
 export async function movePlanningWeek(planningId: string, weekStart: string) {
   const { error } = await supabase.rpc("move_planning_week", { _planning_id: planningId, _week_start: weekStart });
-  if (error) throw error;
+  if (error) throw friendlyPlanningError(error);
 }
 
 /** Manda atividades novas do planning para o Backlog sem projeto. */
@@ -127,7 +221,7 @@ export async function sendDraftsToInbox(draftIds: string[]) {
   return (data as number) ?? 0;
 }
 
-export async function updatePlanning(id: string, patch: { days_off?: number[]; notes?: string | null; agenda?: string[] }) {
+export async function updatePlanning(id: string, patch: { days_off_dates?: string[]; notes?: string | null; agenda?: string[] }) {
   const { error } = await supabase.from("weekly_plannings").update(patch).eq("id", id);
   if (error) throw error;
 }
@@ -434,23 +528,28 @@ export function loadTone(minutes: number, available: number): LoadTone {
   return "ok";
 }
 
-/** Horas da pessoa na semana: ajuste desta semana, ou jornada do perfil menos feriados. */
+/** Horas da pessoa no planning: ajuste deste planning, ou jornada do perfil nos dias do intervalo menos feriados. */
 export function availableMinutes(
   userId: string,
   capacities: Map<string, WorkCapacity>,
-  daysOff: number[],
+  period: PlanningPeriod,
   adjustments: Map<string, number>
 ) {
   const adj = adjustments.get(userId);
   if (adj != null) return { minutes: adj, adjusted: true };
-  return { minutes: weeklyCapacityMinutes(capacities.get(userId) ?? DEFAULT_CAPACITY, daysOff), adjusted: false };
+  return { minutes: normalMinutes(capacities.get(userId) ?? DEFAULT_CAPACITY, period), adjusted: false };
+}
+
+/** Horas normais da jornada no intervalo do planning (sem ajuste). */
+export function normalMinutes(c: WorkCapacity, period: PlanningPeriod) {
+  return rangeCapacityMinutes(c, period.week_start, period.week_end, period.days_off_dates ?? []);
 }
 
 /** Carga de cada pessoa com atividade na semana (mais quem foi pedido em `people`). */
 export function computeLoads(
   drafts: Pick<PlanningDraft, "assignee_id" | "estimated_minutes" | "decision">[],
   capacities: Map<string, WorkCapacity>,
-  daysOff: number[],
+  period: PlanningPeriod,
   adjustments: Map<string, number>,
   people: string[] = []
 ) {
@@ -466,7 +565,7 @@ export function computeLoads(
   }
   const loads: PersonLoad[] = [];
   for (const [userId, e] of by) {
-    const { minutes: available, adjusted } = availableMinutes(userId, capacities, daysOff, adjustments);
+    const { minutes: available, adjusted } = availableMinutes(userId, capacities, period, adjustments);
     loads.push({
       userId,
       ...e,

@@ -7,7 +7,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { supabase } from "@/integrations/supabase/client";
 import { profileLabel } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
-import { syncCarryover, updateDraft, updateDrafts, weekLabel, type PlanningDraft } from "@/lib/planning";
+import { planningLabel, syncCarryover, updateDraft, updateDrafts, type PlanningDraft } from "@/lib/planning";
 import { statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/work-time";
@@ -20,10 +20,12 @@ import type { PlanningData } from "@/components/planning/planning-context";
 export function CarryoverStep({
   data,
   previousWeekStart,
+  previousWeekEnd,
   onEdit,
 }: {
   data: PlanningData;
   previousWeekStart: string | null;
+  previousWeekEnd?: string | null;
   onEdit: (d: PlanningDraft) => void;
 }) {
   const queryClient = useQueryClient();
@@ -98,7 +100,7 @@ export function CarryoverStep({
         <CalendarCheck className="h-8 w-8 text-success" />
         <div>
           <p className="font-medium">Tudo concluído na semana anterior</p>
-          <p className="mt-1 text-sm text-muted-foreground">Nenhuma pendência {previousWeekStart ? `da semana ${weekLabel(previousWeekStart)}` : ""}.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Nenhuma pendência {previousWeekStart ? `da semana ${planningLabel(previousWeekStart, previousWeekEnd)}` : ""}.</p>
         </div>
       </Card>
     );

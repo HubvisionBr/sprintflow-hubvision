@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PersonFilterSelect } from "@/components/PersonFilterSelect";
+import type { PersonFilter } from "@/lib/person-filter";
+import { isRetiredAccount } from "@/lib/accounts";
+import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -75,6 +79,8 @@ export default function BugsPage() {
   const [reporting, setReporting] = useState(false);
   const [projectId, setProjectId] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [person, setPerson] = useState<PersonFilter>("all");
+  const { user } = useAuth();
   const [donePeriod, setDonePeriod] = useState<BugPeriod>(DEFAULT_PERIOD);
   const [doneLimit, setDoneLimit] = useState(PAGE);
   const [pendingComplete, setPendingComplete] = useState<{
@@ -174,6 +180,16 @@ export default function BugsPage() {
       ].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")),
     [bugs],
   );
+  const personOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const b of bugs) {
+      if (!b.assignee_id || byId.has(b.assignee_id) || isRetiredAccount(b.assignee_email)) continue;
+      byId.set(b.assignee_id, bugPerson(b.assignee_email, b.assignee_display_name));
+    }
+    return [...byId.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [bugs]);
   const filtered = useMemo(
     () =>
       filterBugs(bugs, {
@@ -181,8 +197,10 @@ export default function BugsPage() {
         projectId,
         period: donePeriod,
         search,
+        person,
+        userId: user?.id,
       }),
-    [bugs, projectId, donePeriod, search],
+    [bugs, projectId, donePeriod, search, person, user?.id],
   );
   const doneAll = filtered
     .filter((b) => b.status === "done")
@@ -331,6 +349,15 @@ export default function BugsPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <PersonFilterSelect
+                value={person}
+                onChange={(v) => {
+                  setPerson(v);
+                  setDoneLimit(PAGE);
+                }}
+                members={personOptions}
+                className="sm:w-[220px]"
+              />
               <div className="relative min-w-0 sm:w-[260px]">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input

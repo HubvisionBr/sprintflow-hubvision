@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { UserAvatar } from "@/components/UserAvatar";
 import { statusBadgeColors, statusLabels } from "@/lib/task-constants";
-import { weekLabel } from "@/lib/planning";
+import { planningLabel } from "@/lib/planning";
 import {
   assigneeName,
   fetchTeamWeek,
@@ -194,7 +194,7 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
                   <ChevronLeft className="h-4 w-4" />
                 </button>
                 <p className="min-w-0 flex-1 truncate text-center text-sm">
-                  <span className="font-semibold tabular-nums">{weekLabel(week.week_start)}</span>
+                  <span className="font-semibold tabular-nums">{planningLabel(week.week_start, week.week_end)}</span>
                   <span className="text-muted-foreground">
                     {" · "}
                     {week.status === "active" ? "Em andamento" : week.status === "preparing" ? "Em preparação" : "Fechada"}

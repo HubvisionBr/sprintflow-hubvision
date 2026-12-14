@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarCheck, CalendarClock, CheckCircle2, ClipboardList, History, Mic, Sparkles, Trash2, Users } from "lucide-react";
+import { AlertTriangle, CalendarCheck, CalendarClock, CalendarRange, CheckCircle2, ClipboardList, History, Mic, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -33,6 +33,8 @@ import { PlanningHistory } from "@/components/planning/PlanningHistory";
 import { TranscriptStep } from "@/components/planning/TranscriptStep";
 import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
 import { ChangeWeekDialog } from "@/components/planning/ChangeWeekDialog";
+import { EditPlanningDatesDialog } from "@/components/planning/EditPlanningDatesDialog";
+import { DaysOffPicker } from "@/components/planning/DaysOffPicker";
 import { AiSettingsDialog } from "@/components/planning/AiSettingsDialog";
 import { LiveRecorderBar } from "@/components/planning/LiveRecorderBar";
 import { GENERAL_LABEL } from "@/lib/meeting";
@@ -51,10 +53,10 @@ import {
   fetchDrafts,
   fetchPlannings,
   isIncluded,
+  toggleDate,
   updatePlanning,
+  planningLabel,
   upcomingWeeks,
-  weekLabel,
-  workWeekDays,
   type Planning as PlanningRow,
   type PlanningDraft,
 } from "@/lib/planning";
@@ -124,8 +126,9 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [changeWeek, setChangeWeek] = useState(false);
-  // Semana que já está acabando (do meio da semana em diante, planeja-se a próxima).
-  const lateWeek = planning.week_start < upcomingWeeks()[0].start;
+  const [editDates, setEditDates] = useState(false);
+  // Planning que já está acabando (termina antes da próxima semana que dá para planejar).
+  const lateWeek = planning.week_end < upcomingWeeks()[0].start;
 
   const { data: drafts = [] } = useQuery({ queryKey: ["planning-drafts", planning.id], queryFn: () => fetchDrafts(planning.id) });
   const { data: adjustments = [] } = useQuery({
@@ -183,8 +186,8 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
   const included = drafts.filter(isIncluded);
   const pending = included.filter((d) => draftIssues(d, data.membersByProject).length > 0).length;
   const people = useMemo(
-    () => computeLoads(included, data.capacities, planning.days_off, new Map()).length,
-    [included, data.capacities, planning.days_off]
+    () => computeLoads(included, data.capacities, planning, new Map()).length,
+    [included, data.capacities, planning]
   );
 
   // Ordem da gravação: os projetos da pauta e, no fim, os Assuntos gerais.
@@ -201,7 +204,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
   useEffect(() => setNotes(planning.notes ?? ""), [planning.notes]);
 
   const patch = useMutation({
-    mutationFn: (p: { days_off?: number[]; notes?: string | null }) => updatePlanning(planning.id, p),
+    mutationFn: (p: { days_off_dates?: string[]; notes?: string | null }) => updatePlanning(planning.id, p),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["plannings"] }),
     onError: (e) => notifyError(e),
   });
@@ -215,10 +218,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
     onError: (e) => notifyError(e),
   });
 
-  const toggleDayOff = (iso: number) => {
-    const next = planning.days_off.includes(iso) ? planning.days_off.filter((d) => d !== iso) : [...planning.days_off, iso].sort();
-    patch.mutate({ days_off: next });
-  };
+  const toggleDayOff = (date: string) => patch.mutate({ days_off_dates: toggleDate(planning.days_off_dates ?? [], date) });
 
   return (
     <div className="space-y-4">
@@ -230,14 +230,14 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-xl font-semibold tabular-nums">Semana {weekLabel(planning.week_start)}</h2>
+                <h2 className="font-display text-xl font-semibold tabular-nums">Semana {planningLabel(planning.week_start, planning.week_end)}</h2>
                 <span className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", PLANNING_STATUS_CLASS.preparing)}>
                   {PLANNING_STATUS_LABEL.preparing}
                 </span>
               </div>
               {lateWeek && (
                 <p className="mt-1 flex items-center gap-1.5 text-sm text-warning">
-                  <AlertTriangle className="h-4 w-4" /> Esta semana já está acabando. Use “Trocar semana” para planejar a próxima.
+                  <AlertTriangle className="h-4 w-4" /> Este planning já está acabando. Use “Trocar semana” ou “Editar datas” para planejar o próximo período.
                 </p>
               )}
               <p className="text-sm text-muted-foreground">
@@ -252,6 +252,9 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
             </Button>
             <Button variant="outline" onClick={() => setChangeWeek(true)}>
               <CalendarClock className="mr-1.5 h-4 w-4" /> Trocar semana
+            </Button>
+            <Button variant="outline" onClick={() => setEditDates(true)}>
+              <CalendarRange className="mr-1.5 h-4 w-4" /> Editar datas
             </Button>
             <PlanningPdfButton planning={planning} label="PDF da ata" />
             <Button variant="ghost" className="text-muted-foreground hover:text-destructive" onClick={() => setConfirmDelete(true)}>
@@ -274,30 +277,15 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
               onBlur={() => notes.trim() !== (planning.notes ?? "") && patch.mutate({ notes: notes.trim() || null })}
             />
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 lg:max-w-[30rem]">
             <Label>Feriados / dias sem trabalho</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {workWeekDays(planning.week_start).map((d) => {
-                const off = planning.days_off.includes(d.iso);
-                return (
-                  <button
-                    key={d.iso}
-                    type="button"
-                    aria-pressed={off}
-                    disabled={patch.isPending}
-                    onClick={() => toggleDayOff(d.iso)}
-                    title={off ? "Dia sem trabalho (clique para tirar)" : "Marcar como feriado"}
-                    className={cn(
-                      "h-10 min-w-14 rounded-md border px-2 text-center text-xs leading-tight transition-colors",
-                      off ? "border-destructive/40 bg-destructive/10 text-destructive" : "bg-card hover:border-primary/50"
-                    )}
-                  >
-                    <span className="block font-semibold">{d.name}</span>
-                    <span className={cn("block", off ? "line-through" : "text-muted-foreground")}>{d.date}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <DaysOffPicker
+              start={planning.week_start}
+              end={planning.week_end}
+              value={planning.days_off_dates ?? []}
+              onToggle={toggleDayOff}
+              disabled={patch.isPending}
+            />
           </div>
         </div>
       </Card>
@@ -329,7 +317,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
           <DraftsStep data={data} onEdit={(d) => setEditing({ draft: d })} onNew={() => setEditing({ draft: null })} />
         </TabsContent>
         <TabsContent value="anterior" className="mt-4">
-          <CarryoverStep data={data} previousWeekStart={previous?.week_start ?? null} onEdit={(d) => setEditing({ draft: d })} />
+          <CarryoverStep data={data} previousWeekStart={previous?.week_start ?? null} previousWeekEnd={previous?.week_end ?? null} onEdit={(d) => setEditing({ draft: d })} />
         </TabsContent>
         <TabsContent value="revisao" className="mt-4">
           <ReviewStep data={data} onEdit={(d) => setEditing({ draft: d })} onNewFor={(id) => setEditing({ draft: null, assignee: id })} />
@@ -346,10 +334,11 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
       <FinalizePlanningDialog data={data} open={finalizing} onOpenChange={setFinalizing} />
       <AiSettingsDialog open={aiOpen} onOpenChange={setAiOpen} />
       <ChangeWeekDialog planning={planning} plannings={plannings} open={changeWeek} onOpenChange={setChangeWeek} />
+      <EditPlanningDatesDialog planning={planning} plannings={plannings} open={editDates} onOpenChange={setEditDates} />
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Excluir o planning da semana {weekLabel(planning.week_start)}?</AlertDialogTitle>
+            <AlertDialogTitle>Excluir o planning da semana {planningLabel(planning.week_start, planning.week_end)}?</AlertDialogTitle>
             <AlertDialogDescription>
               Os rascunhos somem. Nenhuma tarefa é mexida: as puxadas do backlog e as pendências continuam onde estão.
             </AlertDialogDescription>

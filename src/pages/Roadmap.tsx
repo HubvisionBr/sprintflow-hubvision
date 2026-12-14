@@ -4,6 +4,9 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { PersonFilterSelect } from "@/components/PersonFilterSelect";
+import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
+import { useProfileIndex, useProfileMap } from "@/hooks/useProfiles";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,11 +49,14 @@ export default function Roadmap() {
   const { data: isAdmin } = useIsAdmin();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const goBack = useGoBack("/roadmap");
+  const goBack = useGoBack("/dashboard");
   const [searchParams, setSearchParams] = useSearchParams();
   const projectId = searchParams.get("project");
 
   const [createOpen, setCreateOpen] = useState(false);
+  const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
+  const profileMap = useProfileMap();
+  const profileIndex = useProfileIndex();
   const [selectedTask, setSelectedTask] = useState<Tables<"roadmap_items"> | null>(null);
   const sprintMove = useMoveToSprint();
 
@@ -209,13 +215,27 @@ export default function Roadmap() {
   }, [items, sprints, completedMetrics]);
 
   const backlogItems = useMemo(
-    () => items.filter((i) => !i.sprint_id && i.status !== "done"),
-    [items]
+    () => items.filter((i) => !i.sprint_id && i.status !== "done" && matchesPerson(i.assignee_id, personFilter, user?.id)),
+    [items, personFilter, user?.id]
   );
   const completedItems = useMemo(
-    () => items.filter((i) => i.status === "done"),
-    [items]
+    () => items.filter((i) => i.status === "done" && matchesPerson(i.assignee_id, personFilter, user?.id)),
+    [items, personFilter, user?.id]
   );
+  const personOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const p of profiles) byId.set(p.id, profileMap.get(p.id) ?? p.email ?? "Sem nome");
+    for (const i of items) {
+      const id = i.assignee_id;
+      if (!id || byId.has(id)) continue;
+      const email = profileIndex.get(id)?.email;
+      if (isRetiredAccount(email)) continue;
+      byId.set(id, profileMap.get(id) ?? email ?? "Sem nome");
+    }
+    return [...byId.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [profiles, items, profileMap, profileIndex]);
 
   if (!projectId) {
     return (
@@ -273,6 +293,10 @@ export default function Roadmap() {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <VelocityChart metrics={completedMetrics} />
           <SprintRetrospective metrics={completedMetrics} />
+        </div>
+
+        <div className="-mb-2 flex flex-wrap items-center gap-2">
+          <PersonFilterSelect value={personFilter} onChange={setPersonFilter} members={personOptions} />
         </div>
 
         {/* Archive of completed tasks */}

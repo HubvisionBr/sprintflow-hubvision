@@ -12,10 +12,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { notifyError } from "@/lib/errors";
-import { movePlanningWeek, upcomingWeeks, weekLabel, type Planning } from "@/lib/planning";
+import { addDaysIso, findOverlap, movePlanningWeek, planningLabel, planningLength, upcomingWeeks, type Planning } from "@/lib/planning";
 import { cn } from "@/lib/utils";
 
-/** Trocar a semana do planning em preparação. As atividades, a transcrição e a pauta ficam. */
+/**
+ * Trocar a semana do planning em preparação (mantém a duração e leva os feriados junto).
+ * As atividades, a transcrição e a pauta ficam.
+ */
 export function ChangeWeekDialog({
   planning,
   plannings,
@@ -29,9 +32,12 @@ export function ChangeWeekDialog({
 }) {
   const queryClient = useQueryClient();
   const weeks = useMemo(() => upcomingWeeks(), []);
+  // Duração atual (em dias, além do início): a nova data de início leva o mesmo tamanho.
+  const extra = planningLength(planning.week_start, planning.week_end) - 1;
+  const endOf = (start: string) => addDaysIso(start, extra);
   const taken = useMemo(
-    () => new Set(plannings.filter((p) => p.id !== planning.id).map((p) => p.week_start)),
-    [plannings, planning.id]
+    () => new Set(weeks.filter((w) => findOverlap(plannings, w.start, addDaysIso(w.start, extra), planning.id)).map((w) => w.start)),
+    [plannings, planning.id, weeks, extra]
   );
   const [week, setWeek] = useState("");
 
@@ -44,7 +50,7 @@ export function ChangeWeekDialog({
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["plannings"] });
       queryClient.invalidateQueries({ queryKey: ["planning-drafts", planning.id] });
-      toast.success(`Planning passou para a semana ${weekLabel(week)}. As atividades continuam nele.`);
+      toast.success(`Planning passou para ${planningLabel(week, endOf(week))}. As atividades continuam nele.`);
       onOpenChange(false);
     },
     onError: (e) => notifyError(e),
@@ -58,7 +64,7 @@ export function ChangeWeekDialog({
             <CalendarClock className="h-5 w-5 text-primary" /> Trocar semana
           </DialogTitle>
           <DialogDescription>
-            Agora o planning é da semana {weekLabel(planning.week_start)}. As atividades, a transcrição, a pauta e os feriados marcados continuam no
+            Agora o planning é de {planningLabel(planning.week_start, planning.week_end)}. As atividades, a transcrição, a pauta e os feriados marcados continuam no
             planning.
           </DialogDescription>
         </DialogHeader>
@@ -80,7 +86,7 @@ export function ChangeWeekDialog({
                 )}
               >
                 <span className={cn("block text-xs", on ? "text-primary" : "text-muted-foreground")}>{w.hint}</span>
-                <span className="block font-semibold tabular-nums">{w.label}</span>
+                <span className="block font-semibold tabular-nums">{planningLabel(w.start, endOf(w.start))}</span>
                 {current && <span className="block text-xs text-muted-foreground">Semana atual do planning</span>}
                 {used && <span className="block text-xs text-muted-foreground">Já tem planning</span>}
               </button>
@@ -92,7 +98,7 @@ export function ChangeWeekDialog({
             Cancelar
           </Button>
           <Button onClick={() => move.mutate()} disabled={!week || move.isPending}>
-            {move.isPending ? "Trocando..." : week ? `Passar para ${weekLabel(week)}` : "Escolha a semana"}
+            {move.isPending ? "Trocando..." : week ? `Passar para ${planningLabel(week, endOf(week))}` : "Escolha a semana"}
           </Button>
         </DialogFooter>
       </DialogContent>

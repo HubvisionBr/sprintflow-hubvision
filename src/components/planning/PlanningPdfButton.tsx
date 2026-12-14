@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { notifyError } from "@/lib/errors";
-import { weekLabel, type Planning } from "@/lib/planning";
+import { planningLabel, type Planning } from "@/lib/planning";
 import { downloadPlanningPdf } from "@/lib/planning-pdf-data";
 import { fetchTranscripts } from "@/lib/transcript";
 import { fetchMeetingNotes, noteView } from "@/lib/meeting-notes";
@@ -87,7 +87,7 @@ export function PlanningPdfButton({
               <FileDown className="h-5 w-5 text-primary" /> PDF da ata
             </DialogTitle>
             <DialogDescription>
-              Semana {weekLabel(planning.week_start)}: objetivo, resumo da reunião, tarefas por pessoa com a carga e pendências que voltaram ao
+              Semana {planningLabel(planning.week_start, planning.week_end)}: objetivo, resumo da reunião, tarefas por pessoa com a carga e pendências que voltaram ao
               backlog.
               {planning.status === "preparing" && " O planning ainda está em preparação: o PDF sai como rascunho."}
             </DialogDescription>
