@@ -7,6 +7,7 @@ import { HallOfFame } from "@/components/dashboard/HallOfFame";
 import { BugsProjectCard } from "@/components/bugs/BugsProjectCard";
 import { TestingProgressBar } from "@/components/TestingProgressBar";
 import { QaProjectCard } from "@/components/qa/QaProjectCard";
+import { OwnerReportCard } from "@/components/projects/OwnerReportCard";
 import { InboxProjectCard } from "@/components/dashboard/InboxProjectCard";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import {
@@ -1159,7 +1160,7 @@ export default function Dashboard() {
             }
           }}
         >
-          <DialogContent className="sm:max-w-[500px]">
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[500px]">
             <DialogHeader>
               <DialogTitle>Editar projeto</DialogTitle>
             </DialogHeader>
@@ -1240,6 +1241,7 @@ export default function Dashboard() {
                       </div>
                     )}
                   </div>
+                  {isAdmin && <OwnerReportCard projectId={editing.id} />}
                 </div>
                 <div className="flex justify-end gap-3 pt-2">
                   <Button variant="ghost" onClick={() => setEditing(null)}>

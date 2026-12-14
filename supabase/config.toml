@@ -11,6 +11,8 @@ project_id = "yebysppnnwvudnjyydra"
     verify_jwt = false
   [functions.notifications-email]
     verify_jwt = false
+  [functions.project-owner-reports]
+    verify_jwt = false
   [functions.planning-transcribe]
     verify_jwt = false
   [functions.planning-ai]

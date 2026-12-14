@@ -170,6 +170,121 @@ export type Database = {
           },
         ]
       }
+      project_owner_report_runs: {
+        Row: {
+          content_html: string | null
+          content_text: string | null
+          created_at: string
+          created_by: string | null
+          error: string | null
+          id: string
+          period_key: string
+          period_label: string | null
+          project_id: string
+          recipients: string[]
+          status: string
+          subject: string | null
+          trigger: string
+        }
+        Insert: {
+          content_html?: string | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          id?: string
+          period_key: string
+          period_label?: string | null
+          project_id: string
+          recipients?: string[]
+          status: string
+          subject?: string | null
+          trigger: string
+        }
+        Update: {
+          content_html?: string | null
+          content_text?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          id?: string
+          period_key?: string
+          period_label?: string | null
+          project_id?: string
+          recipients?: string[]
+          status?: string
+          subject?: string | null
+          trigger?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_owner_report_runs_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      project_owner_report_settings: {
+        Row: {
+          enabled: boolean
+          id: boolean
+          send_hour: number
+          updated_at: string
+          updated_by: string | null
+          weekdays: number[]
+        }
+        Insert: {
+          enabled?: boolean
+          id?: boolean
+          send_hour?: number
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Update: {
+          enabled?: boolean
+          id?: boolean
+          send_hour?: number
+          updated_at?: string
+          updated_by?: string | null
+          weekdays?: number[]
+        }
+        Relationships: []
+      }
+      project_owner_reports: {
+        Row: {
+          enabled: boolean
+          project_id: string
+          recipients: Json
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enabled?: boolean
+          project_id: string
+          recipients?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enabled?: boolean
+          project_id?: string
+          recipients?: Json
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_owner_reports_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       project_pins: {
         Row: {
           created_at: string
