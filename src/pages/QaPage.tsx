@@ -82,6 +82,7 @@ export default function QaPage() {
     queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
     queryClient.invalidateQueries({ queryKey: ["project-card-stats"] });
     queryClient.invalidateQueries({ queryKey: ["roadmap_items"] });
+    queryClient.invalidateQueries({ queryKey: ["log-entries"] });
     queryClient.invalidateQueries({ queryKey: ["bugs"] });
     queryClient.invalidateQueries({ queryKey: ["team-week"] });
     queryClient.invalidateQueries({ queryKey: ["notifications"] });

@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { UserAvatar } from "@/components/UserAvatar";
 import type { Profile } from "@/hooks/useProfiles";
 import { cn } from "@/lib/utils";
-import { DAILY_LIMIT, RACE_POINTS, type Racer } from "@/lib/season-race";
+import { DAILY_CAP, LOGGED_PER_DAY, RACE_POINTS, type Racer } from "@/lib/season-race";
 import { racerName } from "./racers";
 
 /** Extrato: de onde veio cada ponto da pessoa no mês. Aberto a todos. */
@@ -45,7 +45,7 @@ export function ScoreSheet({
                   <span
                     className={cn(
                       "shrink-0 text-sm font-semibold tabular-nums",
-                      e.points > 0 ? "text-primary" : "text-muted-foreground"
+                      e.points > 0 ? "text-primary" : "text-muted-foreground",
                     )}
                   >
                     {e.points > 0 ? `+${e.points}` : "0"}
@@ -60,26 +60,58 @@ export function ScoreSheet({
   );
 }
 
-const RULES: [string, string][] = [
-  ["Entrega fácil ou sem dificuldade", `${RACE_POINTS.easy} (até ${DAILY_LIMIT.easy} por dia)`],
-  ["Entrega média", `${RACE_POINTS.medium}`],
-  ["Entrega difícil", `${RACE_POINTS.hard}`],
-  ["Aprovada de primeira no teste", `+${RACE_POINTS.firstTry}`],
-  ["Entregue até o prazo ou o fim da sprint", `+${RACE_POINTS.onTime}`],
-  ["Registrada já pronta", `${RACE_POINTS.logged} (até ${DAILY_LIMIT.logged} por dia)`],
-  ["QA testou uma atividade", `${RACE_POINTS.tested}`],
+const P = RACE_POINTS;
+const LEVEL_RULES: [string, { easy: number; medium: number; hard: number }][] = [
+  ["Entregar", P.delivery],
+  ["Testar (QA)", P.tested],
+  ["Registrar já pronta", P.logged],
+];
+const BONUS_RULES: [string, number][] = [
+  ["Aprovada de primeira no teste", P.firstTry],
+  ["Entregue até o prazo ou o fim da sprint", P.onTime],
+  ["Testada até o dia útil seguinte", P.quickTest],
 ];
 
 /** Tabela de pontos. */
 export function RaceRules() {
   return (
-    <dl className="divide-y divide-border/70 text-sm">
-      {RULES.map(([what, worth]) => (
-        <div key={what} className="flex justify-between gap-4 py-2">
-          <dt className="text-muted-foreground">{what}</dt>
-          <dd className="shrink-0 font-semibold tabular-nums">{worth}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-3 text-sm">
+      <table className="w-full tabular-nums">
+        <thead>
+          <tr className="text-xs text-muted-foreground">
+            <th className="pb-1 text-left font-normal">Atividade</th>
+            <th className="w-14 pb-1 text-right font-normal">Fácil*</th>
+            <th className="w-14 pb-1 text-right font-normal">Média</th>
+            <th className="w-14 pb-1 text-right font-normal">Difícil</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border/70 border-y border-border/70">
+          {LEVEL_RULES.map(([what, v]) => (
+            <tr key={what}>
+              <td className="py-2 text-muted-foreground">{what}</td>
+              <td className="py-2 text-right font-semibold">{v.easy}</td>
+              <td className="py-2 text-right font-semibold">{v.medium}</td>
+              <td className="py-2 text-right font-semibold">{v.hard}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div>
+        <p className="mb-1 text-xs text-muted-foreground">Pontos a mais</p>
+        <dl className="space-y-1.5">
+          {BONUS_RULES.map(([what, worth]) => (
+            <div key={what} className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">{what}</dt>
+              <dd className="shrink-0 font-semibold tabular-nums">+{worth}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <p className="border-t border-border/70 pt-2 text-xs leading-relaxed text-muted-foreground">
+        Cada pessoa soma até {DAILY_CAP} pontos por dia. Das registradas já prontas, só as {LOGGED_PER_DAY} primeiras do
+        dia contam. Aprovar e reprovar no teste valem o mesmo.
+        <br />* Sem dificuldade informada vale como fácil.
+      </p>
+    </div>
   );
 }

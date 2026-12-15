@@ -308,7 +308,7 @@ export const shortTime = (hours: number) => {
 
 /**
  * Resumo curto para o WhatsApp (*negrito*): visão geral no topo e, por pessoa, quanto
- * concluiu no período e o que está em andamento, impedido ou atrasado agora. As tarefas
+ * concluiu no período e o que está em andamento, impedido ou atrasado agora, em listas com o nome do assunto (sem emojis). As tarefas
  * em "Testando" estão com o QA: vão numa seção à parte ("Aguardando QA"), não como
  * paradas de quem fez. As listas são cortadas em DAILY_LIMITS.
  */
@@ -375,34 +375,36 @@ export function formatDailyText(input: {
   lines.push(`*RESUMO DIÁRIO · ${fmtDate(day)} (${WEEKDAYS_FULL[local(day).weekday]})*`);
   lines.push(`Concluídas das ${fmtClock(day)} às ${fmtClock(input.periodEnd)}${input.closed === false ? " (parcial)" : ""}`);
   lines.push("");
-  lines.push("📊 *Visão geral*");
+  lines.push("*Visão geral*");
   lines.push(
     `${plural(done.length, "concluída", "concluídas")} · ${open.length} em andamento · ${plural(overdue.length, "atrasada", "atrasadas")}`
   );
   lines.push(`Horas das tarefas concluídas: ${shortTime(totalHours)}`);
   if (input.outside?.count) {
     lines.push(
-      `🌙 Fora do horário, desde ${fmtDate(input.outside.since)} às ${fmtClock(input.outside.since)}: ${plural(input.outside.count, "concluída", "concluídas")} (à parte, não somadas)`
+      `Fora do horário, desde ${fmtDate(input.outside.since)} às ${fmtClock(input.outside.since)}: ${plural(input.outside.count, "concluída", "concluídas")} (à parte, não somadas)`
     );
   }
   const stale = open.filter((t) => t.stale_days);
   if (stale.length) {
-    lines.push(`⏸️ ${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
+    lines.push(`${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
   }
   if (blocked.length) {
-    lines.push(`🚫 ${plural(blocked.length, "impedida", "impedidas")}`);
+    lines.push(`${plural(blocked.length, "impedida", "impedidas")}`);
   }
   if (awaitingQa.length) {
-    lines.push(`🧪 aguardando QA: ${awaitingQa.length}`);
+    lines.push(`${awaitingQa.length} aguardando QA`);
   }
 
-  const list = (items: DailyTask[], max: number, icon: string, tail: (t: DailyTask) => string = () => "") => {
+  const list = (title: string, items: DailyTask[], max: number, tail: (t: DailyTask) => string = () => "") => {
+    if (!items.length) return;
+    if (title) lines.push(title);
     for (const t of items.slice(0, max)) {
       const extra = tail(t);
-      lines.push(`${icon} ${t.project} — ${t.title}${extra ? ` (${extra})` : ""}`);
+      lines.push(`• ${t.project} — ${t.title}${extra ? ` (${extra})` : ""}`);
     }
     const rest = items.length - max;
-    if (rest > 0) lines.push(`${icon} +${plural(rest, "tarefa", "tarefas")}`);
+    if (rest > 0) lines.push(`• e mais ${plural(rest, "tarefa", "tarefas")}`);
   };
 
   for (const p of rows) {
@@ -410,23 +412,14 @@ export function formatDailyText(input: {
     if (p.done && p.hours) head.push(shortTime(p.hours));
     lines.push("", `*${p.name}* · ${head.join(" · ")}`);
     // Impedidas primeiro: é o que precisa de ajuda para andar.
-    list(p.lists.blocked, DAILY_LIMITS.blocked, "🚫", (t) => {
-      const since = t.blocked_days ? `impedida há ${plural(t.blocked_days, "dia", "dias")}` : "impedida hoje";
+    list(p.lists.blocked.length > 1 ? "Impedidas:" : "Impedida:", p.lists.blocked, DAILY_LIMITS.blocked, (t) => {
+      const since = t.blocked_days ? `há ${plural(t.blocked_days, "dia", "dias")}` : "desde hoje";
       return t.blocked_reason ? `${since}: ${t.blocked_reason}` : since;
     });
     // Paradas primeiro, para não sumirem no "+N tarefas".
     const openSorted = [...p.lists.open].sort((a, b) => (b.stale_days ?? 0) - (a.stale_days ?? 0));
-    for (const t of openSorted.slice(0, DAILY_LIMITS.open)) {
-      lines.push(
-        t.stale_days
-          ? `⏸️ ${t.project} — ${t.title} (parada há ${t.stale_days} dias)`
-          : `🔄 ${t.project} — ${t.title}`
-      );
-    }
-    if (openSorted.length > DAILY_LIMITS.open) {
-      lines.push(`🔄 +${plural(openSorted.length - DAILY_LIMITS.open, "tarefa", "tarefas")}`);
-    }
-    list(p.lists.overdue, DAILY_LIMITS.overdue, "⚠️", (t) =>
+    list("Em andamento:", openSorted, DAILY_LIMITS.open, (t) => (t.stale_days ? `parada há ${t.stale_days} dias` : ""));
+    list(p.lists.overdue.length > 1 ? "Atrasadas:" : "Atrasada:", p.lists.overdue, DAILY_LIMITS.overdue, (t) =>
       t.due_date ? `venceu ${fmtDate(new Date(t.due_date))}` : ""
     );
   }
@@ -435,7 +428,7 @@ export function formatDailyText(input: {
     // As mais antigas na fila primeiro.
     const qa = [...awaitingQa].sort((a, b) => (b.qa_days ?? 0) - (a.qa_days ?? 0));
     lines.push("", `*Aguardando QA* · ${awaitingQa.length}`);
-    list(qa, DAILY_LIMITS.qa, "🧪", (t) => {
+    list("", qa, DAILY_LIMITS.qa, (t) => {
       const age =
         t.qa_days == null ? "" : t.qa_days === 0 ? "entrou hoje" : `há ${plural(t.qa_days, "dia", "dias")}`;
       return [t.person, age].filter(Boolean).join(", ");

@@ -26,6 +26,13 @@ const completionsOf = (tasks: TrophyTask[]) =>
   tasks.map((t) => ({ roadmap_item_id: t.id, user_id: t.assignee_id, created_at: t.completed_at! }));
 const points = (tasks: TrophyTask[], tests: QaTest[] = []) =>
   Object.fromEntries(scoreSeason(tasks, completionsOf(tasks), tests, from, to).map((r) => [r.id, r.points]));
+const tested = (over: Partial<QaTest>): QaTest => ({
+  roadmap_item_id: "1",
+  title: "Tarefa 1",
+  user_id: "qa",
+  created_at: "2026-12-10T13:00:00-03:00",
+  ...over,
+});
 
 describe("scoreSeason", () => {
   it("vale pela dificuldade; sem dificuldade vale como fácil", () => {
@@ -49,29 +56,39 @@ describe("scoreSeason", () => {
     expect(points([task("1", { completed_at: "2026-12-11T02:30:00Z", deadline: "2026-12-10" })])).toEqual({ ana: 25 });
   });
 
-  it("registradas já prontas valem 5, só 4 por dia", () => {
+  it("registradas já prontas valem metade, pela dificuldade, só 4 por dia", () => {
     const at = "2026-12-10T12:00:00-03:00";
-    const many = Array.from({ length: 7 }, (_, i) => task(String(i), { created_at: at, completed_at: at, difficulty_level: "hard" }));
-    expect(points(many)).toEqual({ ana: 20 });
+    const many = (difficulty_level: string | null) =>
+      Array.from({ length: 7 }, (_, i) => task(String(i), { created_at: at, completed_at: at, difficulty_level }));
+    expect(points(many(null))).toEqual({ ana: 20 });
+    expect(points(many("medium"))).toEqual({ ana: 40 });
   });
 
   it("tarefa que nasceu concluída e foi editada depois segue valendo como registrada", () => {
-    expect(scoreSeason([task("1", { completed_at: null })], [], [], from, to)[0].points).toBe(5);
+    expect(scoreSeason([task("1", { completed_at: null })], [], [], from, to)[0].points).toBe(10);
   });
 
-  it("só 4 fáceis por dia pontuam, e o dia seguinte conta de novo", () => {
-    const many = Array.from({ length: 6 }, (_, i) => task(String(i), { difficulty_level: "easy" }));
+  it("o teto de 80 por dia é o mesmo para quem entrega e para quem testa", () => {
+    const many = Array.from({ length: 3 }, (_, i) => task(String(i), { difficulty_level: "hard" }));
     const next = task("x", { difficulty_level: "easy", completed_at: "2026-12-11T12:00:00-03:00" });
-    expect(points([...many, next])).toEqual({ ana: 50 });
+    const tests = many.map((t) => tested({ roadmap_item_id: t.id, difficulty_level: "hard" }));
+    expect(points([...many, next], tests)).toEqual({ ana: 90, qa: 80 });
   });
 
   it("usa a data de conclusão, não a da última edição", () => {
     expect(points([task("1", { completed_at: "2026-11-20T12:00:00-03:00" })])).toEqual({});
   });
 
-  it("o QA pontua por testar", () => {
-    const test: QaTest = { roadmap_item_id: "1", title: "Tarefa 1", user_id: "qa", created_at: "2026-12-10T12:00:00-03:00" };
-    expect(points([task("1")], [test])).toEqual({ ana: 20, qa: 5 });
+  it("testar vale pela dificuldade", () => {
+    expect(points([], [tested({})])).toEqual({ qa: 15 });
+    expect(points([], [tested({ difficulty_level: "medium" })])).toEqual({ qa: 20 });
+  });
+
+  it("testar até o dia útil seguinte soma 5; o fim de semana não conta", () => {
+    // 11/12/2026 é sexta.
+    const friday = { entered_at: "2026-12-11T15:00:00-03:00" };
+    expect(points([], [tested({ ...friday, created_at: "2026-12-14T18:00:00-03:00" })])).toEqual({ qa: 20 });
+    expect(points([], [tested({ ...friday, created_at: "2026-12-15T09:00:00-03:00" })])).toEqual({ qa: 15 });
   });
 
   it("empate divide a posição", () => {

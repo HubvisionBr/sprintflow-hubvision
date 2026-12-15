@@ -324,6 +324,7 @@ export type Database = {
           description: string | null
           id: string
           hide_from_weekly: boolean
+          is_shared: boolean
           in_weekly_report: boolean
           mascot: number | null
           name: string
@@ -338,6 +339,7 @@ export type Database = {
           description?: string | null
           id?: string
           hide_from_weekly?: boolean
+          is_shared?: boolean
           in_weekly_report?: boolean
           mascot?: number | null
           name: string
@@ -352,6 +354,7 @@ export type Database = {
           description?: string | null
           id?: string
           hide_from_weekly?: boolean
+          is_shared?: boolean
           in_weekly_report?: boolean
           mascot?: number | null
           name?: string

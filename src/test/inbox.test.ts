@@ -18,6 +18,11 @@ describe("Backlog sem projeto", () => {
     expect(usableProjects(projects, new Set(), "zé", true).map((p) => p.id)).toEqual(["p2", "p4", "p1"]);
   });
 
+  it("o espaço do time entra na lista, mesmo sendo de apontamento", () => {
+    const shared = { id: "p5", name: "Tarefas avulsas", user_id: "ana", project_type: "log", is_shared: true };
+    expect(usableProjects([...projects, shared], new Set(["p5"]), "caio", false).map((p) => p.id)).toEqual(["p5"]);
+  });
+
   it("sem login não vê nenhum", () => {
     expect(usableProjects(projects, new Set(["p1"]), null, false)).toEqual([]);
   });

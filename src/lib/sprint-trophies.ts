@@ -38,6 +38,8 @@ export type TrophyTask = {
   qa_reject_count?: number | null;
   qa_approved_at?: string | null;
   qa_approved_by?: string | null;
+  kind?: string | null;
+  project_id?: string | null;
 };
 
 /** Registro de quando (e por quem) cada tarefa foi movida para "Concluído". */
@@ -287,27 +289,3 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
 /** Títulos que só fazem sentido com uma sprint encerrada (quem fechou por último). */
 export const CLOSING_TROPHIES = new Set(["fechou-a-conta", "ultimo-suspiro"]);
 
-/**
- * Títulos de uma temporada (um mês, por exemplo): todas as entregas do período disputam
- * no mesmo pote, sem separar por sprint ou projeto. Assim uma sprint de uma pessoa só não
- * leva todos os títulos, e quem entregou muito numa sprint antiga continua contando.
- */
-export function seasonTrophies(
-  tasks: TrophyTask[],
-  completions: TrophyCompletion[],
-  from: Date,
-  to: Date
-): { trophies: Trophy[]; deliveries: number } {
-  const lastDone = latestCompletions(completions);
-  const inSeason = tasks.filter((t) => {
-    if (t.status !== "done") return false;
-    const at = new Date(lastDone.get(t.id)?.created_at ?? t.completed_at ?? t.updated_at).getTime();
-    return at >= from.getTime() && at < to.getTime();
-  });
-  const ids = new Set(inSeason.map((t) => t.id));
-  const trophies = computeTrophies(
-    inSeason,
-    completions.filter((c) => ids.has(c.roadmap_item_id))
-  ).filter((t) => !CLOSING_TROPHIES.has(t.id));
-  return { trophies, deliveries: inSeason.length };
-}

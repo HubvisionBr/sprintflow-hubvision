@@ -48,7 +48,7 @@ export function RaceTrack({
 }) {
   const sprites = useSprites(
     racers.map((r) => r.id),
-    profileOf
+    profileOf,
   );
 
   // Raia fixa: numa ultrapassagem muda a posição, não a raia.
@@ -65,10 +65,7 @@ export function RaceTrack({
   const shown = useRef(new Map<string, number>());
   useEffect(() => {
     try {
-      localStorage.setItem(
-        storageKey(season),
-        JSON.stringify(Object.fromEntries(racers.map((r) => [r.id, r.points])))
-      );
+      localStorage.setItem(storageKey(season), JSON.stringify(Object.fromEntries(racers.map((r) => [r.id, r.points]))));
     } catch {
       // sem armazenamento, a corrida só não lembra a última posição
     }
@@ -162,7 +159,7 @@ export function RaceTrack({
       const art = sprites.get(r.id);
       const f = calm ? 2 : Math.floor(time / (sprinting ? 48 : 80) + i * 2.6) % 8;
       if (art) {
-        g.drawImage(art.run, f * 64, 0, 64, 70, x - 32, foot - 66, 64, 70);
+        g.drawImage(art.run, f * 256, 0, 256, 280, x - 32, foot - 66, 64, 70);
         if (art.face) {
           const bob = -Math.abs(Math.cos((f / 8) * Math.PI * 2)) * 2.4;
           g.drawImage(art.face, x - 11, Math.round(foot - 57 + bob), 26, 26);
@@ -202,7 +199,7 @@ export function RaceTrack({
                 className={cn(
                   "flex items-center gap-1 rounded-md py-0.5 font-semibold tabular-nums text-white transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white",
                   r.id === userId ? "bg-[hsl(13_83%_45%)]" : "bg-black/75",
-                  narrow ? "max-w-[6.5rem] px-1.5 text-[11px]" : "max-w-[11rem] px-2 text-xs"
+                  narrow ? "max-w-[6.5rem] px-1.5 text-[11px]" : "max-w-[11rem] px-2 text-xs",
                 )}
               >
                 <span>{r.rank}º</span>

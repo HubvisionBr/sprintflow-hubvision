@@ -29,7 +29,8 @@ export function SendToTestDialog({
   onClose,
   onConfirm,
 }: {
-  task: { id: string; title: string } | null;
+  /** Sem id: atividade ainda não gravada. minutes: tempo já digitado na tela de onde veio. */
+  task: { id: string | null; title: string; minutes?: number | null } | null;
   loading?: boolean;
   onClose: () => void;
   onConfirm: (patch: TestPatch) => void;
@@ -40,7 +41,7 @@ export function SendToTestDialog({
 
   // Sempre o que está no banco agora: as listas não trazem as respostas nem a reprovação.
   const { data: saved, isFetching, isError, refetch } = useQuery({
-    queryKey: ["qa-brief", task?.id],
+    queryKey: ["qa-brief", task && (task.id ?? "new")],
     enabled: !!task,
     staleTime: 0,
     gcTime: 0,
@@ -48,11 +49,12 @@ export function SendToTestDialog({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: async () => {
+      if (!task!.id) return { brief: {}, minutes: task!.minutes ?? null, rejected: false, reason: null };
       const { data, error } = await supabase.from("roadmap_items").select("*").eq("id", task!.id).single();
       if (error) throw error;
       return {
         brief: readQaBrief(data.qa_brief),
-        minutes: data.actual_minutes ?? null,
+        minutes: task!.minutes ?? data.actual_minutes ?? null,
         rejected: (data.qa_reject_count ?? 0) > 0,
         reason: data.qa_last_reject_reason,
       };

@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useState } from "react";
-import { FolderKanban } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +22,7 @@ export type ReportProject = {
 
 /**
  * Todo projeto com entrega na semana entra sozinho no relatório do grupo geral; aqui dá para
- * esconder um. Fica dentro do cartão do semanal: um resumo e a lista num diálogo.
+ * esconder um. Fica na configuração do semanal: um resumo e a lista num diálogo.
  */
 export function WeeklyProjectsPicker({ projects }: { projects: ReportProject[] }) {
   const queryClient = useQueryClient();
@@ -55,17 +54,14 @@ export function WeeklyProjectsPicker({ projects }: { projects: ReportProject[] }
   );
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <FolderKanban className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0">
-          <p className="text-xs font-medium">Projetos no relatório</p>
-          <p className="text-xs text-muted-foreground">
-            Todos com entrega na semana{hidden ? `, menos ${hidden} ${hidden === 1 ? "escondido" : "escondidos"}` : ""}
-          </p>
-        </div>
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">Projetos no relatório</p>
+        <p className="text-xs text-muted-foreground">
+          Todos com entrega na semana{hidden ? `, menos ${hidden} ${hidden === 1 ? "escondido" : "escondidos"}` : ""}
+        </p>
       </div>
-      <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
         Escolher
       </Button>
 

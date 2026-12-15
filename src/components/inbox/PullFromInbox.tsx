@@ -44,12 +44,15 @@ function useCanPullInto(projectId: string | null | undefined) {
 export function PullFromInboxButton({
   projectId,
   projectName,
+  shared = false,
   size = "default",
   variant = "button",
   className,
 }: {
   projectId: string | null | undefined;
   projectName: string;
+  /** Espaço do time: o que não tem responsável fica com quem puxa. */
+  shared?: boolean;
   size?: "default" | "sm";
   /** "banner": faixa fina embaixo do título da tela, sem apertar os botões do topo. */
   variant?: "button" | "banner";
@@ -65,7 +68,7 @@ export function PullFromInboxButton({
     enabled: !!projectId,
   });
   if (!projectId || !canPull || items.length === 0) return null;
-  const dialog = <PullFromInboxDialog open={open} onOpenChange={setOpen} projectId={projectId} projectName={projectName} items={items} />;
+  const dialog = <PullFromInboxDialog open={open} onOpenChange={setOpen} projectId={projectId} projectName={projectName} shared={shared} items={items} />;
   if (variant === "banner") {
     return (
       <>
@@ -76,7 +79,7 @@ export function PullFromInboxButton({
             {items.length === 1 ? "atividade esperando" : "atividades esperando"} no Backlog sem projeto.
           </p>
           <Button size="sm" variant="outline" className="bg-card" onClick={() => setOpen(true)}>
-            Puxar para este projeto
+            {shared ? "Puxar para cá" : "Puxar para este projeto"}
           </Button>
         </div>
         {dialog}
@@ -106,12 +109,14 @@ function PullFromInboxDialog({
   onOpenChange,
   projectId,
   projectName,
+  shared,
   items,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   projectId: string;
   projectName: string;
+  shared: boolean;
   items: InboxItem[];
 }) {
   const queryClient = useQueryClient();
@@ -148,6 +153,7 @@ function PullFromInboxDialog({
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["inbox-items"] });
       queryClient.invalidateQueries({ queryKey: ["roadmap_items", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["log-entries", projectId] });
       queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
   });
@@ -161,7 +167,7 @@ function PullFromInboxDialog({
           </DialogTitle>
           <DialogDescription>
             Marque as atividades. Elas viram tarefas no backlog de <strong className="text-foreground">{projectName}</strong>, com o código do
-            projeto. Se o responsável não for da equipe, ele entra.
+            projeto. {shared ? "As que não têm responsável ficam com você." : "Se o responsável não for da equipe, ele entra."}
           </DialogDescription>
         </DialogHeader>
 
@@ -258,7 +264,7 @@ function PullFromInboxDialog({
               ? "Puxando..."
               : selected.size === 0
                 ? "Marque as atividades"
-                : `Puxar ${selected.size} para este projeto`}
+                : `Puxar ${selected.size} ${shared ? "para cá" : "para este projeto"}`}
           </Button>
         </div>
       </DialogContent>

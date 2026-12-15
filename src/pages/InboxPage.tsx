@@ -133,7 +133,7 @@ export default function InboxPage() {
       const [projectsRes, membersRes] = await Promise.all([
         supabase
           .from("projects")
-          .select("id, name, user_id, project_type, status")
+          .select("*")
           .order("name"),
         supabase
           .from("project_members")

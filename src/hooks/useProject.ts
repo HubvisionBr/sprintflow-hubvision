@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
-export type ProjectSummary = { id: string; name: string; user_id?: string; task_prefix?: string | null };
+export type ProjectSummary = { id: string; name: string; user_id?: string; task_prefix?: string | null; is_shared?: boolean };
 
 /**
  * Projeto aberto, com uma única consulta compartilhada por todas as telas
@@ -29,7 +29,7 @@ export function useProject(projectId: string | null | undefined) {
       for (const key of [["projects"], ["project-picker"]]) {
         const list = queryClient.getQueryData<ProjectSummary[]>(key);
         const found = list?.find((p) => p.id === projectId);
-        if (found) return { id: found.id, name: found.name, user_id: found.user_id };
+        if (found) return { id: found.id, name: found.name, user_id: found.user_id, is_shared: found.is_shared };
       }
       return undefined;
     },

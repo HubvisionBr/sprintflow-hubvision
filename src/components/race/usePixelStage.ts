@@ -6,8 +6,10 @@ export const PIXEL = 2;
 export type Draw = (g: CanvasRenderingContext2D, width: number, time: number, calm: boolean) => void;
 
 /**
- * Palco em pixel art que ocupa a largura disponível e redesenha a cada quadro. Fica parado fora
- * da tela. `pixel` = quantos pixels da tela cada ponto ocupa; para quem pede menos movimento no sistema, `calm` vem ligado e a cena fica estática.
+ * Palco que ocupa a largura disponível e redesenha a cada quadro. O cenário é desenhado em pontos
+ * grandes, mas o canvas tem a resolução real da tela: os personagens saem nítidos. Fica parado
+ * fora da tela. `pixel` = quantos pixels da tela cada ponto ocupa; para quem pede menos movimento
+ * no sistema, `calm` vem ligado e a cena fica estática.
  */
 export function usePixelStage(heightFor: (width: number) => number, draw: Draw, pixel = PIXEL) {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -29,9 +31,13 @@ export function usePixelStage(heightFor: (width: number) => number, draw: Draw, 
     const canvas = canvasRef.current;
     const g = canvas?.getContext("2d");
     if (!canvas || !g || !width) return;
-    canvas.width = width;
-    canvas.height = height;
-    g.imageSmoothingEnabled = false;
+    // Inteiro, para os blocos do cenário não borrarem em telas com zoom de 125% ou 150%.
+    const scale = Math.max(2, Math.ceil(pixel * (window.devicePixelRatio || 1)));
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
     let visible = true;
@@ -49,8 +55,8 @@ export function usePixelStage(heightFor: (width: number) => number, draw: Draw, 
       watcher.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [width, height]);
+  }, [width, height, pixel]);
 
-  const canvasStyle = { width: width * pixel, height: height * pixel, imageRendering: "pixelated" as const };
+  const canvasStyle = { width: width * pixel, height: height * pixel };
   return { boxRef, canvasRef, canvasStyle, width, height };
 }

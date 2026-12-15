@@ -1,8 +1,12 @@
-import { useState } from "react";
-import { ChevronDown, Workflow } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 const PAYLOAD_EXAMPLE = `{
   "report_type": "daily",            // "daily" | "weekly"
@@ -52,43 +56,38 @@ const steps = [
 ];
 
 /** Passo a passo do lado do n8n: o SprintFlow monta e agenda, o n8n só entrega. */
-export function N8nSetupCard() {
-  const [open, setOpen] = useState(false);
+export function N8nGuideButton() {
   return (
-    <Card className="min-w-0 p-4 md:p-6">
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="flex w-full items-center justify-between gap-3 text-left">
-          <div>
-            <h3 className="flex items-center gap-2 font-semibold">
-              <Workflow className="h-4 w-4 text-primary" /> Como ligar no n8n
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              O SprintFlow agenda e monta o relatório; o n8n só recebe pronto e entrega no WhatsApp.
-            </p>
-          </div>
-          <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="space-y-5 pt-5">
-          <ol className="space-y-3 text-sm">
-            {steps.map((s, i) => (
-              <li key={s.title} className="flex gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                  {i + 1}
-                </span>
-                <div className="min-w-0 leading-relaxed [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs">
-                  <span className="font-medium">{s.title}.</span> {s.body}
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div>
-            <p className="mb-2 text-xs font-medium text-muted-foreground">O que chega no webhook</p>
-            <pre className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 text-xs leading-relaxed">
-              {PAYLOAD_EXAMPLE}
-            </pre>
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
-    </Card>
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="link" size="sm" className="h-auto p-0">
+          Como ligar no n8n
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Como ligar no n8n</DialogTitle>
+          <DialogDescription>O SprintFlow monta e agenda o relatório; o n8n só entrega no WhatsApp.</DialogDescription>
+        </DialogHeader>
+        <ol className="min-w-0 space-y-3 text-sm">
+          {steps.map((s, i) => (
+            <li key={s.title} className="flex gap-3">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                {i + 1}
+              </span>
+              <div className="min-w-0 leading-relaxed [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs">
+                <span className="font-medium">{s.title}.</span> {s.body}
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="min-w-0">
+          <p className="mb-2 text-xs font-medium text-muted-foreground">O que chega no webhook</p>
+          <pre className="overflow-x-auto rounded-lg border border-border bg-muted/40 p-4 text-xs leading-relaxed">
+            {PAYLOAD_EXAMPLE}
+          </pre>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

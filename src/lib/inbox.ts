@@ -19,7 +19,7 @@ export type InboxInput = {
   task_type: string | null;
 };
 
-export type ProjectOption = { id: string; name: string; user_id: string | null; project_type?: string | null; status?: string | null };
+export type ProjectOption = { id: string; name: string; user_id: string | null; project_type?: string | null; status?: string | null; is_shared?: boolean };
 
 export async function fetchInbox() {
   const { data, error } = await supabase.from("inbox_items").select("*").order("created_at", { ascending: false });
@@ -70,11 +70,11 @@ export async function pullInboxToPlanning(itemIds: string[]) {
 
 /**
  * Projetos para onde a pessoa pode mandar itens: Admin, todos; os outros, os de que é dona
- * ou membro. Projetos de apontamento (log) ficam de fora. Em ordem alfabética.
+ * ou membro. Dos projetos de apontamento (log), só entra o espaço do time (is_shared). Em ordem alfabética.
  */
 export function usableProjects(projects: ProjectOption[], memberOf: Set<string>, userId: string | null, isAdmin: boolean) {
   return projects
-    .filter((p) => p.project_type !== "log")
+    .filter((p) => p.project_type !== "log" || p.is_shared)
     .filter((p) => isAdmin || (!!userId && (p.user_id === userId || memberOf.has(p.id))))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }

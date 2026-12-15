@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { differenceInCalendarDays, format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ChevronDown, CircleHelp, Crown, Medal } from "lucide-react";
+import { ChevronDown, CircleHelp, Crown } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,11 +13,11 @@ import { Podium } from "@/components/race/Podium";
 import { RaceTrack } from "@/components/race/RaceTrack";
 import { RaceRules, ScoreSheet } from "@/components/race/ScoreSheet";
 import { racerName } from "@/components/race/racers";
+import { SeasonTitles } from "@/components/race/SeasonTitles";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfileIndex, type Profile } from "@/hooks/useProfiles";
 import { cn } from "@/lib/utils";
-import type { Trophy } from "@/lib/sprint-trophies";
 import { isPodiumWeek } from "@/lib/season-race";
 import { fetchSeasons } from "@/lib/trophy-data";
 
@@ -198,60 +198,15 @@ export function HallOfFame() {
             </TabsContent>
 
             <TabsContent value="titulos" className="mt-0">
-              {current.trophies.length === 0 ? (
-                <EmptySeason month={month} />
-              ) : (
-                <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                  {current.trophies.map((t, i) => (
-                    <TitleCard
-                      key={t.id}
-                      trophy={t}
-                      me={t.winnerId === user?.id}
-                      profile={profileOf(t.winnerId)}
-                      nameOf={nameOf}
-                      order={i}
-                    />
-                  ))}
-                </ul>
-              )}
-
-              {/* Títulos do mês anterior */}
-              {previous.trophies.length > 0 && (
-                <div className="mt-5 border-t border-border/70 pt-4">
-                  <h3 className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold">
-                    <Medal className="h-4 w-4 text-primary" />
-                    <span>Títulos de {monthName(previous.start)}</span>
-                    <span className="font-normal text-muted-foreground">· {previous.deliveries} entregas</span>
-                  </h3>
-                  <ul className="flex flex-wrap gap-2">
-                    {previous.trophies.map((t, i) => {
-                      const Icon = t.icon;
-                      const me = t.winnerId === user?.id;
-                      return (
-                        <li
-                          key={t.id}
-                          title={t.reason}
-                          style={{ animationDelay: `${150 + i * 35}ms` }}
-                          className={cn(
-                            "flex items-center gap-2 rounded-full border bg-card py-1 pl-1 pr-3 text-xs motion-safe:animate-fade-up",
-                            me ? "border-primary/40" : "border-border/70"
-                          )}
-                        >
-                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-primary">
-                            <Icon className="h-3.5 w-3.5" />
-                          </span>
-                          <span className="font-semibold">{t.title}</span>
-                          <UserAvatar profile={profileOf(t.winnerId)} className="h-5 w-5 text-[9px]" />
-                          <span className="text-muted-foreground">{nameOf(t.winnerId)}</span>
-                          {t.formatScore && t.score != null && (
-                            <span className="tabular-nums text-muted-foreground">· {t.formatScore(t.score)}</span>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
+              <SeasonTitles
+                titles={current.titles}
+                previous={previous.titles}
+                month={month}
+                previousMonth={monthName(previous.start)}
+                userId={user?.id}
+                profileOf={profileOf}
+                nameOf={nameOf}
+              />
             </TabsContent>
           </Tabs>
         </CollapsibleContent>
@@ -274,58 +229,3 @@ function EmptySeason({ month }: { month: string }) {
   );
 }
 
-function TitleCard({
-  trophy: t,
-  me,
-  profile,
-  nameOf,
-  order,
-}: {
-  trophy: Trophy;
-  me: boolean;
-  profile: Profile | undefined;
-  nameOf: (id: string) => string;
-  /** Posição na grade: os cartões surgem um depois do outro. */
-  order: number;
-}) {
-  const Icon = t.icon;
-  const name = nameOf(t.winnerId);
-  const hasScore = !!t.formatScore && t.score != null;
-
-  let detail = t.reason;
-  if (hasScore) {
-    detail = !t.runnerUp
-      ? "Sem ninguém na cola ainda."
-      : t.runnerUp.score === t.score
-        ? `Empatado com ${nameOf(t.runnerUp.id)}.`
-        : `${nameOf(t.runnerUp.id)} vem atrás com ${t.formatScore!(t.runnerUp.score)}.`;
-  }
-
-  return (
-    <li
-      title={t.reason}
-      style={{ animationDelay: `${order * 50}ms` }}
-      className={cn(
-        "flex min-w-0 flex-col gap-2.5 rounded-xl border p-3 transition-colors motion-safe:animate-fade-up",
-        me ? "border-primary/50 bg-primary/5" : "border-border/70 hover:border-primary/30"
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-        <span className="truncate text-sm font-semibold">{t.title}</span>
-        {hasScore && (
-          <span className="ml-auto shrink-0 font-display text-sm font-semibold tabular-nums">
-            {t.formatScore!(t.score!)}
-          </span>
-        )}
-      </div>
-      <div className="flex min-w-0 items-center gap-2">
-        <UserAvatar profile={profile} className="h-6 w-6 text-[10px]" />
-        <span className="min-w-0 truncate text-sm font-medium">{name}</span>
-      </div>
-      <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{detail}</p>
-    </li>
-  );
-}

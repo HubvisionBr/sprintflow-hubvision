@@ -1,34 +1,47 @@
 import type { TrophyCompletion, TrophyTask } from "@/lib/sprint-trophies";
 
-/** Quanto vale cada coisa na corrida do mês. */
+/** Quanto vale cada coisa na corrida do mês. Quem desenvolve e quem testa disputam em pé de igualdade. */
 export const RACE_POINTS = {
-  easy: 10,
-  medium: 20,
-  hard: 40,
+  delivery: { easy: 10, medium: 20, hard: 40 },
+  /** Atividade testada, aprovando ou reprovando: o resultado não muda os pontos. */
+  tested: { easy: 15, medium: 20, hard: 30 },
+  /** Registrada já concluída (pela IA ou depois de feita). */
+  logged: { easy: 5, medium: 10, hard: 20 },
   /** Aprovada no teste sem nenhuma reprovação. */
   firstTry: 10,
   /** Entregue até o prazo da tarefa ou, sem ele, até o fim da sprint. */
   onTime: 5,
-  /** Registrada já concluída (pela IA ou depois de feita). */
-  logged: 5,
-  /** Atividade testada pelo QA, aprovando ou reprovando. */
-  tested: 5,
+  /** Testada até o dia útil seguinte ao que entrou em teste. */
+  quickTest: 5,
 } as const;
 
-/** Só as primeiras do dia pontuam: quebrar uma tarefa em várias pequenas não compensa. */
-export const DAILY_LIMIT = { easy: 4, logged: 4 } as const;
+/** O mesmo teto para todo mundo: ninguém dispara na frente num dia só. */
+export const DAILY_CAP = 80;
+
+/** Registradas já prontas: só as primeiras do dia pontuam. */
+export const LOGGED_PER_DAY = 4;
 
 /** Entre criar e concluir em menos que isso, a tarefa só foi registrada, não passou pelo quadro. */
 const LOGGED_MS = 2 * 60_000;
 
-export type QaTest = { roadmap_item_id: string; title: string; user_id: string; created_at: string };
+export type QaTest = {
+  roadmap_item_id: string;
+  title: string;
+  user_id: string;
+  created_at: string;
+  // Só vêm depois da migration 20270105000000.
+  difficulty_level?: string | null;
+  /** Quando a atividade entrou em teste, da última vez antes deste resultado. */
+  entered_at?: string | null;
+  project_id?: string | null;
+};
 
 export type ScoreEntry = {
   key: string;
   title: string;
   at: Date;
   points: number;
-  /** De onde vieram os pontos: "Média", "Aprovada de primeira"… */
+  /** De onde vieram os pontos: "Média", "Aprovada de primeira". */
   parts: string[];
 };
 
@@ -41,15 +54,46 @@ const spDay = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-/** Dia de Brasília, "2026-12-15": o limite diário e o prazo são os mesmos para todo mundo. */
-const dayOf = (d: Date) => spDay.format(d);
+/** Dia de Brasília, "2026-12-15": os limites e o prazo são os mesmos para todo mundo. */
+export const dayOf = (d: Date) => spDay.format(d);
 
-const DIFFICULTY: Record<string, { points: number; label: string }> = {
-  easy: { points: RACE_POINTS.easy, label: "Fácil" },
-  medium: { points: RACE_POINTS.medium, label: "Média" },
-  hard: { points: RACE_POINTS.hard, label: "Difícil" },
+const LEVELS: Record<string, string> = { easy: "Fácil", medium: "Média", hard: "Difícil" };
+/** Sem dificuldade informada, vale como fácil. */
+const levelOf = (d: string | null | undefined) => {
+  const key = d === "medium" || d === "hard" ? d : "easy";
+  return { key, label: d && LEVELS[d] ? LEVELS[d] : "Sem dificuldade" } as const;
 };
-const NO_DIFFICULTY = { points: RACE_POINTS.easy, label: "Sem dificuldade" };
+
+/** Data da conclusão: a do histórico; sem ele, a gravada na tarefa. */
+export function latestCompletions(completions: TrophyCompletion[]) {
+  const last = new Map<string, TrophyCompletion>();
+  for (const c of completions) {
+    const cur = last.get(c.roadmap_item_id);
+    if (!cur || new Date(c.created_at) > new Date(cur.created_at)) last.set(c.roadmap_item_id, c);
+  }
+  return last;
+}
+
+/** Sem registro de conclusão, ela já nasceu concluída (a data pode ser só a da última edição). */
+export const wasLogged = (t: TrophyTask, completion: TrophyCompletion | undefined, at: Date) =>
+  !completion || at.getTime() - new Date(t.created_at).getTime() < LOGGED_MS;
+
+/** No prazo: até o fim do dia (de Brasília) combinado. */
+export const metDeadline = (t: TrophyTask, at: Date) => !!t.deadline && dayOf(at) <= t.deadline.slice(0, 10);
+
+/** Aprovada no teste por outra pessoa; `first` quando nunca voltou. */
+export const approval = (t: TrophyTask, owner: string) =>
+  t.qa_approved_at && t.qa_approved_by !== owner ? { first: !t.qa_reject_count } : null;
+
+/** Testou até o dia útil seguinte ao que a atividade entrou em teste. */
+export function testedQuickly(q: QaTest) {
+  if (!q.entered_at) return false;
+  // Meio-dia em UTC: só o dia importa, sem risco de mudar de data pelo fuso.
+  const limit = new Date(`${dayOf(new Date(q.entered_at))}T12:00:00Z`);
+  do limit.setUTCDate(limit.getUTCDate() + 1);
+  while (limit.getUTCDay() === 0 || limit.getUTCDay() === 6);
+  return dayOf(new Date(q.created_at)) <= limit.toISOString().slice(0, 10);
+}
 
 /** Pontos de cada pessoa entre `from` e `to`, do primeiro ao último; empate divide a posição. */
 export function scoreSeason(
@@ -57,72 +101,73 @@ export function scoreSeason(
   completions: TrophyCompletion[],
   tests: QaTest[],
   from: Date,
-  to: Date
+  to: Date,
 ): Racer[] {
-  const last = new Map<string, TrophyCompletion>();
-  for (const c of completions) {
-    const cur = last.get(c.roadmap_item_id);
-    if (!cur || new Date(c.created_at) > new Date(cur.created_at)) last.set(c.roadmap_item_id, c);
-  }
+  const last = latestCompletions(completions);
   const inSeason = (d: Date) => d >= from && d < to;
 
-  const byPerson = new Map<string, ScoreEntry[]>();
-  const add = (id: string, entry: ScoreEntry) => byPerson.set(id, [...(byPerson.get(id) ?? []), entry]);
-
-  const used = new Map<string, number>();
-  /** Conta mais uma do dia e diz se ainda está dentro do limite. */
-  const withinLimit = (kind: keyof typeof DAILY_LIMIT, id: string, at: Date) => {
-    const key = `${kind}:${id}:${dayOf(at)}`;
-    const n = (used.get(key) ?? 0) + 1;
-    used.set(key, n);
-    return n <= DAILY_LIMIT[kind];
-  };
-
-  const done = tasks
-    .filter((t) => t.status === "done")
-    .map((t) => ({ t, at: new Date(last.get(t.id)?.created_at ?? t.completed_at ?? t.updated_at) }))
-    .filter(({ at }) => inSeason(at))
-    .sort((a, b) => a.at.getTime() - b.at.getTime() || a.t.id.localeCompare(b.t.id));
-
-  for (const { t, at } of done) {
-    const owner = t.assignee_id ?? last.get(t.id)?.user_id ?? t.user_id;
-    const entry = (points: number, parts: string[]) => add(owner, { key: t.id, title: t.title, at, points, parts });
-
-    // Sem registro de conclusão, ela já nasceu concluída (a data pode ser só a da última edição).
-    if (!last.has(t.id) || at.getTime() - new Date(t.created_at).getTime() < LOGGED_MS) {
-      const ok = withinLimit("logged", owner, at);
-      entry(ok ? RACE_POINTS.logged : 0, ok ? ["Registrada já pronta"] : ["Registrada já pronta", "acima do limite do dia"]);
+  // Primeiro tudo que cada um fez, em ordem; os limites do dia vêm depois.
+  const all: (ScoreEntry & { owner: string; logged?: boolean })[] = [];
+  for (const t of tasks) {
+    if (t.status !== "done") continue;
+    const completion = last.get(t.id);
+    const at = new Date(completion?.created_at ?? t.completed_at ?? t.updated_at);
+    if (!inSeason(at)) continue;
+    const owner = t.assignee_id ?? completion?.user_id ?? t.user_id;
+    const level = levelOf(t.difficulty_level);
+    const entry = { owner, key: t.id, title: t.title, at };
+    if (wasLogged(t, completion, at)) {
+      all.push({
+        ...entry,
+        logged: true,
+        points: RACE_POINTS.logged[level.key],
+        parts: ["Registrada já pronta", level.label],
+      });
       continue;
     }
-
-    const level = DIFFICULTY[t.difficulty_level ?? ""] ?? NO_DIFFICULTY;
-    if (level.points === RACE_POINTS.easy && !withinLimit("easy", owner, at)) {
-      entry(0, [level.label, "acima do limite do dia"]);
-      continue;
-    }
-    let points = level.points;
+    let points: number = RACE_POINTS.delivery[level.key];
     const parts = [level.label];
-    if (t.qa_approved_at && !t.qa_reject_count && t.qa_approved_by !== owner) {
+    if (approval(t, owner)?.first) {
       points += RACE_POINTS.firstTry;
       parts.push("Aprovada de primeira");
     }
-    if (t.deadline && dayOf(at) <= t.deadline.slice(0, 10)) {
+    if (metDeadline(t, at)) {
       points += RACE_POINTS.onTime;
       parts.push("No prazo");
     }
-    entry(points, parts);
+    all.push({ ...entry, points, parts });
   }
-
   for (const q of tests) {
     const at = new Date(q.created_at);
     if (!inSeason(at)) continue;
-    add(q.user_id, {
+    const level = levelOf(q.difficulty_level);
+    const quick = testedQuickly(q);
+    all.push({
+      owner: q.user_id,
       key: `teste:${q.roadmap_item_id}`,
       title: q.title,
       at,
-      points: RACE_POINTS.tested,
-      parts: ["Testou a atividade"],
+      points: RACE_POINTS.tested[level.key] + (quick ? RACE_POINTS.quickTest : 0),
+      parts: ["Testou", level.label, ...(quick ? ["Teste rápido"] : [])],
     });
+  }
+  all.sort((a, b) => a.at.getTime() - b.at.getTime() || a.key.localeCompare(b.key));
+
+  const byPerson = new Map<string, ScoreEntry[]>();
+  const spent = new Map<string, { points: number; logged: number }>();
+  for (const { owner, logged, ...entry } of all) {
+    const key = `${owner}:${dayOf(entry.at)}`;
+    const day = spent.get(key) ?? { points: 0, logged: 0 };
+    spent.set(key, day);
+    if (logged && ++day.logged > LOGGED_PER_DAY) {
+      entry.points = 0;
+      entry.parts.push(`só ${LOGGED_PER_DAY} já prontas por dia`);
+    } else if (day.points + entry.points > DAILY_CAP) {
+      entry.points = DAILY_CAP - day.points;
+      entry.parts.push(`limite de ${DAILY_CAP} por dia`);
+    }
+    day.points += entry.points;
+    byPerson.set(owner, [...(byPerson.get(owner) ?? []), entry]);
   }
 
   const racers = [...byPerson]

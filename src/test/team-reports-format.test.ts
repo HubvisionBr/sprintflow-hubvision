@@ -118,16 +118,16 @@ describe("formatDailyText", () => {
       "*RESUMO DIÁRIO · 04/11 (quarta-feira)*",
       "Concluídas das 06h às 18h",
       "",
-      "📊 *Visão geral*",
+      "*Visão geral*",
       "3 concluídas · 2 em andamento · 1 atrasada",
       "Horas das tarefas concluídas: 7h",
     ]);
-    expect(text).toContain("*Dev Um* · 2 concluídas · 4h\n🔄 Hora Point — Horas extras");
-    expect(text).toContain("*Dev Dois* · 1 concluída · 3h\n⚠️ Hora Point — SSO (venceu 01/11)");
-    expect(text).toContain("*Dev Três* · 0 concluídas\n🔄 Protheus — Listas do Protheus");
+    expect(text).toContain("*Dev Um* · 2 concluídas · 4h\nEm andamento:\n• Hora Point — Horas extras");
+    expect(text).toContain("*Dev Dois* · 1 concluída · 3h\nAtrasada:\n• Hora Point — SSO (venceu 01/11)");
+    expect(text).toContain("*Dev Três* · 0 concluídas\nEm andamento:\n• Protheus — Listas do Protheus");
     // As concluídas entram só na contagem.
     expect(text).not.toContain("Tela de falta");
-    expect(text).not.toContain("✅");
+    expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
     // Quem concluiu mais vem primeiro.
     expect(people.map((p) => p.name)).toEqual(["Dev Um", "Dev Dois", "Dev Três"]);
   });
@@ -150,10 +150,10 @@ describe("formatDailyText", () => {
   it("corta listas longas com +N tarefas", () => {
     const open = Array.from({ length: DAILY_LIMITS.open + 1 }, (_, i) => task({ title: `T${i}` }));
     const { text } = formatDailyText({ ...base, done: [], open, overdue: [] });
-    expect(text).toContain("🔄 +1 tarefa");
+    expect(text).toContain("• e mais 1 tarefa");
     expect(text).not.toContain(`T${DAILY_LIMITS.open}`);
     const more = Array.from({ length: DAILY_LIMITS.open + 3 }, (_, i) => task({ title: `T${i}` }));
-    expect(formatDailyText({ ...base, done: [], open: more, overdue: [] }).text).toContain("🔄 +3 tarefas");
+    expect(formatDailyText({ ...base, done: [], open: more, overdue: [] }).text).toContain("• e mais 3 tarefas");
   });
 
   it("avisa quando não houve movimentação", () => {
@@ -248,9 +248,9 @@ describe("resumo diário: QA e responsável inativo", () => {
       ],
     });
     expect(text).toContain("1 em andamento");
-    expect(text).toContain("🧪 aguardando QA: 2");
+    expect(text).toContain("2 aguardando QA");
     expect(text).toContain(
-      "*Aguardando QA* · 2\n🧪 Hora Point — Antiga no QA (Dev Dois, há 5 dias)\n🧪 Hora Point — Nova no QA (Dev Um, entrou hoje)"
+      "*Aguardando QA* · 2\n• Hora Point — Antiga no QA (Dev Dois, há 5 dias)\n• Hora Point — Nova no QA (Dev Um, entrou hoje)"
     );
     expect(text).not.toContain("parada");
     // Quem só tem tarefa no QA não ganha seção própria.

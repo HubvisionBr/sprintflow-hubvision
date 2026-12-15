@@ -3,7 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { local, normalizeWhatsapp } from "../../supabase/functions/team-reports/format";
 
-export type ReportType = "daily" | "weekly" | "custom";
+/** O banco ainda aceita "custom" (mensagem personalizada), que saiu da tela. */
+export type ReportType = "daily" | "weekly";
 export type ReportSettings = Tables<"report_settings">;
 export type ReportRun = Tables<"report_runs">;
 
@@ -22,29 +23,19 @@ export type ReportPreview = {
 
 export type ReportDocument = { file_name: string; mimetype: string; base64: string; caption: string };
 
-export const reportMeta: Record<ReportType, { title: string; channel: string; description: string }> = {
+export const reportMeta: Record<ReportType, { title: string; description: string }> = {
   daily: {
     title: "Resumo diário",
-    channel: "WhatsApp privado",
-    description:
-      "Para os gestores, no privado de cada um: o que cada pessoa concluiu hoje, das 06h às 18h, com as horas, e o que está em andamento, impedido, atrasado ou com o QA. No dia seguinte a conta recomeça do zero.",
+    description: "O que cada pessoa concluiu no dia, das 6h às 18h, e o que está em andamento, impedido ou atrasado.",
   },
   weekly: {
     title: "Relatório semanal",
-    channel: "WhatsApp · grupo",
-    description:
-      "PDF do Time Inovação para o grupo geral: todo projeto com entrega na semana, quanto avançou e quanto falta. A semana vai de um envio ao outro (sexta 18h a sexta 18h). Quem não andou não aparece.",
-  },
-  custom: {
-    title: "Mensagem personalizada",
-    channel: "WhatsApp · grupo",
-    description:
-      "Um texto que você escreve aqui e sai sozinho para o grupo escolhido, nos dias e horário marcados (ex.: toda sexta).",
+    description: "PDF para o grupo geral com os projetos que tiveram entrega na semana.",
   },
 };
 
-/** Ordem dos cartões na tela Métricas. */
-export const reportOrder: ReportType[] = ["daily", "weekly", "custom"];
+/** Ordem na tela Disparos. */
+export const reportOrder: ReportType[] = ["daily", "weekly"];
 
 export const weekdayShort = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
@@ -105,23 +96,20 @@ export type ReportRunSummary = Pick<
   "id" | "created_at" | "report_type" | "trigger" | "status" | "error" | "recipients" | "subject"
 >;
 
-export const RUNS_PAGE_SIZE = 10;
-
-/** Uma página do histórico, do mais novo para o mais antigo, com o total para a paginação. */
-export async function fetchReportRunsPage(page: number, type: ReportType | "all", pageSize = RUNS_PAGE_SIZE) {
-  const from = page * pageSize;
+/** Os envios mais novos, do mais novo para o mais antigo. */
+export async function fetchReportRuns(limit: number, type: ReportType | "all") {
   let query = supabase
     .from("report_runs")
-    .select(RUN_LIST_COLUMNS, { count: "exact" })
+    .select(RUN_LIST_COLUMNS)
     .order("created_at", { ascending: false })
-    .range(from, from + pageSize - 1);
+    .limit(limit);
   if (type !== "all") query = query.eq("report_type", type);
-  const { data, error, count } = await query;
+  const { data, error } = await query;
   if (error) throw error;
-  return { rows: (data ?? []) as ReportRunSummary[], total: count ?? 0 };
+  return (data ?? []) as ReportRunSummary[];
 }
 
-/** O último envio de cada relatório (o rodapé de cada cartão). Uma linha por tipo. */
+/** O último envio de cada relatório (para avisar na lista se falhou). Uma linha por tipo. */
 export async function fetchLastRuns() {
   const results = await Promise.all(
     reportOrder.map((type) =>
@@ -154,7 +142,7 @@ export async function fetchReportRunContent(id: string) {
 }
 
 // ------------------------------------------------------------
-// Agenda e pendências (resumo do topo da aba Disparos)
+// Agenda e pendências (lista da tela Disparos)
 // ------------------------------------------------------------
 
 /**
@@ -183,6 +171,5 @@ export function configProblem(s: ReportSettings): string | null {
   if (s.report_type === "daily" ? !s.recipients.length : !s.whatsapp_target) {
     return s.report_type === "daily" ? "Falta o WhatsApp dos gestores" : "Falta o grupo do WhatsApp";
   }
-  if (s.report_type === "custom" && !s.message_text?.trim()) return "Falta escrever a mensagem";
   return null;
 }

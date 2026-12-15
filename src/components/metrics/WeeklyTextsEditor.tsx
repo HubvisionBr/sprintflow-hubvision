@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, PenLine, Sparkles } from "lucide-react";
+import { Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -76,16 +76,9 @@ export function WeeklyTextsEditor() {
   const busy = loading || write.isPending || save.isPending;
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <PenLine className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0">
-          <p className="text-xs font-medium">Textos da semana</p>
-          <p className="text-xs text-muted-foreground">Uma frase simples por projeto, revisada por você</p>
-        </div>
-      </div>
-      <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={() => setOpen(true)}>
-        Revisar
+    <>
+      <Button size="sm" variant="outline" className="flex-1 sm:flex-none" onClick={() => setOpen(true)}>
+        Revisar textos
       </Button>
 
       <Dialog open={open} onOpenChange={(v) => !save.isPending && setOpen(v)}>
@@ -162,6 +155,6 @@ export function WeeklyTextsEditor() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
