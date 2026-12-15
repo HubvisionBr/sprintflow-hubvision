@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, FlaskConical, Lock, RotateCcw, Search, X } from "lucide-react";
+import { ArrowDownUp, CheckCircle2, FlaskConical, Lock, RotateCcw, Search, X } from "lucide-react";
 import { toast } from "sonner";
+import { format, parseISO } from "date-fns";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { PersonFilterSelect } from "@/components/PersonFilterSelect";
@@ -26,21 +27,28 @@ import { notifyError } from "@/lib/errors";
 import { taskLink } from "@/lib/notifications";
 import { withReturnTo } from "@/hooks/useReturnTo";
 import type { PersonFilter } from "@/lib/person-filter";
+import { difficultyLabels, priorityColors, priorityLabels } from "@/lib/task-constants";
 import { cn } from "@/lib/utils";
 import {
   fetchQaTasks,
   filterQa,
+  hasQaDetails,
+  loadQaSort,
   qaApprove,
   qaColumns,
   qaMoveAction,
   qaReject,
   qaReopen,
+  qaSortOptions,
   qaStartTest,
   qaStopTest,
+  saveQaSort,
+  sortQa,
   summarizeQa,
   waitingFor,
   type QaColumn,
   type QaMoveAction,
+  type QaSort,
   type QaTask,
 } from "@/lib/qa";
 
@@ -58,6 +66,7 @@ export default function QaPage() {
   const [projectId, setProjectId] = useState("all");
   const [person, setPerson] = useState<PersonFilter>("all");
   const [search, setSearch] = useState("");
+  const [savedSort, setSavedSort] = useState<QaSort>(() => loadQaSort(user?.id));
   const [rejecting, setRejecting] = useState<{ t: QaTask; action: "reject" | "reopen" } | null>(null);
   const [reason, setReason] = useState("");
 
@@ -272,6 +281,19 @@ export default function QaPage() {
         )}
       </div>
       <p className="mt-1.5 text-sm font-medium leading-snug">{t.title}</p>
+      {t.qa_column !== "approved" && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          <span className={cn("rounded px-1.5 py-0.5 font-medium", priorityColors[t.priority])} title="Importância">
+            {priorityLabels[t.priority] ?? t.priority}
+          </span>
+          {t.difficulty_level && (
+            <span className="rounded border border-border px-1.5 py-0.5" title="Dificuldade">
+              {difficultyLabels[t.difficulty_level] ?? t.difficulty_level}
+            </span>
+          )}
+          {t.due_date && <span>prazo {format(parseISO(t.due_date), "dd/MM")}</span>}
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
         <UserAvatar
           profile={{ email: t.assignee_name, display_name: t.assignee_name, avatar_url: t.assignee_avatar_url }}
@@ -311,19 +333,12 @@ export default function QaPage() {
     return ok ? "valid" : "invalid";
   };
 
-  const sorted = (key: string) => {
-    const list = filtered.filter((t) => t.qa_column === key);
-    const stamp = (t: QaTask) =>
-      key === "approved"
-        ? t.qa_approved_at
-        : key === "rejected"
-          ? t.qa_last_rejected_at
-          : key === "testing"
-            ? (t.qa_started_at ?? t.qa_entered_at)
-            : t.qa_entered_at;
-    // Para testar e em teste: a mais antiga primeiro. Reprovadas e aprovadas: a mais recente primeiro.
-    const dir = key === "waiting" || key === "testing" ? 1 : -1;
-    return list.sort((a, b) => dir * (stamp(a) ?? "").localeCompare(stamp(b) ?? ""));
+  // Sem a migration da ordenação o banco não manda dificuldade nem prazo: essas ordens não aparecem.
+  const sortOptions = qaSortOptions.filter((o) => !o.needsDetails || hasQaDetails(tasks));
+  const sort = sortOptions.some((o) => o.value === savedSort) ? savedSort : "default";
+  const changeSort = (v: QaSort) => {
+    setSavedSort(v);
+    saveQaSort(user?.id, v);
   };
 
   return (
@@ -377,6 +392,19 @@ export default function QaPage() {
             </SelectContent>
           </Select>
           <PersonFilterSelect value={person} onChange={setPerson} members={personOptions} hideNone className="sm:w-[220px]" />
+          <Select value={sort} onValueChange={(v) => changeSort(v as QaSort)}>
+            <SelectTrigger className="gap-2 sm:w-[220px]" aria-label="Ordenar atividades">
+              <ArrowDownUp className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {sortOptions.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="min-h-0 flex-1 pb-14">
@@ -389,7 +417,7 @@ export default function QaPage() {
           ) : (
             <div className="flex h-full min-h-0 gap-4 overflow-x-auto pb-2 snap-x snap-mandatory md:snap-none">
               {qaColumns.map((col) => {
-                const list = sorted(col.key);
+                const list = sortQa(filtered.filter((t) => t.qa_column === col.key), sort);
                 return (
                   <div
                     key={col.key}

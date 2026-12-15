@@ -110,6 +110,7 @@ export type Database = {
           id: string
           is_active: boolean
           is_qa: boolean
+          reactions_enabled: boolean
           work_days: number[]
           work_minutes_per_day: number
         }
@@ -121,6 +122,7 @@ export type Database = {
           id: string
           is_active?: boolean
           is_qa?: boolean
+          reactions_enabled?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -132,6 +134,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_qa?: boolean
+          reactions_enabled?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -1670,6 +1673,22 @@ export type Database = {
       }
       set_user_qa: {
         Args: { _user_id: string; _is_qa: boolean }
+        Returns: Json
+      }
+      send_reaction: {
+        Args: { _to: string; _reaction: string }
+        Returns: Json
+      }
+      my_unseen_reactions: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      mark_reactions_seen: {
+        Args: { _ids: string[] }
+        Returns: undefined
+      }
+      team_reactions_summary: {
+        Args: { _from: string; _to: string }
         Returns: Json
       }
       list_qa_tasks: {

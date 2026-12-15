@@ -1,11 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { endOfWeek } from "date-fns";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Bug, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, Lock, Search, Users } from "lucide-react";
+import { Bug, ChevronDown, ChevronLeft, ChevronRight, FolderKanban, Lock, Search, Target, Users, X } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
+import { ReactionBurst } from "@/components/reactions/ReactionBurst";
+import { ReactionPicker } from "@/components/reactions/ReactionPicker";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { UserAvatar } from "@/components/UserAvatar";
-import { statusBadgeColors, statusLabels } from "@/lib/task-constants";
+import { useAuth } from "@/contexts/AuthContext";
+import { statusLabels } from "@/lib/task-constants";
+import { toIsoDate } from "@/lib/dates";
+import { notifyError } from "@/lib/errors";
+import {
+  buildShow,
+  fetchReactionsSummary,
+  joinNames,
+  markReactionsSeen,
+  reactionOf,
+  sendReaction,
+  type ReactionKey,
+  type ReactionsSummary,
+  type ReceivedReaction,
+  type Show,
+} from "@/lib/reactions";
 import { planningLabel } from "@/lib/planning";
 import {
   assigneeName,
@@ -13,16 +33,19 @@ import {
   fetchTeamWeeks,
   filterTasks,
   formatMinutes,
+  groupHeadline,
   groupTasks,
   progressOf,
+  splitByProject,
   statusFilters,
   teamTaskKey,
   type GroupBy,
   type StatusFilter,
+  type TaskGroup,
   type TeamTask,
   type TeamWeek,
 } from "@/lib/team-week";
-import { cn } from "@/lib/utils";
+import { cn, parseLocalDate } from "@/lib/utils";
 
 /** Anel de progresso pequeno (botão flutuante e cabeçalho dos grupos). */
 export function ProgressRing({ percent, size = 22 }: { percent: number; size?: number }) {
@@ -58,73 +81,260 @@ function Bar({ done, testing, total, className }: { done: number; testing: numbe
   );
 }
 
+/** Cor de cada situação: as mesmas dos selos e das colunas do quadro. */
+const statusDot: Record<string, string> = {
+  backlog: "border-[1.5px] border-muted-foreground/50",
+  in_progress: "bg-info",
+  testing: "bg-warning",
+  blocked: "bg-destructive",
+  done: "bg-success",
+};
+
+function StatusDot({ status, className }: { status: string; className?: string }) {
+  return <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", statusDot[status] ?? statusDot.backlog, className)} />;
+}
+
+/** Uma linha por tarefa: situação (bolinha), título e código. O resto aparece ao passar o mouse. */
 function TaskRow({ task, groupBy, onOpen }: { task: TeamTask; groupBy: GroupBy; onOpen: (t: TeamTask) => void }) {
   const key = teamTaskKey(task);
-  const other = groupBy === "person" ? task.project_name ?? "Sem projeto" : task.assignee_id ? assigneeName(task) : "Sem responsável";
+  const isNew = task.task_number == null;
+  const who = task.assignee_id ? assigneeName(task) : "Sem responsável";
   const time =
     task.status === "done" && task.actual_minutes
       ? formatMinutes(task.actual_minutes)
       : task.estimated_minutes
         ? `${task.actual_minutes ? `${formatMinutes(task.actual_minutes)} de ` : ""}${formatMinutes(task.estimated_minutes)}`
         : null;
+  const hint = [
+    statusLabels[task.status] ?? task.status,
+    groupBy === "person" ? task.project_name ?? "Sem projeto" : who,
+    time,
+    isNew ? "Vira tarefa quando o planning for finalizado" : !task.can_open ? "Só leitura: você não participa deste projeto" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const content = (
     <>
-      <span className={cn("mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium", statusBadgeColors[task.status])}>
-        {statusLabels[task.status] ?? task.status}
+      <StatusDot status={task.status} className="mt-1.5" />
+      <span className="sr-only">{statusLabels[task.status] ?? task.status}:</span>
+      <span className={cn("min-w-0 flex-1 text-sm leading-snug", task.status === "done" && "text-muted-foreground")}>
+        {task.kind === "bug" && <Bug className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-destructive" aria-label="Bug" />}
+        {task.title}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className={cn("block text-sm leading-snug", task.status === "done" && "text-muted-foreground line-through decoration-muted-foreground/40")}>
-          {key && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{key}</span>}
-          {task.kind === "bug" && (
-            <Bug className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-destructive" aria-label="Bug" />
-          )}
-          {task.title}
+      {groupBy === "project" && (
+        <UserAvatar
+          profile={{ email: who, display_name: who, avatar_url: task.assignee_avatar_url }}
+          className="h-5 w-5 shrink-0 text-[9px]"
+        />
+      )}
+      {isNew ? (
+        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">nova</span>
+      ) : (
+        <span className="flex shrink-0 items-center gap-1 pt-0.5 text-[11px] tabular-nums text-muted-foreground">
+          {!task.can_open && <Lock className="h-3 w-3" aria-label="Só leitura" />}
+          {key}
         </span>
-        <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className="truncate">{other}</span>
-          {time && <span className="shrink-0 tabular-nums">· {time}</span>}
-          {!task.can_open && task.task_number != null && <Lock className="h-3 w-3 shrink-0" aria-label="Só leitura" />}
-          {task.task_number == null && <span className="shrink-0 rounded bg-primary/10 px-1 text-[10px] font-medium text-primary">nova</span>}
-        </span>
-      </span>
+      )}
     </>
   );
-  if (!task.can_open) {
-    return (
-      <li
-        className="flex items-start gap-2.5 rounded-lg px-2 py-2"
-        title={task.task_number == null ? "Atividade nova: vira tarefa quando o planning for finalizado" : "Você não participa deste projeto: só leitura"}
-      >
-        {content}
-      </li>
-    );
-  }
+  const row = "flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left";
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onOpen(task)}
-        className="flex w-full items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-        title="Abrir a tarefa no projeto"
-      >
-        {content}
-      </button>
+    <li title={hint}>
+      {task.can_open ? (
+        <button
+          type="button"
+          onClick={() => onOpen(task)}
+          className={cn(row, "transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className={row}>{content}</div>
+      )}
     </li>
   );
 }
 
+function TaskList({ tasks, groupBy, onOpen }: { tasks: TeamTask[]; groupBy: GroupBy; onOpen: (t: TeamTask) => void }) {
+  const rows = (list: TeamTask[]) => (
+    <ul>
+      {list.map((t) => (
+        <TaskRow key={t.id} task={t} groupBy={groupBy} onOpen={onOpen} />
+      ))}
+    </ul>
+  );
+  if (groupBy === "project") return rows(tasks);
+  return (
+    <div className="space-y-2">
+      {splitByProject(tasks).map((b) => (
+        <div key={b.key}>
+          <p className="truncate px-2 pb-0.5 text-xs font-medium text-muted-foreground">{b.label}</p>
+          {rows(b.tasks)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Pessoa ou projeto: fechado mostra só o avanço e o que está acontecendo agora; clicar abre as tarefas. */
+function GroupSection({
+  group: g,
+  all,
+  groupBy,
+  me,
+  open,
+  onToggle,
+  showDone,
+  onToggleDone,
+  onOpenTask,
+  praise,
+  picker,
+}: {
+  /** Tarefas que passaram no filtro. */
+  group: TaskGroup;
+  /** Todas as tarefas do grupo na semana: o avanço não muda com o filtro. */
+  all: TeamTask[];
+  groupBy: GroupBy;
+  me: boolean;
+  open: boolean;
+  onToggle: () => void;
+  /** null = mostra as concluídas direto (filtro ou busca ligados). */
+  showDone: boolean | null;
+  onToggleDone: () => void;
+  onOpenTask: (t: TeamTask) => void;
+  /** Elogios que a pessoa recebeu na semana (todos veem). */
+  praise: ReactionsSummary["praise"];
+  /** Botão de reagir; fica ao lado do botão que abre o grupo, não dentro dele. */
+  picker: ReactNode;
+}) {
+  const p = progressOf(all);
+  const headline = groupHeadline(all);
+  const done = showDone === null ? [] : g.tasks.filter((t) => t.status === "done");
+  const main = showDone === null ? g.tasks : g.tasks.filter((t) => t.status !== "done");
+  return (
+    <Collapsible open={open} onOpenChange={onToggle} asChild>
+      <section className={cn("rounded-xl border bg-card transition-colors", open ? "border-border" : "hover:border-primary/40")}>
+        <div className="flex items-center">
+          <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {groupBy === "person" ? (
+              <UserAvatar profile={{ email: g.label, display_name: g.label, avatar_url: g.avatarUrl ?? null }} className="h-9 w-9" />
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <FolderKanban className="h-4 w-4" />
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2">
+                <span className="truncate text-sm font-semibold">{g.label}</span>
+                {me && <span className="shrink-0 text-[11px] font-medium text-primary">você</span>}
+                <span className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground" title={p.testing ? `${p.testing} em teste` : undefined}>
+                  {p.done} de {p.total}
+                </span>
+              </span>
+              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                <StatusDot status={headline.status} className="h-1.5 w-1.5" />
+                <span className="truncate">{headline.text}</span>
+                {praise.length > 0 && (
+                  <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
+                    {praise.map((r) => {
+                      const def = reactionOf(r.reaction);
+                      if (!def) return null;
+                      return (
+                        <span key={r.reaction} className="flex items-center gap-0.5 tabular-nums" title={`${def.label}: ${joinNames(r.from)}`}>
+                          <span role="img" aria-label={def.label}>
+                            {def.emoji}
+                          </span>
+                          {r.count > 1 && r.count}
+                        </span>
+                      );
+                    })}
+                  </span>
+                )}
+              </span>
+              <Bar done={p.done} testing={p.testing} total={p.total} className="mt-2 h-1.5" />
+            </span>
+            <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+          </CollapsibleTrigger>
+          {picker}
+        </div>
+        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down motion-reduce:animate-none">
+          <div className="space-y-2 px-2 pb-3 pt-1 sm:pl-[3.25rem]">
+            {main.length > 0 && <TaskList tasks={main} groupBy={groupBy} onOpen={onOpenTask} />}
+            {done.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={onToggleDone}
+                  aria-expanded={!!showDone}
+                  className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {showDone ? "Ocultar" : "Ver"} {done.length} {done.length === 1 ? "concluída" : "concluídas"}
+                </button>
+                {showDone && <TaskList tasks={done} groupBy={groupBy} onOpen={onOpenTask} />}
+              </>
+            )}
+          </div>
+        </CollapsibleContent>
+      </section>
+    </Collapsible>
+  );
+}
+
 /** Painel lateral "Semana do time": todas as atividades do planning e o andamento delas. */
-export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; onOpenChange: (v: boolean) => void; current: TeamWeek | null }) {
+export function TeamWeekPanel({
+  open,
+  onOpenChange,
+  current,
+  unseen,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  current: TeamWeek | null;
+  /** Reações que chegaram para mim e ainda não vi. */
+  unseen: ReceivedReaction[];
+}) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [weekId, setWeekId] = useState<string | null>(null);
   const [groupBy, setGroupBy] = useState<GroupBy>("person");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [search, setSearch] = useState("");
-  const [closed, setClosed] = useState<Set<string>>(new Set());
+  // Sem filtro, só o grupo da própria pessoa começa aberto. Com filtro ou busca, todos abrem.
+  const [toggled, setToggled] = useState<Set<string>>(new Set());
+  const [doneShown, setDoneShown] = useState<Set<string>>(new Set());
 
   // Ao fechar, volta para a semana em andamento.
   useEffect(() => {
     if (!open) setWeekId(null);
+  }, [open]);
+
+  const queryClient = useQueryClient();
+  const [show, setShow] = useState<Show | null>(null);
+  const [lastShow, setLastShow] = useState<Show | null>(null);
+  const shown = useRef(new Set<string>());
+
+  // Abriu (ou já estava aberto quando chegou): toca a animação uma vez e marca como vista.
+  useEffect(() => {
+    if (!open) return;
+    const fresh = unseen.filter((r) => !shown.current.has(r.id));
+    if (!fresh.length) return;
+    const ids = fresh.map((r) => r.id);
+    ids.forEach((id) => shown.current.add(id));
+    const next = buildShow(fresh);
+    setShow(next);
+    setLastShow(next);
+    markReactionsSeen(ids)
+      .then(() =>
+        queryClient.setQueryData<ReceivedReaction[]>(["reactions", "unseen", user?.id], (old) => old?.filter((r) => !ids.includes(r.id)))
+      )
+      // Não gravou: toca de novo na próxima vez que a tela for carregada.
+      .catch(() => undefined);
+  }, [open, unseen, queryClient, user?.id]);
+
+  useEffect(() => {
+    if (open) return;
+    setShow(null);
+    setLastShow(null);
   }, [open]);
 
   const weeksQ = useQuery({
@@ -144,6 +354,32 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
 
   const week = weekId && weekId !== current?.id ? otherQ.data ?? null : current;
   const weeks = weeksQ.data ?? [];
+
+  // Conta até o domingo: o painel mostra a semana também no fim de semana.
+  const weekEnd = week ? parseLocalDate(week.week_end) : null;
+  const reactionsUntil = weekEnd ? toIsoDate(endOfWeek(weekEnd, { weekStartsOn: 1 })) : null;
+  const { data: summary } = useQuery({
+    queryKey: ["reactions", "summary", week?.week_start, reactionsUntil],
+    queryFn: () => fetchReactionsSummary(week!.week_start, reactionsUntil!),
+    enabled: open && !!week && !!reactionsUntil,
+    refetchInterval: (q) => (open && q.state.status !== "error" ? 60_000 : false),
+    retry: false,
+    meta: { silent: true },
+  });
+  const react = useMutation({
+    mutationFn: ({ to, reaction }: { to: string; name: string; reaction: ReactionKey }) => sendReaction(to, reaction),
+    onSuccess: (_d, { name, reaction }) => toast.success(`${reactionOf(reaction)?.emoji} enviado. ${name} vai ver ao abrir a Semana do time.`),
+    onError: (e) => notifyError(e, "Não foi possível mandar a reação."),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["reactions", "summary"] }),
+  });
+  // Só dá para reagir na semana de agora, a um colega que recebe reações.
+  const canReact = (personId: string) =>
+    groupBy === "person" &&
+    !!summary &&
+    week?.id === current?.id &&
+    personId !== "none" &&
+    personId !== user?.id &&
+    !summary.off.includes(personId);
   const idx = week ? weeks.findIndex((w) => w.id === week.id) : -1;
   const older = idx >= 0 ? weeks[idx + 1] : undefined;
   const newer = idx > 0 ? weeks[idx - 1] : undefined;
@@ -155,15 +391,23 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
     for (const t of tasks) c[t.status] = (c[t.status] ?? 0) + 1;
     return c;
   }, [tasks]);
-  const groups = useMemo(() => groupTasks(filterTasks(tasks, status, search), groupBy), [tasks, status, search, groupBy]);
+  const filtering = status !== "all" || search.trim() !== "";
+  const groups = useMemo(() => groupTasks(filterTasks(tasks, status, search), groupBy, user?.id), [tasks, status, search, groupBy, user?.id]);
+  const allByGroup = useMemo(() => new Map(groupTasks(tasks, groupBy).map((g) => [g.key, g.tasks])), [tasks, groupBy]);
+  const opensAlone = (key: string) => filtering || key === user?.id;
 
-  const toggle = (key: string) =>
-    setClosed((prev) => {
+  // Trocar o filtro recomeça do padrão, senão um grupo fechado antes esconderia o resultado.
+  useEffect(() => setToggled(new Set()), [filtering, groupBy]);
+
+  const flip = (set: typeof setToggled) => (key: string) =>
+    set((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
+  const toggle = flip(setToggled);
+  const toggleDone = flip(setDoneShown);
 
   const openTask = (t: TeamTask) => {
     if (!t.project_id) return;
@@ -181,7 +425,7 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
             <SheetTitle className="flex items-center gap-2 text-lg">
               <Users className="h-5 w-5 text-primary" /> Semana do time
             </SheetTitle>
-            <SheetDescription className="hidden sm:block">Todas as atividades do planning e o andamento de cada uma.</SheetDescription>
+            <SheetDescription className="sr-only">Todas as atividades do planning e o andamento de cada uma.</SheetDescription>
           </div>
 
           {week && (
@@ -216,7 +460,10 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
                 </button>
               </div>
 
-              <div className="space-y-1.5">
+              <div
+                className="space-y-1.5"
+                title={total.plannedMinutes > 0 ? `${formatMinutes(total.doneMinutes)} apontadas de ${formatMinutes(total.plannedMinutes)} planejadas` : undefined}
+              >
                 <div className="flex items-baseline justify-between gap-2 text-sm">
                   <span>
                     <strong className="tabular-nums">{total.done}</strong> de <strong className="tabular-nums">{total.total}</strong> concluídas{total.testing > 0 && <span className="text-muted-foreground"> · {total.testing} em teste</span>}
@@ -224,11 +471,6 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
                   <span className="text-xs font-semibold tabular-nums text-primary">{total.percent}%</span>
                 </div>
                 <Bar done={total.done} testing={total.testing} total={total.total} />
-                {total.plannedMinutes > 0 && (
-                  <p className="text-xs tabular-nums text-muted-foreground">
-                    {formatMinutes(total.doneMinutes)} apontadas de {formatMinutes(total.plannedMinutes)} planejadas
-                  </p>
-                )}
               </div>
 
               {week.status === "preparing" && (
@@ -236,28 +478,44 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
                   O planning desta semana ainda está sendo montado. As atividades novas ganham código quando o Admin finalizar.
                 </p>
               )}
-              {week.notes?.trim() &&<p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">🎯 {week.notes}</p>}
+              {week.notes?.trim() && (
+                <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                  <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-label="Objetivo da semana" />
+                  <span className="line-clamp-2" title={week.notes}>{week.notes}</span>
+                </p>
+              )}
 
-              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
-                {statusFilters.map((f) => {
-                  const n = counts[f.value] ?? 0;
-                  const on = status === f.value;
-                  return (
-                    <button
-                      key={f.value}
-                      type="button"
-                      onClick={() => setStatus(f.value)}
-                      className={cn(
-                        "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs transition-colors",
-                        on ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/50",
-                        !on && f.value === "blocked" && n > 0 && "border-destructive/40 text-destructive"
-                      )}
-                    >
-                      {f.value === "blocked" && n > 0 && <AlertTriangle className="mr-1 inline h-3 w-3" />}
-                      {f.label} <span className="tabular-nums opacity-70">{n}</span>
-                    </button>
-                  );
-                })}
+              {/* Os números da semana são também o filtro: clicar de novo volta a mostrar tudo. */}
+              <div className="grid grid-cols-5 gap-1" role="group" aria-label="Filtrar por situação">
+                {statusFilters
+                  .filter((f) => f.value !== "all")
+                  .map((f) => {
+                    const n = counts[f.value] ?? 0;
+                    const on = status === f.value;
+                    return (
+                      <button
+                        key={f.value}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setStatus(on ? "all" : f.value)}
+                        className={cn(
+                          "min-w-0 rounded-lg px-1 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2",
+                          on ? "bg-primary/10" : "hover:bg-muted"
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex items-center gap-1.5 font-display text-lg font-semibold leading-tight tabular-nums",
+                            on ? "text-primary" : f.value === "blocked" && n > 0 ? "text-destructive" : n === 0 && "text-muted-foreground"
+                          )}
+                        >
+                          {n}
+                          <StatusDot status={f.value} />
+                        </span>
+                        <span className="block truncate text-[11px] text-muted-foreground sm:text-xs">{f.label}</span>
+                      </button>
+                    );
+                  })}
               </div>
 
               <div className="flex items-center gap-2">
@@ -287,7 +545,17 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
                 </div>
                 <div className="relative min-w-0 flex-1">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar atividade ou pessoa" className="h-8 pl-8 text-sm" />
+                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar atividade ou pessoa" className="h-8 pl-8 pr-8 text-sm" />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch("")}
+                      aria-label="Limpar busca"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             </>
@@ -295,6 +563,19 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
         </SheetHeader>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+          {lastShow && (
+            <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-sm motion-safe:animate-fade-up">
+              <span aria-hidden>{lastShow.reactions.map((r) => r.emoji).join(" ")}</span>
+              <span className="min-w-0 flex-1 truncate font-medium">{lastShow.caption}</span>
+              <button
+                type="button"
+                onClick={() => setShow({ ...lastShow })}
+                className="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Ver de novo
+              </button>
+            </div>
+          )}
           {loading ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Carregando a semana...</p>
           ) : !week ? (
@@ -305,45 +586,35 @@ export function TeamWeekPanel({ open, onOpenChange, current }: { open: boolean; 
             </p>
           ) : (
             <div className="space-y-2">
-              {groups.map((g) => {
-                const isOpen = !closed.has(g.key);
-                return (
-                  <section key={g.key} className="rounded-xl border bg-card">
-                    <button
-                      type="button"
-                      onClick={() => toggle(g.key)}
-                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left"
-                      aria-expanded={isOpen}
-                    >
-                      {groupBy === "person" ? (
-                        <UserAvatar profile={{ email: g.label, display_name: g.label, avatar_url: g.avatarUrl ?? null }} className="h-7 w-7 text-[10px]" />
-                      ) : (
-                        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
-                          <FolderKanban className="h-4 w-4" />
-                        </span>
-                      )}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{g.label}</span>
-                        <Bar done={g.progress.done} testing={g.progress.testing} total={g.progress.total} className="mt-1 h-1.5" />
-                      </span>
-                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                        {g.progress.done}/{g.progress.total}
-                      </span>
-                      <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", !isOpen && "-rotate-90")} />
-                    </button>
-                    {isOpen && (
-                      <ul className="border-t px-1 py-1">
-                        {g.tasks.map((t) => (
-                          <TaskRow key={t.id} task={t} groupBy={groupBy} onOpen={openTask} />
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                );
-              })}
+              {groups.map((g) => (
+                <GroupSection
+                  key={g.key}
+                  group={g}
+                  all={allByGroup.get(g.key) ?? g.tasks}
+                  groupBy={groupBy}
+                  me={groupBy === "person" && g.key === user?.id}
+                  open={opensAlone(g.key) !== toggled.has(g.key)}
+                  onToggle={() => toggle(g.key)}
+                  showDone={filtering ? null : doneShown.has(g.key)}
+                  onToggleDone={() => toggleDone(g.key)}
+                  onOpenTask={openTask}
+                  praise={groupBy === "person" ? (summary?.praise ?? []).filter((r) => r.receiver_id === g.key) : []}
+                  picker={
+                    canReact(g.key) && (
+                      <ReactionPicker
+                        name={g.label}
+                        sentToday={summary?.sent_today[g.key] ?? 0}
+                        onSend={(reaction) => react.mutate({ to: g.key, name: g.label, reaction })}
+                        className="mr-2"
+                      />
+                    )
+                  }
+                />
+              ))}
             </div>
           )}
         </div>
+        {show && <ReactionBurst show={show} onDone={() => setShow(null)} />}
       </SheetContent>
     </Sheet>
   );

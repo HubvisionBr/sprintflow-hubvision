@@ -18,6 +18,9 @@ export type QaTask = {
   status: string;
   kind: string | null;
   priority: string;
+  /** Vêm da migration 20261231000000_qa_ordenacao; sem ela, undefined. */
+  difficulty_level?: string | null;
+  due_date?: string | null;
   task_type: string | null;
   project_id: string;
   project_name: string;
@@ -129,6 +132,78 @@ export function filterQa(
     if (!q) return true;
     return [t.code ?? "", t.title, t.project_name, t.assignee_name ?? ""].some((v) => fold(v).includes(q));
   });
+}
+
+export type QaSort = "default" | "newest" | "oldest" | "priority" | "hardest" | "easiest" | "due" | "rejected";
+
+export const qaSortOptions: { value: QaSort; label: string; needsDetails?: boolean }[] = [
+  { value: "default", label: "Ordem da fila" },
+  { value: "newest", label: "Mais recentes" },
+  { value: "oldest", label: "Mais antigas" },
+  { value: "priority", label: "Mais importantes" },
+  { value: "hardest", label: "Mais difíceis", needsDetails: true },
+  { value: "easiest", label: "Mais fáceis", needsDetails: true },
+  { value: "due", label: "Prazo mais próximo", needsDetails: true },
+  { value: "rejected", label: "Mais reprovadas" },
+];
+
+/** O banco já devolve dificuldade e prazo? (antes da migration esses campos não vêm) */
+export const hasQaDetails = (tasks: QaTask[]) => tasks.length === 0 || tasks[0].difficulty_level !== undefined;
+
+/** Quando a atividade chegou na coluna em que está. */
+const columnStamp = (t: QaTask) =>
+  (t.qa_column === "approved"
+    ? t.qa_approved_at
+    : t.qa_column === "rejected"
+      ? t.qa_last_rejected_at
+      : t.qa_column === "testing"
+        ? (t.qa_started_at ?? t.qa_entered_at)
+        : t.qa_entered_at) ?? "";
+
+const priorityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const difficultyRank: Record<string, number> = { hard: 0, medium: 1, easy: 2 };
+
+/**
+ * Ordena uma coluna do quadro. "default" é a ordem da fila: para testar e em teste, a mais antiga
+ * primeiro; reprovadas e aprovadas, a mais recente primeiro. Ela também desempata as outras ordens.
+ * Quem não tem dificuldade ou prazo fica no fim.
+ */
+export function sortQa(tasks: QaTask[], sort: QaSort): QaTask[] {
+  const byQueue = (a: QaTask, b: QaTask) => {
+    const dir = a.qa_column === "waiting" || a.qa_column === "testing" ? 1 : -1;
+    return dir * columnStamp(a).localeCompare(columnStamp(b));
+  };
+  const compare: Record<QaSort, (a: QaTask, b: QaTask) => number> = {
+    default: () => 0,
+    newest: (a, b) => columnStamp(b).localeCompare(columnStamp(a)),
+    oldest: (a, b) => columnStamp(a).localeCompare(columnStamp(b)),
+    priority: (a, b) => (priorityRank[a.priority] ?? 9) - (priorityRank[b.priority] ?? 9),
+    hardest: (a, b) => (difficultyRank[a.difficulty_level ?? ""] ?? 9) - (difficultyRank[b.difficulty_level ?? ""] ?? 9),
+    easiest: (a, b) => (difficultyRank[b.difficulty_level ?? ""] ?? -1) - (difficultyRank[a.difficulty_level ?? ""] ?? -1),
+    due: (a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999"),
+    rejected: (a, b) => b.qa_reject_count - a.qa_reject_count,
+  };
+  return [...tasks].sort((a, b) => compare[sort](a, b) || byQueue(a, b));
+}
+
+const sortKey = (userId: string | null | undefined) => `sprintflow:qa-sort:${userId ?? "anon"}`;
+
+/** Ordem escolhida pela pessoa, lembrada neste navegador. */
+export function loadQaSort(userId: string | null | undefined): QaSort {
+  try {
+    const v = window.localStorage.getItem(sortKey(userId));
+    return qaSortOptions.find((o) => o.value === v)?.value ?? "default";
+  } catch {
+    return "default";
+  }
+}
+
+export function saveQaSort(userId: string | null | undefined, sort: QaSort) {
+  try {
+    window.localStorage.setItem(sortKey(userId), sort);
+  } catch {
+    // navegador sem armazenamento: a escolha vale só até recarregar
+  }
 }
 
 /** Quanto a tarefa vale no avanço: concluída 1, em teste meia, o resto 0. */
