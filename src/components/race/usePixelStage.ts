@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 
-/** Cada ponto do desenho ocupa 2×2 pixels da tela: é o que dá a cara de jogo retrô. */
+/** Tamanho padrão do ponto: 2×2 pixels da tela, o que dá a cara de jogo retrô. */
 export const PIXEL = 2;
 
 export type Draw = (g: CanvasRenderingContext2D, width: number, time: number, calm: boolean) => void;
 
 /**
  * Palco em pixel art que ocupa a largura disponível e redesenha a cada quadro. Fica parado fora
- * da tela; para quem pede menos movimento no sistema, `calm` vem ligado e a cena fica estática.
+ * da tela. `pixel` = quantos pixels da tela cada ponto ocupa; para quem pede menos movimento no sistema, `calm` vem ligado e a cena fica estática.
  */
-export function usePixelStage(heightFor: (width: number) => number, draw: Draw) {
+export function usePixelStage(heightFor: (width: number) => number, draw: Draw, pixel = PIXEL) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
@@ -20,10 +20,10 @@ export function usePixelStage(heightFor: (width: number) => number, draw: Draw) 
   useEffect(() => {
     const box = boxRef.current;
     if (!box || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setWidth(Math.ceil(box.clientWidth / PIXEL)));
+    const observer = new ResizeObserver(() => setWidth(Math.ceil(box.clientWidth / pixel)));
     observer.observe(box);
     return () => observer.disconnect();
-  }, []);
+  }, [pixel]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -51,6 +51,6 @@ export function usePixelStage(heightFor: (width: number) => number, draw: Draw) 
     };
   }, [width, height]);
 
-  const canvasStyle = { width: width * PIXEL, height: height * PIXEL, imageRendering: "pixelated" as const };
+  const canvasStyle = { width: width * pixel, height: height * pixel, imageRendering: "pixelated" as const };
   return { boxRef, canvasRef, canvasStyle, width, height };
 }

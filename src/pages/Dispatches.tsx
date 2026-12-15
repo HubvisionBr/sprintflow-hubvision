@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ReportSettingsCard } from "@/components/metrics/ReportSettingsCard";
 import { ReportRunsTable } from "@/components/metrics/ReportRunsTable";
 import { WeeklyProjectsPicker, type ReportProject } from "@/components/metrics/WeeklyProjectsPicker";
+import { WeeklyTextsEditor } from "@/components/metrics/WeeklyTextsEditor";
 import { DispatchOverview } from "@/components/metrics/DispatchOverview";
 import { OwnerReportsSection } from "@/components/metrics/OwnerReportsSection";
 import { N8nSetupCard } from "@/components/metrics/N8nSetupCard";
@@ -38,10 +39,10 @@ export default function Dispatches() {
   const { data: projects = [] } = useQuery({
     queryKey: ["report-projects"],
     queryFn: async () => {
-      // "*" em vez das colunas nomeadas: funciona mesmo num banco sem in_weekly_report.
+      // "*" em vez das colunas nomeadas: funciona mesmo num banco sem hide_from_weekly.
       const { data, error } = await supabase.from("projects").select("*").order("name");
       if (error) throw error;
-      return (data ?? []).map((p) => ({ ...p, in_weekly_report: !!p.in_weekly_report })) as ReportProject[];
+      return (data ?? []).map((p) => ({ ...p, hide_from_weekly: !!p.hide_from_weekly })) as ReportProject[];
     },
     enabled: !!isAdmin,
   });
@@ -179,7 +180,12 @@ export default function Dispatches() {
                     onPreview={openPreview}
                     suggestedGroup={settings.find((x) => x.report_type === "weekly")?.whatsapp_target}
                   >
-                    {s.report_type === "weekly" && <WeeklyProjectsPicker projects={projects} />}
+                    {s.report_type === "weekly" && (
+                      <>
+                        <WeeklyProjectsPicker projects={projects} />
+                        <WeeklyTextsEditor />
+                      </>
+                    )}
                   </ReportSettingsCard>
                 ))}
               </div>

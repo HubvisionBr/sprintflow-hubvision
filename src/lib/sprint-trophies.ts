@@ -32,7 +32,7 @@ export type TrophyTask = {
   created_at: string;
   updated_at: string;
   completed_at?: string | null;
-  // Só vêm no Hall da Fama, para contar os pontos da corrida.
+  // Só vêm na Corrida da Inovação, para contar os pontos da corrida.
   /** Prazo da tarefa ou, sem ele, o fim da sprint ("2026-12-18"). */
   deadline?: string | null;
   qa_reject_count?: number | null;

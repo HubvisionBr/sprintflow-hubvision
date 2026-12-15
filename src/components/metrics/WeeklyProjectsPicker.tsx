@@ -12,34 +12,33 @@ import {
 } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { notifyError } from "@/lib/errors";
-import { cn } from "@/lib/utils";
 
 export type ReportProject = {
   id: string;
   name: string;
   status: string;
   project_type: string;
-  in_weekly_report: boolean;
+  hide_from_weekly: boolean;
 };
 
 /**
- * Escolhe o que é externo: só esses projetos aparecem no relatório do grupo geral.
- * Fica dentro do cartão do relatório semanal: um resumo ("6 de 14") e a lista num diálogo.
+ * Todo projeto com entrega na semana entra sozinho no relatório do grupo geral; aqui dá para
+ * esconder um. Fica dentro do cartão do semanal: um resumo e a lista num diálogo.
  */
 export function WeeklyProjectsPicker({ projects }: { projects: ReportProject[] }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
 
   const toggle = useMutation({
-    mutationFn: async ({ id, value }: { id: string; value: boolean }) => {
-      const { error } = await supabase.from("projects").update({ in_weekly_report: value }).eq("id", id);
+    mutationFn: async ({ id, hide }: { id: string; hide: boolean }) => {
+      const { error } = await supabase.from("projects").update({ hide_from_weekly: hide }).eq("id", id);
       if (error) throw error;
     },
-    onMutate: async ({ id, value }) => {
+    onMutate: async ({ id, hide }) => {
       await queryClient.cancelQueries({ queryKey: ["report-projects"] });
       const previous = queryClient.getQueryData<ReportProject[]>(["report-projects"]);
       queryClient.setQueryData<ReportProject[]>(["report-projects"], (old) =>
-        old?.map((p) => (p.id === id ? { ...p, in_weekly_report: value } : p))
+        old?.map((p) => (p.id === id ? { ...p, hide_from_weekly: hide } : p))
       );
       return { previous };
     },
@@ -50,9 +49,9 @@ export function WeeklyProjectsPicker({ projects }: { projects: ReportProject[] }
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["report-projects"] }),
   });
 
-  const included = projects.filter((p) => p.in_weekly_report).length;
+  const hidden = projects.filter((p) => p.hide_from_weekly).length;
   const sorted = [...projects].sort(
-    (a, b) => Number(b.in_weekly_report) - Number(a.in_weekly_report) || a.name.localeCompare(b.name)
+    (a, b) => Number(b.hide_from_weekly) - Number(a.hide_from_weekly) || a.name.localeCompare(b.name)
   );
 
   return (
@@ -61,8 +60,8 @@ export function WeeklyProjectsPicker({ projects }: { projects: ReportProject[] }
         <FolderKanban className="h-4 w-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0">
           <p className="text-xs font-medium">Projetos no relatório</p>
-          <p className={cn("text-xs", included ? "text-muted-foreground" : "text-destructive")}>
-            {included ? `${included} de ${projects.length} ligados` : "Nenhum projeto ligado"}
+          <p className="text-xs text-muted-foreground">
+            Todos com entrega na semana{hidden ? `, menos ${hidden} ${hidden === 1 ? "escondido" : "escondidos"}` : ""}
           </p>
         </div>
       </div>
@@ -75,7 +74,7 @@ export function WeeklyProjectsPicker({ projects }: { projects: ReportProject[] }
           <DialogHeader>
             <DialogTitle>Projetos no relatório semanal</DialogTitle>
             <DialogDescription>
-              Só o progresso dos projetos ligados aqui vai para o grupo geral. O resto é tratado como interno.
+              Todo projeto com entrega na semana entra sozinho. Desligue os que não devem ir para o grupo geral.
               Cada mudança é salva na hora.
             </DialogDescription>
           </DialogHeader>
@@ -93,9 +92,9 @@ export function WeeklyProjectsPicker({ projects }: { projects: ReportProject[] }
                     </p>
                   </div>
                   <Switch
-                    checked={p.in_weekly_report}
-                    onCheckedChange={(value) => toggle.mutate({ id: p.id, value })}
-                    aria-label={`Incluir ${p.name} no relatório semanal`}
+                    checked={!p.hide_from_weekly}
+                    onCheckedChange={(show) => toggle.mutate({ id: p.id, hide: !show })}
+                    aria-label={`Mostrar ${p.name} no relatório semanal`}
                   />
                 </li>
               ))}

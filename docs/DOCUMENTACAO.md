@@ -101,7 +101,7 @@ stateDiagram-v2
 | :-- | :-- | :-- |
 | `backlog` | A fazer | Planejada, ainda não começou. |
 | `in_progress` | Fazendo | Em execução. |
-| `testing` | Testando | Pronta, na fila do QA (ver *Teste*, em 2.1). Para entrar, a atividade precisa ter tempo gasto registrado. Só o QA ou um Admin leva *Testando* para *Concluído*. Não existe no Diário de atividades. |
+| `testing` | Testando | Pronta, na fila do QA (ver *Teste*, em 2.1). Para entrar, o dev responde 4 perguntas para o QA e informa o tempo gasto. Só o QA ou um Admin leva *Testando* para *Concluído*. Não existe no Diário de atividades. |
 | `blocked` | Impedida | Não consegue avançar, com motivo e justificativa registrados. Existe também no Diário. |
 | `done` | Concluído (no Diário: Feito) | Entregue, com os minutos gastos registrados. |
 
@@ -245,7 +245,7 @@ O quadro (`/sprint-board`) continua por projeto: mostra só as tarefas do projet
 6. O lápis ao lado do título edita nome, objetivo e datas da sprint.
 7. *(local)* Enquanto a sprint roda, o botão **Disputa** mostra quem levaria cada troféu se a sprint fechasse agora e quem vem logo atrás. O número ao lado indica quantos títulos você lidera.
 8. **Filtro Pessoa** na barra acima do quadro (também no Roadmap, no Diário de atividades, no quadro de Bugs e no quadro Teste): *Todas*, *Eu*, *Sem responsável* ou uma pessoa da equipe. O filtro do período das *Concluídas* saiu de dentro da coluna e fica na mesma barra, à direita.
-9. Atividades em *Testando* mostram a faixa **Parcialmente concluída 50%** (ver *Teste*, abaixo), e a mover para *Testando* sem tempo registrado abre a janela que pede os minutos. Quem não é QA nem Admin não consegue arrastar de *Testando* para *Concluído*: aparece o aviso *Quem aprova é o QA. Acompanhe no card Teste.*
+9. Atividades em *Testando* mostram a faixa **Parcialmente concluída 50%** (ver *Teste*, abaixo), e mover para *Testando* abre sempre a janela **Enviar para teste**, com as 4 perguntas para o QA e os minutos. Quem não é QA nem Admin não consegue arrastar de *Testando* para *Concluído*: aparece o aviso *Quem aprova é o QA. Acompanhe no card Teste.*
 
 #### Criar e editar tarefas
 
@@ -328,7 +328,7 @@ Ao concluir uma sprint (ou pelo botão **Troféus**), o SprintFlow entrega títu
 
 O crédito vai para o responsável da tarefa. Sem responsável, vai para quem a concluiu. Tarefas que já nasceram concluídas (como as que a IA registra) não contam para os títulos de tempo.
 
-**Hall da Fama: Corrida da temporada.** Em Projetos, acima dos cartões. As entregas do mês, de todos os projetos, viram pontos, e os pontos movem o personagem de cada um. Ninguém aperta nada: com o Hall aberto, ele se atualiza a cada minuto e o personagem avança sozinho. Todo mês recomeça do zero.
+**Corrida da Inovação** (antes "Hall da Fama"). Em Projetos, acima dos cartões. As entregas do mês, de todos os projetos, viram pontos, e os pontos movem o personagem de cada um. Ninguém aperta nada: com a corrida aberta, ela se atualiza a cada minuto e o personagem avança sozinho. Todo mês recomeça do zero.
 
 - **Pista.** Vista de cima, em pixel art. Todos correm o tempo inteiro, mas só avançam com pontos; o líder usa uma coroa. Ao abrir, cada um parte de onde estava na sua última visita. Clicar no nome abre o **extrato**, com a origem de cada ponto (aberto a todos).
 - **Pódio.** Durante o mês é a parcial, com os personagens de frente. **Do dia 1 ao dia 7**, mostra a festa do mês que fechou: medalhas de ouro, prata e bronze, confete, e quem ficou fora do pódio aplaudindo embaixo. Nesses dias o Hall abre direto nele.
@@ -371,7 +371,7 @@ Toda atividade é **Tarefa** ou **Bug** (campo novo, separado da **Área** BE/FE
 Tudo que um dev manda para *Testando*, de **todos os projetos**, passa pelo QA antes de ser concluído. Quem é QA é decidido pelo Admin, em Configurações › Usuários (coluna **QA**, `profiles.is_qa`); não há ninguém fixo.
 
 - **Card Teste** (tela Projetos, aba Ativos): card fixo, para todos, com o ícone de frasco. Mostra quantas atividades estão para testar, em teste e reprovadas. Clicar abre o quadro.
-- **Entrar em Testando.** Mover a atividade para *Testando* exige tempo gasto: sem tempo registrado, a tela pede os minutos. A atividade entra na fila (*Para testar*) e os QAs recebem o aviso *Para testar* (no sino e por e-mail). Sair de *Testando* tira a atividade da fila; o histórico fica.
+- **Entrar em Testando.** Mover a atividade para *Testando* (quadro da sprint, Bugs ou detalhe da tarefa) abre **Enviar para teste**: 4 perguntas obrigatórias, com pelo menos 10 letras cada, e os minutos gastos. As perguntas (`src/lib/qa-brief.ts`): *O que foi feito?*, *Onde testar? Qual tela, relatório ou link?*, *Qual o passo a passo e o que deve acontecer?* e *O que merece atenção ou pode ter sido afetado?*. Depois de uma reprovação, as respostas anteriores voltam preenchidas, o motivo aparece no topo e a quarta vira *O que foi corrigido desde a reprovação?*. O QA lê tudo em **Como testar**, no cartão do quadro Teste e no detalhe da tarefa. Uma tarefa *Impedida* volta antes para *Fazendo* (resolvendo o impedimento) e daí é enviada. A atividade entra na fila (*Para testar*) e os QAs recebem o aviso *Para testar* (no sino e por e-mail). Sair de *Testando* tira a atividade da fila; o histórico fica.
 - **Quadro Teste** (`/teste`), com quatro colunas: **Para testar** (a mais antiga primeiro), **Em teste**, **Reprovadas** e **Aprovadas** (só as dos últimos 30 dias; Reprovadas também mostra só as reprovadas nos últimos 30 dias). O cartão traz código, projeto, título, quem fez, gravidade, há quanto tempo espera e, nas reprovadas, o selo **Reprovada Nx**. Barra de cima: projeto, filtro **Pessoa**, busca e resumo das quatro colunas. O quadro recarrega sozinho ao voltar para ele.
 - **Ordenar.** O seletor ao lado dos filtros muda a ordem das quatro colunas: *Ordem da fila* (padrão: para testar e em teste da mais antiga para a mais nova; reprovadas e aprovadas da mais nova para a mais antiga), *Mais recentes*, *Mais antigas*, *Mais importantes*, *Mais difíceis*, *Mais fáceis*, *Prazo mais próximo* e *Mais reprovadas*. Empates seguem a ordem da fila, e quem não tem dificuldade ou prazo fica no fim. A escolha de cada pessoa fica salva no navegador. O cartão mostra a importância, a dificuldade e o prazo.
 - **Quem pode agir.** Só QA e Admin movem os cartões; os demais veem o quadro só para leitura.
@@ -389,7 +389,7 @@ Tudo que um dev manda para *Testando*, de **todos os projetos**, passa pelo QA a
 
   Arrastos proibidos mostram um aviso explicando o porquê; também há botões Aprovar e Reprovar no cartão.
 - **Reprovar.** O motivo é obrigatório. A atividade volta para *Fazendo* com quem fez, ganha o contador **Reprovada Nx** e, no detalhe, a faixa **Reprovada no teste** com o motivo, quem reprovou e quando. O responsável recebe o aviso *Reprovada no teste*.
-- **Aprovar.** A atividade vira *Concluído* e o responsável recebe *Aprovada no teste*. Quem faz a ação (o QA) não é avisado. No Hall da Fama e nos troféus, o crédito vai para quem **fez** a atividade, não para o QA que aprovou.
+- **Aprovar.** A atividade vira *Concluído* e o responsável recebe *Aprovada no teste*. Quem faz a ação (o QA) não é avisado. Na Corrida da Inovação e nos troféus, o crédito vai para quem **fez** a atividade, não para o QA que aprovou.
 - **Testando vale meio ponto.** Nas barras de progresso (cartões de projeto e de sprint, Sprints da equipe, Minhas tarefas) uma atividade em *Testando* conta 50% e uma concluída, 100%. A barra mostra o trecho "em teste" em tom mais claro (`TestingProgressBar`). Cada atividade em *Testando* leva a faixa ou o selo **Parcialmente concluída 50%** (`PartialDoneBadge`) no quadro da sprint, no detalhe da tarefa e em Minhas tarefas.
 - **Abrir e voltar.** Clicar numa atividade do quadro Teste abre o detalhe dela no projeto com o parâmetro `?voltar=/teste` (`src/hooks/useReturnTo.ts`); fechar o detalhe volta para o quadro Teste. Só aceita rotas internas.
 - O QA enxerga as atividades que já passaram pelo teste mesmo sem ser membro do projeto.
@@ -530,8 +530,8 @@ Só o Admin vê a seção **Relatórios automáticos**, hoje em Configurações 
 
 | Relatório | Canal | Conteúdo | Padrão |
 | :-- | :-- | :-- | :-- |
-| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e **Horas das tarefas concluídas**, ex.: "7h 30min") e, por pessoa, quantas concluiu com o tempo e a lista do que está impedido (🚫, com o motivo e há quantos dias), em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". **Atrasadas** não incluem as impedidas nem as do backlog (sem sprint). As atividades em *Testando* saem numa seção à parte, **Aguardando QA**, e não como "em andamento". Tarefa cujo responsável foi desativado fica em **Sem responsável ativo**. O crédito da conclusão vai para quem **fez** (o responsável), não para quem aprovou no teste. | 8h, de segunda a sexta |
-| **Relatório semanal** | WhatsApp, no grupo geral | Um **PDF de acompanhamento do Time Inovação** (A4, nas cores e com a marca da Hubvision), mandado como documento com uma legenda curta. Traz o progresso médio, quantos projetos são acompanhados e quantos avançaram; depois, em *Em andamento*, cada projeto com barra, % e a variação da semana, do mais avançado ao menos; e os que estão em 100% em *Concluídos*. Se o campo **Texto complementar do PDF** do cartão estiver preenchido, ele sai no fim como uma seção de destaques: a 1ª linha (sem ":") vira o título e cada linha "Título: descrição" vira um item; apague depois do envio para não repetir. O % é o da **sprint e das datas do planning vigente** (tarefas dela concluídas; **Testando vale metade**) ou, sem sprint, o do projeto inteiro. Cada projeto mostra também quantas **"N entregas na semana"** houve. Sem lista de tarefas e sem nomes. As consultas não são cortadas nas 1000 linhas que o banco devolve por padrão (leitura paginada). Uma versão em texto (barra de 10 blocos) fica no histórico e serve de reserva. | 17h, sexta |
+| **Resumo diário** | WhatsApp, no privado de cada gestor | Visão geral (concluídas, em andamento, atrasadas e **Horas das tarefas concluídas**, ex.: "7h 30min") e, por pessoa, quantas concluiu com o tempo e a lista do que está impedido (🚫, com o motivo e há quantos dias), em andamento (🔄) e atrasado (⚠️). As concluídas entram só na contagem. Mais de 4 tarefas por lista viram "+N tarefas". **Atrasadas** não incluem as impedidas nem as do backlog (sem sprint). As atividades em *Testando* saem numa seção à parte, **Aguardando QA**, e não como "em andamento". Tarefa cujo responsável foi desativado fica em **Sem responsável ativo**. O crédito da conclusão vai para quem **fez** (o responsável), não para quem aprovou no teste. | 18h, de segunda a sexta |
+| **Relatório semanal** | WhatsApp, no grupo geral | Um **PDF de acompanhamento do Time Inovação** (A4, marca da Hubvision), com uma legenda curta, escrito para quem não é técnico. No topo: entregas da semana, projetos que avançaram e entregas da semana anterior. Depois, **todos os projetos com entrega na semana** (sem movimento, não aparece): uma frase simples, a barra do **projeto inteiro** com o ganho da semana em azul forte, o %, as entregas e o que falta, com a previsão pelo ritmo das últimas 4 semanas (só com entregas em pelo menos 2 delas e até 12 semanas). Projetos sem nada pendente vão para *Tudo entregue*. Demandas internas mostra só as entregas. *Testando* vale metade no %. Sem nomes e sem lista de tarefas. Uma versão em texto fica no histórico e serve de reserva. | 18h, sexta |
 | **Mensagem personalizada** | WhatsApp, no grupo escolhido | O texto digitado no campo **Mensagem** do cartão, do jeito que foi escrito (o WhatsApp aceita `*negrito*` e `_itálico_`). Sai como texto. O botão *Usar o grupo do semanal* copia o grupo do relatório semanal. | 17h, sexta |
 
 Os três começam desligados. Em cada cartão:
@@ -541,15 +541,18 @@ Os três começam desligados. Em cada cartão:
 3. Informe o **webhook do n8n** e o **segredo**, enviado no header `x-sprintflow-secret`.
 4. **Prévia** mostra o conteúdo sem enviar. **Enviar agora** manda na hora, depois de confirmar. **Salvar** grava a configuração.
 
-O resumo diário cobre **dias inteiros**, desde o começo do último dia de envio marcado até o começo de hoje. Na segunda, com envio de segunda a sexta, ele pega sexta, sábado e domingo; se um dia de envio for pulado, o período seguinte o cobre.
+O **resumo diário** conta das **6h às 18h do mesmo dia** e recomeça do zero no dia seguinte; por isso o horário de envio só pode ser 18h ou mais tarde. O que foi concluído fora desse intervalo (desde as 18h do último dia de envio) sai numa linha à parte, sem entrar na soma. A Prévia antes das 18h mostra o dia parcial.
+
+O **relatório semanal** vai de sexta 18h a sexta 18h (o dia e a hora de envio configurados). Depois do fechamento, a tela continua mostrando a semana fechada até segunda às 6h.
 
 Ainda na seção:
 
-- **Projetos no relatório semanal** — marque os projetos externos que entram no semanal. Os demais são internos e ficam de fora.
+- **Projetos no relatório** (semanal) — entram sozinhos todos os projetos com entrega na semana; em *Escolher* dá para esconder algum do grupo (`projects.hide_from_weekly`).
+- **Textos da semana** (semanal) — uma frase por projeto e um texto complementar opcional. *Escrever com a IA* sugere as frases com a IA de "Montar as atividades"; só vai para o PDF o que o Admin salvar. Os textos valem só para aquela semana (`report_settings.weekly_content`); sem frase, o projeto sai só com os números.
 - **Prévia** no semanal mostra o PDF como vai sair, com o botão *Baixar PDF* e a legenda do WhatsApp. O histórico guarda só o texto, não o PDF.
 - **Como ligar no n8n** — passo a passo e exemplo do que chega no webhook.
 - **Resumo para o dono do projeto** — seção própria, descrita adiante.
-- **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhum projeto marcado (ou só com projetos sem tarefas) é pulado, sem mandar nada ao grupo. A mensagem personalizada em branco também é pulada.
+- **Histórico de envios** — cada envio com status *Enviado*, *Falhou* ou *Pulado*. Semanal sem nenhuma entrega na semana é pulado, sem mandar nada ao grupo. A mensagem personalizada em branco também é pulada.
 
 **Resumo diário para o dono do projeto (e-mail).** Para cada projeto o Admin pode ligar um resumo diário por e-mail para uma ou mais pessoas de fora da plataforma (nome e e-mail, os "donos" do projeto, que não precisam ter conta). Dois lugares:
 
@@ -636,7 +639,7 @@ sprintflow-hubvision/
 │   └── sprites/                   # Folha de sprites opcional dos mascotes (fora do git)
 ├── src/
 │   ├── components/
-│   │   ├── dashboard/             # Minhas pendências, Hall da Fama (local)
+│   │   ├── dashboard/             # Minhas pendências, Corrida da Inovação
 │   │   ├── metrics/               # Relatórios automáticos, histórico de envios e resumo do dono do projeto
 │   │   ├── planning/              # Planning semanal: reunião, atividades, datas, planilha
 │   │   ├── projects/              # Resumo para o dono no diálogo Editar projeto
@@ -736,7 +739,9 @@ Colunas que valem conhecer:
 - `projects.project_type` — `standard` (sprints + kanban) ou `log` (diário de atividades).
 - `projects.status` — `active`, `completed` ou `suspended`.
 - `projects.mascot` — mascote escolhido para o projeto (os mascotes estão desligados no código).
-- `projects.in_weekly_report` *(local)* — o projeto entra no relatório semanal.
+- `projects.hide_from_weekly` — esconde o projeto do relatório semanal. Substitui `projects.in_weekly_report`, que não é mais usado.
+- `report_settings.weekly_content` (jsonb) — frases e texto complementar da semana (`week`, `phrases`, `highlights`).
+- `roadmap_items.qa_brief` (jsonb) — respostas do dev para o QA (`what`, `where`, `steps`, `attention` ou `fixed`).
 - `roadmap_items.status`, `priority`, `difficulty_level`, `task_type`, `actual_minutes`, `estimated_minutes`, `due_date`, `assignee_id`, `depends_on_task_id`.
 - `roadmap_items.actual_hours` e `estimated_hours` — as mesmas medidas em horas, preenchidas pelo gatilho `roadmap_item_sync_minutes_trg` (minutos ↔ horas, nos dois sentidos; se a gravação mudar os dois, valem os minutos). **Não remover:** a edge function `team-reports` lê `actual_hours`.
 - `sprints.status` e `sprints.finished_at` — o padrão no banco é `planning`, mas a tela cria a sprint já como `active`.
@@ -824,7 +829,7 @@ O Admin tem acesso total a `projects`, `project_members`, `sprints`, `roadmap_it
 | :-- | :-- | :-- | :-: |
 | `admin-users` | Tela Usuários | Lista contas, **cria conta já confirmada (`create_user`)**, troca perfil, ativa/desativa e exclui. Exige Admin. | sim |
 | `dev-tasks-sync` | Assistente de IA, `POST` com `x-api-key` | Cria ou atualiza tarefas em lote num projeto. | não |
-| `team-reports` | pg_cron de hora em hora (minuto 2, espera de até 120 s), e a tela Disparos | Monta o resumo diário, o semanal (PDF) ou a mensagem personalizada, entrega ao webhook do n8n e registra o envio. Modos `cron`, `preview` (a **Prévia**: monta sem enviar) e `send` (enviar agora). | não |
+| `team-reports` | pg_cron de hora em hora (minuto 2, espera de até 120 s), e a tela Disparos | Monta o resumo diário, o semanal (PDF) ou a mensagem personalizada, entrega ao webhook do n8n e registra o envio. Modos `cron`, `preview` (a **Prévia**: monta sem enviar), `send` (enviar agora), `weekly_content` (projetos e textos da semana) e `weekly_phrases` (frases sugeridas pela IA). | não |
 | `project-owner-reports` | pg_cron de hora em hora (minuto 7), e o cartão do projeto / tela Disparos (Admin) | Monta o e-mail diário de cada dono de projeto (só projetos ligados e com movimento) e entrega ao webhook do n8n dos avisos (`kind: sprintflow_project_owner_report`), registrando em `project_owner_report_runs`. Modos `cron`, `preview` e `test`. | não |
 | `auth-email-hook` | Supabase Auth | Monta os e-mails de cadastro, convite, link mágico, recuperação e troca de e-mail e os põe na fila. | não |
 | `planning-transcribe` | pg_cron a cada minuto (só com a IA ligada e pedaço na fila) e a tela Planning (Admin) | Pega os pedaços de áudio da fila (`claim_audio_chunks`), manda para a IA configurada (OpenAI / Gemini / compatível), guarda o texto com o horário da reunião, apaga o arquivo e, com todos prontos, grava **uma parte nova da transcrição do projeto** (`finish_recording_if_ready`). No Gemini Transcribe manda `audioTranscriptionConfig` (pt-BR + vocabulário com projetos e pessoas ativos) e, se a API recusar (400), tenta de novo só com o áudio. Modos `cron`, `run` (Transcrever agora) e `test` (Testar conexão, devolve a lista de modelos). | não |
@@ -905,6 +910,8 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 ---
 
 ### Anexo — em andamento
+
+- **Disparos revistos, perguntas do Teste e Corrida da Inovação** (migrations `20270103000000_semanal_e_teste.sql` e `20270104000000_teste_respostas_obrigatorias.sql`, rollbacks em `supabase/rollbacks/`; **republicar `team-reports` e `dev-tasks-sync`**). A `20270103000000` foi aplicada e as duas funções publicadas em 15/12/2026; o site e a `20270104000000` ainda não. Ordem obrigatória: 1) migration `20270103000000` (só acrescenta colunas e o campo em `list_qa_tasks`); 2) as duas funções; 3) o site; 4) só então a `20270104000000`, a trava que recusa *Testando* sem as 4 respostas, inclusive pelo `dev-tasks-sync` (campo `qa_brief`). Se a trava entrar antes do site, ninguém consegue enviar para teste. Janelas de tempo e cálculo em `supabase/functions/team-reports/format.ts`; frases em `ai.ts` e `phrases.ts`; tela em `WeeklyTextsEditor.tsx`; perguntas em `src/lib/qa-brief.ts` e `SendToTestDialog.tsx`. A pista da corrida usa pontos de 1 pixel (`TRACK_PIXEL`) e ficou com metade da altura.
 
 - **Corrida da temporada, etapa 1** (migration `20270102000000_corrida_temporada.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). Migration já aplicada em 15/12/2026: ela só recria `hall_of_fame_data`, que passa a usar a data de conclusão e a trazer prazo, resultado do teste e quem testou. Regras em `src/lib/season-race.ts` (testes em `season-race.test.ts`), telas em `src/components/race/`. Próximas etapas: ultrapassagem e missão do time; títulos de qualidade; nível, medalhas e pódio gravados.
 

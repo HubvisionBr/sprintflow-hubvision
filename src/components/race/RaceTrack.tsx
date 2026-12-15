@@ -3,11 +3,13 @@ import type { Profile } from "@/hooks/useProfiles";
 import { cn } from "@/lib/utils";
 import type { Racer } from "@/lib/season-race";
 import { racerName, useSprites } from "./racers";
-import { PIXEL, usePixelStage, type Draw } from "./usePixelStage";
+import { usePixelStage, type Draw } from "./usePixelStage";
 
+/** A pista usa pontos pequenos para ocupar metade da altura: 6 corredores cabem em 300 pixels. */
+const TRACK_PIXEL = 1;
 const TOP = 58;
 /** No celular sobra pouca largura: raias mais altas, para um não cobrir o outro. */
-const isNarrow = (width: number) => width > 0 && width < 260;
+const isNarrow = (width: number) => width > 0 && width < 520;
 const laneOf = (width: number) => (isNarrow(width) ? 50 : 35);
 
 /** Número "sorteado", mas sempre igual para o mesmo lugar do cenário. */
@@ -132,7 +134,8 @@ export function RaceTrack({
       }
 
     // Corredores
-    const start = isNarrow(W) ? 64 : 98;
+    // Espaço das etiquetas com nome e pontos, à esquerda.
+    const start = isNarrow(W) ? 134 : 208;
     const place = (points: number) => start + ((W - start - 46) * points) / Math.max(200, best * 1.2);
     order.forEach((r, i) => {
       const goal = r.points;
@@ -176,12 +179,12 @@ export function RaceTrack({
     });
   };
 
-  const { boxRef, canvasRef, canvasStyle, width, height } = usePixelStage(heightFor, draw);
+  const { boxRef, canvasRef, canvasStyle, width, height } = usePixelStage(heightFor, draw, TRACK_PIXEL);
   const narrow = isNarrow(width);
   const lane = laneOf(width);
 
   return (
-    <div ref={boxRef} className="relative overflow-hidden rounded-xl" style={{ height: height * PIXEL }}>
+    <div ref={boxRef} className="relative overflow-hidden rounded-xl" style={{ height: height * TRACK_PIXEL }}>
       <canvas ref={canvasRef} style={canvasStyle} className="block max-w-none" aria-hidden="true" />
       <ul aria-label="Posições na corrida">
         {order.map((r, i) => {
@@ -189,7 +192,7 @@ export function RaceTrack({
           return (
             <li
               key={r.id}
-              style={{ top: (TOP + i * lane + lane / 2) * PIXEL }}
+              style={{ top: (TOP + i * lane + lane / 2) * TRACK_PIXEL }}
               className="absolute left-1.5 -translate-y-1/2"
             >
               <button

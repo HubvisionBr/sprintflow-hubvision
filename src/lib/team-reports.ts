@@ -27,13 +27,13 @@ export const reportMeta: Record<ReportType, { title: string; channel: string; de
     title: "Resumo diário",
     channel: "WhatsApp privado",
     description:
-      "Para os gestores, no privado de cada um: o que cada pessoa concluiu desde o último envio (dias inteiros) e as horas das tarefas concluídas, o que está em andamento, impedido ou atrasado e o que aguarda o QA.",
+      "Para os gestores, no privado de cada um: o que cada pessoa concluiu hoje, das 06h às 18h, com as horas, e o que está em andamento, impedido, atrasado ou com o QA. No dia seguinte a conta recomeça do zero.",
   },
   weekly: {
     title: "Relatório semanal",
     channel: "WhatsApp · grupo",
     description:
-      "PDF de acompanhamento do Time Inovação: progresso (%) da sprint da semana de cada projeto marcado abaixo (Testando vale metade) e as entregas da semana, para o grupo geral.",
+      "PDF do Time Inovação para o grupo geral: todo projeto com entrega na semana, quanto avançou e quanto falta. A semana vai de um envio ao outro (sexta 18h a sexta 18h). Quem não andou não aparece.",
   },
   custom: {
     title: "Mensagem personalizada",
@@ -48,8 +48,18 @@ export const reportOrder: ReportType[] = ["daily", "weekly", "custom"];
 
 export const weekdayShort = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
+/** Textos do PDF semanal: uma frase por projeto e o complemento, só para a semana indicada. */
+export type WeeklyTexts = {
+  week: string;
+  label: string;
+  highlights: string;
+  projects: { id: string; name: string; deliveries: number; phrase: string }[];
+};
+
 /** Chama a edge function e traz a mensagem de erro dela (não só "non-2xx status code"). */
-export async function invokeTeamReports<T>(body: { mode: "preview" | "send"; type: ReportType }): Promise<T> {
+export async function invokeTeamReports<T>(
+  body: { mode: "preview" | "send"; type: ReportType } | { mode: "weekly_content" | "weekly_phrases" }
+): Promise<T> {
   const { data, error } = await supabase.functions.invoke("team-reports", { body });
   if (error) {
     if (error instanceof FunctionsHttpError) {

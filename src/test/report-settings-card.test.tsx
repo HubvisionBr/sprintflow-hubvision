@@ -16,6 +16,7 @@ const daily: ReportSettings = {
   webhook_url: null,
   webhook_secret: null,
   message_text: null,
+  weekly_content: null,
   updated_at: "2026-11-04T00:00:00Z",
   updated_by: null,
 };

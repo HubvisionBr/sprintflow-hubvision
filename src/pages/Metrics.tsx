@@ -142,10 +142,9 @@ export default function Metrics() {
   const { data: projects = [] } = useQuery({
     queryKey: ["report-projects"],
     queryFn: async () => {
-      // "*" em vez das colunas nomeadas: funciona mesmo num banco sem in_weekly_report.
       const { data, error } = await supabase.from("projects").select("*").order("name");
       if (error) throw error;
-      return (data ?? []).map((p) => ({ ...p, in_weekly_report: !!p.in_weekly_report })) as { id: string; name: string }[];
+      return data ?? [];
     },
   });
 

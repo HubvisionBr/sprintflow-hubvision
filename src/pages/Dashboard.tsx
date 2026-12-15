@@ -1085,7 +1085,7 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              {/* Hall da Fama: logo acima dos Fixados (abre e fecha no próprio card). */}
+              {/* Corrida da Inovação: logo acima dos Fixados (abre e fecha no próprio card). */}
               {pendingOpen && <MyPendingTasks />}
 
               <HallOfFame />

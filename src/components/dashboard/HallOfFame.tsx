@@ -35,14 +35,14 @@ function endsIn(end: Date) {
 }
 
 /**
- * Hall da Fama da tela inicial: a Corrida da temporada. As entregas do mês, de todos os
+ * Corrida da Inovação, na tela inicial. As entregas do mês, de todos os
  * projetos, viram pontos, e os pontos movem os personagens na pista. O pódio mostra a parcial e,
  * na primeira semana do mês, a festa de quem venceu o mês que fechou.
  */
 export function HallOfFame() {
   const { user } = useAuth();
   const profiles = useProfileIndex();
-  // Sempre começa recolhido: a tela inicial abre direto nos projetos, e o Hall abre num clique.
+  // Sempre começa recolhido: a tela inicial abre direto nos projetos, e a corrida abre num clique.
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -55,7 +55,7 @@ export function HallOfFame() {
     refetchInterval: open ? 60_000 : false,
   });
 
-  // Quem não é admin não enxerga todos os perfis; o Hall traz nome e foto de quem aparece nele.
+  // Quem não é admin não enxerga todos os perfis; a corrida traz nome e foto de quem aparece nele.
   const hallPeople = useMemo(() => new Map((data?.people ?? []).map((p) => [p.id, p as Profile])), [data]);
   const profileOf = (id: string): Profile | undefined => profiles.get(id) ?? hallPeople.get(id);
   const nameOf = (id: string) => (id === user?.id ? "Você" : racerName(profileOf(id)));
@@ -88,9 +88,9 @@ export function HallOfFame() {
             <div className="min-w-0">
               <h2 className="flex flex-wrap items-center gap-2 font-display text-lg font-bold tracking-tight">
                 <Crown className="h-5 w-5 text-primary" />
-                <span className={headerText}>Hall da Fama</span>
+                <span className={headerText}>Corrida da Inovação</span>
                 <span className="rounded-full bg-background/80 px-2 py-0.5 text-xs font-semibold text-primary">
-                  Corrida de {month}
+                  {month.charAt(0).toUpperCase() + month.slice(1)}
                 </span>
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -123,7 +123,7 @@ export function HallOfFame() {
               variant="ghost"
               size="icon"
               className="-mr-1 h-8 w-8 shrink-0 text-muted-foreground hover:bg-primary/10 hover:text-primary"
-              aria-label={open ? "Recolher Hall da Fama" : "Expandir Hall da Fama"}
+              aria-label={open ? "Recolher a Corrida da Inovação" : "Expandir a Corrida da Inovação"}
               title={open ? "Recolher" : "Expandir"}
             >
               <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} />

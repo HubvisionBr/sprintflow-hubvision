@@ -8,6 +8,8 @@ import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { PersonFilterSelect } from "@/components/PersonFilterSelect";
 import { UserAvatar } from "@/components/UserAvatar";
+import { QaBriefView } from "@/components/qa/QaBriefView";
+import { qaAnswers, readQaBrief } from "@/lib/qa-brief";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -306,6 +308,16 @@ export default function QaPage() {
         <p className="mt-2 rounded-md bg-destructive/5 px-2 py-1.5 text-xs text-destructive">
           Motivo: {t.qa_last_reject_reason}
         </p>
+      )}
+      {t.qa_column !== "approved" && qaAnswers(readQaBrief(t.qa_brief)).length > 0 && (
+        <details
+          className="mt-2 rounded-md bg-muted/50 px-2 py-1.5 text-xs"
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <summary className="cursor-pointer font-medium text-primary">Como testar</summary>
+          <QaBriefView brief={readQaBrief(t.qa_brief)} className="mt-2" />
+        </details>
       )}
       {!t.can_open && (
         <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground" title="Você não participa deste projeto: só leitura">

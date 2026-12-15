@@ -26,7 +26,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  *       "actual_minutes": number,     // minutos inteiros; obrigatório se status = "done"
  *       "estimated_hours": number,    // ainda aceito (formato antigo)
  *       "actual_hours": number,       // ainda aceito (formato antigo)
- *       "assignee_email": "..."       // opcional
+ *       "assignee_email": "...",      // opcional
+ *       "qa_brief": {                 // obrigatório ao passar para "testing" (mín. 10 letras cada)
+ *         "what": "o que foi feito",
+ *         "where": "onde testar (tela, relatório ou link)",
+ *         "steps": "passo a passo e o que deve acontecer",
+ *         "attention": "o que merece atenção",
+ *         "fixed": "o que foi corrigido (no lugar de attention, se já foi reprovada)"
+ *       }
  *     }
  *   ]
  * }
@@ -65,7 +72,18 @@ type TaskInput = {
   estimated_minutes?: number;
   actual_minutes?: number;
   assignee_email?: string;
+  qa_brief?: Record<string, unknown>;
 };
+
+const BRIEF_KEYS = ["what", "where", "steps", "attention", "fixed"];
+
+/** Respostas para o QA: só os campos conhecidos, em texto. undefined = não veio. */
+function briefField(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const entries = BRIEF_KEYS.filter((k) => typeof raw[k] === "string").map((k) => [k, (raw[k] as string).trim().slice(0, 2000)]);
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
 
 /** Minutos inteiros válidos (>= 0) ou undefined se não veio / não é número. */
 function minutesField(value: unknown): number | undefined {
@@ -240,6 +258,7 @@ Deno.serve(async (req) => {
 
     const actualMinutes = minutesField(task.actual_minutes);
     const estimatedMinutes = minutesField(task.estimated_minutes);
+    const qaBrief = briefField(task.qa_brief);
     const hasSpentTime = (actualMinutes ?? 0) > 0 || (task.actual_hours != null && task.actual_hours > 0);
 
     if (transitioningToDone && !hasSpentTime) {
@@ -267,6 +286,7 @@ Deno.serve(async (req) => {
       else if (task.estimated_hours !== undefined) patch.estimated_hours = task.estimated_hours;
       if (actualMinutes !== undefined) patch.actual_minutes = actualMinutes;
       else if (task.actual_hours !== undefined) patch.actual_hours = task.actual_hours;
+      if (qaBrief) patch.qa_brief = qaBrief;
       if (resolvedSprint) patch.sprint_id = resolvedSprint.id;
       if (assignee_id !== undefined) patch.assignee_id = assignee_id;
 
@@ -298,6 +318,7 @@ Deno.serve(async (req) => {
           sprint_id: resolvedSprint?.id ?? null,
           user_id: authorProfile.id,
           assignee_id: assignee_id ?? null,
+          ...(qaBrief ? { qa_brief: qaBrief } : {}),
         })
         .select("*")
         .single();

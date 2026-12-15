@@ -323,6 +323,7 @@ export type Database = {
           created_at: string
           description: string | null
           id: string
+          hide_from_weekly: boolean
           in_weekly_report: boolean
           mascot: number | null
           name: string
@@ -336,6 +337,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          hide_from_weekly?: boolean
           in_weekly_report?: boolean
           mascot?: number | null
           name: string
@@ -349,6 +351,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          hide_from_weekly?: boolean
           in_weekly_report?: boolean
           mascot?: number | null
           name?: string
@@ -420,6 +423,7 @@ export type Database = {
         Row: {
           enabled: boolean
           message_text: string | null
+          weekly_content: Json | null
           recipients: string[]
           report_type: string
           send_hour: number
@@ -433,6 +437,7 @@ export type Database = {
         Insert: {
           enabled?: boolean
           message_text?: string | null
+          weekly_content?: Json | null
           recipients?: string[]
           report_type: string
           send_hour: number
@@ -446,6 +451,7 @@ export type Database = {
         Update: {
           enabled?: boolean
           message_text?: string | null
+          weekly_content?: Json | null
           recipients?: string[]
           report_type?: string
           send_hour?: number
@@ -533,6 +539,7 @@ export type Database = {
           qa_last_rejected_by: string | null
           qa_approved_at: string | null
           qa_approved_by: string | null
+          qa_brief: Json | null
           title: string
           updated_at: string
           user_id: string
@@ -573,6 +580,7 @@ export type Database = {
           qa_last_rejected_by?: string | null
           qa_approved_at?: string | null
           qa_approved_by?: string | null
+          qa_brief?: Json | null
           title: string
           updated_at?: string
           user_id: string
@@ -613,6 +621,7 @@ export type Database = {
           qa_last_rejected_by?: string | null
           qa_approved_at?: string | null
           qa_approved_by?: string | null
+          qa_brief?: Json | null
           title?: string
           updated_at?: string
           user_id?: string

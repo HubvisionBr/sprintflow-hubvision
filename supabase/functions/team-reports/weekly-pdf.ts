@@ -1,5 +1,4 @@
 import {
-  LineCapStyle,
   PDFDocument,
   rgb,
   type PDFFont,
@@ -9,23 +8,23 @@ import {
 } from "npm:pdf-lib@1.17.1";
 import fontkit from "npm:@pdf-lib/fontkit@1.1.1";
 import * as assets from "./pdf-assets.ts";
-import { fmtDate, fmtDateTime, local, plural } from "./format.ts";
+import { fmtDate, fmtDateTime, local, outlook, plural, type WeeklyProject } from "./format.ts";
 
 /**
- * PDF do relatório semanal de acompanhamento do Time Inovação (vai para o grupo geral).
+ * PDF do relatório semanal de acompanhamento do Time Inovação (vai para o grupo geral, com
+ * muita gente que não é da área técnica: pouco texto, sem termos técnicos).
  * Cores e marca da Hubvision: faixa azul-marinho no topo, destaques em azul, corpo claro
- * para ler bem no celular. Mostra o progresso (%) da sprint da semana de cada projeto
- * marcado (Testando vale metade, como no app) e quantas entregas houve na semana.
+ * para ler bem no celular.
  *
- *   1ª página: faixa com Time Inovação + semana, três números (progresso médio, projetos
- *              acompanhados, entregas na semana), depois "Em andamento" e "Concluídos".
- *              Projetos marcados sem sprint na semana aparecem só pelo nome, numa nota.
+ *   1ª página: faixa com Time Inovação + semana, três números (entregas na semana, projetos
+ *              que avançaram, entregas da semana anterior) e os projetos, do que mais andou
+ *              para o que menos andou. Cada um traz a frase revisada, o avanço do projeto
+ *              inteiro (a parte forte da barra é o que andou na semana) e o que falta.
+ *              Quem andou sem entregar nada aparece só pelo nome, numa nota.
  *   Demais:    faixa curta e a continuação da lista.
- *   Por último, se houver: "Principais entregas", o texto complementar digitado na tela
- *   Métricas (cada linha "Título: descrição" vira um item).
+ *   Por último, se houver: o texto complementar revisado na tela Disparos (cada linha
+ *   "Título: descrição" vira um item).
  */
-
-export type WeeklyPdfProject = { name: string; pct: number; deliveries: number; sentToTest?: number };
 
 export type WeeklyPdfInput = {
   periodStart: Date;
@@ -33,10 +32,12 @@ export type WeeklyPdfInput = {
   generatedAt: Date;
   /** Número da semana no ano (ISO), para "Semana 45". */
   weekNumber?: number | null;
-  projects: WeeklyPdfProject[];
-  /** Projetos marcados sem sprint no período: fora do %, só o nome. */
-  withoutSprint?: string[];
-  /** Texto complementar (report_settings.message_text do semanal), opcional. */
+  projects: WeeklyProject[];
+  /** Andaram na semana, mas sem entrega: só o nome. */
+  inProgress?: string[];
+  /** Entregas da semana anterior, para comparar. */
+  previousDeliveries: number;
+  /** Texto complementar da semana, opcional. */
   highlights?: string | null;
 };
 
@@ -75,7 +76,7 @@ const C = {
   navy: hex("#060A18"),
   blue: hex("#2563FF"),
   blueLight: hex("#5B8CFF"),
-  blueSoft: hex("#E6EDFF"),
+  blueDone: hex("#A9C1FF"),
   paper: hex("#F3F5FA"),
   white: hex("#FFFFFF"),
   ink: hex("#0B1330"),
@@ -112,10 +113,12 @@ const FOOTER_H = 34;
 const BODY_END = H - FOOTER_H - 22;
 
 const SECTION_H = 34;
-const ROW_H = 48;
 const ROW_GAP = 6;
-const CHIP_H = 26;
-const CHIP_GAP = 8;
+const ROW_PAD = 16;
+const ROW_SIDE = 92; // coluna da direita: % e entregas
+const ROW_TEXT_W = CONTENT_W - ROW_PAD * 2 - ROW_SIDE - 14;
+const PHRASE_SIZE = 10.5;
+const PHRASE_LH = 14;
 const HL_TITLE = 12; // título do item
 const HL_SIZE = 10.5; // descrição
 const HL_LH = 14;
@@ -126,19 +129,15 @@ const NOTE_LH = 13;
 
 export type Block =
   | { kind: "section"; title: string; note: string; h: number }
-  | { kind: "row"; project: WeeklyPdfProject; h: number }
-  | { kind: "chips"; projects: WeeklyPdfProject[]; h: number }
+  | { kind: "row"; project: WeeklyProject; phrase: string[]; h: number }
   | { kind: "highlight"; title: string; lines: string[]; h: number }
   | { kind: "note"; lines: string[]; h: number }
   | { kind: "empty"; h: number };
 
-/** Em andamento: do mais avançado para o menos. Concluídos: em ordem alfabética. */
-export function splitProjects(projects: WeeklyPdfProject[]) {
-  const open = projects
-    .filter((p) => p.pct < 100)
-    .sort((a, b) => b.pct - a.pct || a.name.localeCompare(b.name, "pt-BR"));
-  const done = projects.filter((p) => p.pct >= 100).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  return { open, done };
+/** Projetos sem nada pendente ficam à parte; a ordem (quem mais entregou primeiro) já vem pronta. */
+export function splitProjects(projects: WeeklyProject[]) {
+  const finished = (p: WeeklyProject) => !p.isLog && p.remaining === 0;
+  return { open: projects.filter((p) => !finished(p)), done: projects.filter(finished) };
 }
 
 /** Distribui os blocos nas páginas; um título de seção nunca fica sozinho no pé da página. */
@@ -178,20 +177,19 @@ export async function renderWeeklyPdf(input: WeeklyPdfInput): Promise<Uint8Array
   const { open, done } = splitProjects(input.projects);
   const blocks: Block[] = [];
   if (!input.projects.length) blocks.push({ kind: "empty", h: 80 });
-  if (open.length) {
-    blocks.push({ kind: "section", title: "EM ANDAMENTO", note: "entregas na semana · Testando vale metade", h: SECTION_H });
-    open.forEach((p) => blocks.push({ kind: "row", project: p, h: ROW_H + ROW_GAP }));
-  }
-  if (done.length) {
-    blocks.push({ kind: "section", title: "CONCLUÍDOS", note: "100% das tarefas prontas", h: SECTION_H + 6 });
-    for (const line of chipLines(done, f)) {
-      blocks.push({ kind: "chips", projects: line, h: CHIP_H + CHIP_GAP });
+  const addRows = (title: string, note: string, list: WeeklyProject[]) => {
+    if (!list.length) return;
+    blocks.push({ kind: "section", title, note, h: SECTION_H + (blocks.length ? 8 : 0) });
+    for (const p of list) {
+      const phrase = p.phrase ? wrap(p.phrase, f.body, PHRASE_SIZE, ROW_TEXT_W).slice(0, 3) : [];
+      blocks.push({ kind: "row", project: p, phrase, h: rowHeight(p, phrase) + ROW_GAP });
     }
-  }
+  };
+  addRows("PROJETOS EM ANDAMENTO", "azul forte: o que avançou nesta semana", open);
+  addRows("TUDO ENTREGUE", "nada pendente no que foi planejado", done);
 
-  const without = [...(input.withoutSprint ?? [])].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  if (without.length) {
-    const lines = wrap(`Sem sprint na semana: ${without.join(", ")}`, f.body, NOTE_SIZE, CONTENT_W);
+  if (input.inProgress?.length) {
+    const lines = wrap(`Também em andamento: ${input.inProgress.join(", ")}`, f.body, NOTE_SIZE, CONTENT_W);
     blocks.push({ kind: "note", lines, h: 14 + lines.length * NOTE_LH });
   }
 
@@ -217,7 +215,7 @@ export async function renderWeeklyPdf(input: WeeklyPdfInput): Promise<Uint8Array
     let y: number;
     if (i === 0) {
       hero(page, f, logo, periodLabel, year, input.weekNumber ?? null);
-      stats(page, f, input.projects);
+      stats(page, f, input.projects, input.previousDeliveries);
       y = FIRST_BODY;
     } else {
       smallHero(page, f, logo, periodLabel);
@@ -225,8 +223,7 @@ export async function renderWeeklyPdf(input: WeeklyPdfInput): Promise<Uint8Array
     }
     for (const b of list) {
       if (b.kind === "section") section(page, f, b.title, b.note, y + (b.h - SECTION_H));
-      else if (b.kind === "row") row(page, f, b.project, y);
-      else if (b.kind === "chips") chips(page, f, b.projects, y);
+      else if (b.kind === "row") row(page, f, b.project, b.phrase, y, b.h - ROW_GAP);
       else if (b.kind === "highlight") highlight(page, f, b.title, b.lines, y, b.h - ROW_GAP);
       else if (b.kind === "note") note(page, f, b.lines, y);
       else emptyState(page, f, y);
@@ -305,35 +302,21 @@ function footer(page: PDFPage, f: Fonts, generated: string, pageLabel: string | 
 // Números da semana
 // ------------------------------------------------------------
 
-function stats(page: PDFPage, f: Fonts, projects: WeeklyPdfProject[]) {
+function stats(page: PDFPage, f: Fonts, projects: WeeklyProject[], previousDeliveries: number) {
   const gap = 12;
   const w = (CONTENT_W - gap * 2) / 3;
-  const avg = projects.length ? Math.round(projects.reduce((s, p) => s + p.pct, 0) / projects.length) : 0;
-  const deliveries = projects.reduce((s, p) => s + p.deliveries, 0);
   const cy = STATS_TOP + STATS_H / 2;
-
-  const box = (i: number) => {
+  const deliveries = projects.reduce((s, p) => s + p.deliveries, 0);
+  const boxes: [number, string[], RGB][] = [
+    [deliveries, ["ENTREGAS", "NA SEMANA"], C.blue],
+    [projects.length, projects.length === 1 ? ["PROJETO", "AVANÇOU"] : ["PROJETOS", "AVANÇARAM"], C.ink],
+    [previousDeliveries, ["ENTREGAS NA", "SEMANA ANTERIOR"], C.inkMuted],
+  ];
+  boxes.forEach(([n, lines, color], i) => {
     const x = M + i * (w + gap);
     roundRect(page, x, STATS_TOP, w, STATS_H, 12, { color: C.white, borderColor: C.line, borderWidth: 0.7 });
-    return x;
-  };
-
-  // 1. Progresso médio, com anel
-  let x = box(0);
-  const r = 24;
-  const dcx = x + 18 + r;
-  donut(page, dcx, cy, r, avg);
-  const v = `${avg}%`;
-  page.drawText(v, { x: dcx - f.display.widthOfTextAtSize(v, 15) / 2, y: H - cy - 5.2, size: 15, font: f.display, color: C.ink });
-  label(page, f, ["PROGRESSO", "MÉDIO"], dcx + r + 14, cy);
-
-  // 2. Projetos acompanhados
-  x = box(1);
-  bigNumber(page, f, String(projects.length), ["PROJETOS", "ACOMPANHADOS"], x, cy, C.ink);
-
-  // 3. Entregas na semana (tarefas que chegaram em Concluído no período)
-  x = box(2);
-  bigNumber(page, f, String(deliveries), ["ENTREGAS", "NA SEMANA"], x, cy, deliveries > 0 ? C.blue : C.ink);
+    bigNumber(page, f, String(n), lines, x, cy, color);
+  });
 }
 
 function bigNumber(page: PDFPage, f: Fonts, n: string, lines: string[], x: number, cy: number, color: RGB) {
@@ -348,28 +331,6 @@ function label(page: PDFPage, f: Fonts, lines: string[], x: number, cy: number) 
   lines.forEach((t, i) => spaced(page, t, x, H - (top + i * lh) - 3, f.bodyBold, 8.5, 1, C.inkMuted));
 }
 
-function donut(page: PDFPage, cx: number, cy: number, r: number, pct: number) {
-  const stroke = 6;
-  page.drawCircle({ x: cx, y: H - cy, size: r, borderColor: C.track, borderWidth: stroke });
-  const p = Math.max(0, Math.min(100, pct));
-  if (p <= 0) return;
-  if (p >= 100) {
-    page.drawCircle({ x: cx, y: H - cy, size: r, borderColor: C.blue, borderWidth: stroke });
-    return;
-  }
-  // Arco no sentido horário a partir do topo (coordenadas do SVG: y para baixo, origem em cx-r, cy-r).
-  const a = (p / 100) * Math.PI * 2;
-  const ex = r + r * Math.sin(a);
-  const ey = r - r * Math.cos(a);
-  page.drawSvgPath(`M ${r} 0 A ${r} ${r} 0 ${p > 50 ? 1 : 0} 1 ${ex} ${ey}`, {
-    x: cx - r,
-    y: H - (cy - r),
-    borderColor: C.blue,
-    borderWidth: stroke,
-    borderLineCap: LineCapStyle.Round,
-  });
-}
-
 // ------------------------------------------------------------
 // Lista de projetos
 // ------------------------------------------------------------
@@ -380,89 +341,54 @@ function section(page: PDFPage, f: Fonts, title: string, note: string, top: numb
   page.drawText(note, { x: W - M - f.body.widthOfTextAtSize(note, 9), y: H - top - 15, size: 9, font: f.body, color: C.inkMuted });
 }
 
-function row(page: PDFPage, f: Fonts, p: WeeklyPdfProject, top: number) {
-  roundRect(page, M, top, CONTENT_W, ROW_H, 10, { color: C.white, borderColor: C.line, borderWidth: 0.7 });
-  const pad = 16;
-  const pctCol = 52; // % alinhado à direita
-  const right = pctCol + 10 + 84; // % + pílula das entregas
-  const leftW = CONTENT_W - pad * 2 - right - 10;
+const rowHeight = (p: WeeklyProject, phrase: string[]) =>
+  (p.isLog ? (phrase.length ? 32 : 46) : 63) + (phrase.length ? phrase.length * PHRASE_LH + 3 : 0);
 
-  page.drawText(truncate(p.name, f.bodyBold, 12.5, leftW), { x: M + pad, y: H - top - 19.5, size: 12.5, font: f.bodyBold, color: C.ink });
+function row(page: PDFPage, f: Fonts, p: WeeklyProject, phrase: string[], top: number, h: number) {
+  roundRect(page, M, top, CONTENT_W, h, 10, { color: C.white, borderColor: C.line, borderWidth: 0.7 });
+  const x = M + ROW_PAD;
+  const right = M + CONTENT_W - ROW_PAD;
+  const alignRight = (text: string, font: PDFFont, size: number, y: number, color: RGB) =>
+    page.drawText(text, { x: right - font.widthOfTextAtSize(text, size), y: H - y, size, font, color });
 
-  // Barra
-  const barTop = top + 28;
-  roundRect(page, M + pad, barTop, leftW, 7, 3.5, { color: C.track });
-  const fill = (leftW * Math.max(0, Math.min(100, p.pct))) / 100;
-  if (fill > 0) roundRect(page, M + pad, barTop, fill, 7, 3.5, { color: C.blue });
+  let y = top + 21;
+  page.drawText(truncate(p.name, f.bodyBold, 13, ROW_TEXT_W), { x, y: H - y, size: 13, font: f.bodyBold, color: C.ink });
+  for (const line of phrase) {
+    y += PHRASE_LH + (line === phrase[0] ? 3 : 0);
+    page.drawText(line, { x, y: H - y, size: PHRASE_SIZE, font: f.body, color: C.inkMuted });
+  }
 
-  // % à direita
-  const rx = M + CONTENT_W - pad;
-  const pctText = `${p.pct}%`;
-  const ps = 26;
-  page.drawText(pctText, {
-    x: rx - f.display.widthOfTextAtSize(pctText, ps),
-    y: H - top - ROW_H / 2 - ps * 0.34,
-    size: ps,
-    font: f.display,
-    color: C.ink,
+  const delivered = plural(p.deliveries, "entrega", "entregas");
+  if (p.isLog) {
+    if (!phrase.length) page.drawText(outlook(p), { x, y: H - (y + 14), size: 9.5, font: f.body, color: C.inkMuted });
+    alignRight(delivered, f.bodyBold, 12, top + h / 2 + 4, C.blue);
+    return;
+  }
+
+  // Barra do projeto inteiro: azul claro é o que já estava pronto; azul forte, o da semana.
+  const barTop = y + 10;
+  const at = (pct: number) => (ROW_TEXT_W * Math.max(0, Math.min(100, pct))) / 100;
+  roundRect(page, x, barTop, ROW_TEXT_W, 7, 3.5, { color: C.track });
+  if (p.pct > 0) roundRect(page, x, barTop, Math.max(7, at(p.pct)), 7, 3.5, { color: C.blue });
+  if (p.pctBefore > 0 && p.pctBefore < p.pct) {
+    const w = at(p.pctBefore);
+    roundRect(page, x, barTop, w, 7, 3.5, { color: C.blueDone });
+    // Emenda reta entre as duas partes.
+    if (w > 7) page.drawRectangle({ x: x + w - 3.5, y: H - barTop - 7, width: 3.5, height: 7, color: C.blueDone });
+  } else if (p.pctBefore >= p.pct) {
+    roundRect(page, x, barTop, Math.max(7, at(p.pct)), 7, 3.5, { color: C.blueDone });
+  }
+  page.drawText(truncate(outlook(p), f.body, 9.5, ROW_TEXT_W), {
+    x,
+    y: H - barTop - 20,
+    size: 9.5,
+    font: f.body,
+    color: C.inkMuted,
   });
 
-  // Entregas na semana, em pílula (alinhada à esquerda da coluna do %)
-  const up = p.deliveries > 0;
-  const dText = up ? plural(p.deliveries, "entrega", "entregas") : "sem entregas";
-  const ds = 9.5;
-  const arrow = 0;
-  const pillW = f.bodyBold.widthOfTextAtSize(dText, ds) + 16 + arrow;
-  const pillH = 18;
-  const px = rx - pctCol - 10 - pillW;
-  const py = top + (ROW_H - pillH) / 2;
-  roundRect(page, px, py, pillW, pillH, pillH / 2, { color: up ? C.blueSoft : C.track });
-  page.drawText(dText, {
-    x: px + 8 + arrow,
-    y: H - py - pillH / 2 - ds * 0.34,
-    size: ds,
-    font: f.bodyBold,
-    color: up ? C.blue : C.inkMuted,
-  });
-}
-
-const chipText = (p: WeeklyPdfProject, f: Fonts) => truncate(p.name, f.bodyBold, 11, CONTENT_W - 60);
-const chipWidth = (p: WeeklyPdfProject, f: Fonts) => f.bodyBold.widthOfTextAtSize(chipText(p, f), 11) + 42;
-
-function chipLines(projects: WeeklyPdfProject[], f: Fonts) {
-  const lines: WeeklyPdfProject[][] = [[]];
-  let used = 0;
-  for (const p of projects) {
-    const w = chipWidth(p, f);
-    if (used && used + w > CONTENT_W) {
-      lines.push([]);
-      used = 0;
-    }
-    lines[lines.length - 1].push(p);
-    used += w + CHIP_GAP;
-  }
-  return lines;
-}
-
-function chips(page: PDFPage, f: Fonts, list: WeeklyPdfProject[], top: number) {
-  let x = M;
-  for (const p of list) {
-    const w = chipWidth(p, f);
-    roundRect(page, x, top, w, CHIP_H, CHIP_H / 2, { color: C.white, borderColor: C.line, borderWidth: 0.7 });
-    // bolinha azul com check
-    const cx = x + 15;
-    const cy = top + CHIP_H / 2;
-    page.drawCircle({ x: cx, y: H - cy, size: 7, color: C.blue });
-    page.drawSvgPath("M 0 2.6 L 2.3 5 L 6.6 0.4", {
-      x: cx - 3.3,
-      y: H - (cy - 2.6),
-      borderColor: C.white,
-      borderWidth: 1.5,
-      borderLineCap: LineCapStyle.Round,
-    });
-    page.drawText(chipText(p, f), { x: x + 28, y: H - cy - 3.8, size: 11, font: f.bodyBold, color: C.ink });
-    x += w + CHIP_GAP;
-  }
+  const mid = top + h / 2;
+  alignRight(`${p.pct}%`, f.display, 28, mid + 1, C.ink);
+  alignRight(delivered, f.bodyBold, 10, mid + 17, C.blue);
 }
 
 function highlight(page: PDFPage, f: Fonts, title: string, lines: string[], top: number, h: number) {
@@ -496,7 +422,7 @@ function note(page: PDFPage, f: Fonts, lines: string[], top: number) {
 
 function emptyState(page: PDFPage, f: Fonts, top: number) {
   roundRect(page, M, top, CONTENT_W, 64, 10, { color: C.white, borderColor: C.line, borderWidth: 0.7 });
-  page.drawText("Nenhum projeto com sprint na semana.", {
+  page.drawText("Nenhuma entrega na semana.", {
     x: M + 18,
     y: H - top - 36,
     size: 13,

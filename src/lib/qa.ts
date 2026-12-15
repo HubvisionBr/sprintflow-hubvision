@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { fold } from "@/lib/transcript";
 import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
 
@@ -51,6 +52,8 @@ export type QaTask = {
   status_changed_at: string | null;
   completed_at: string | null;
   description: string | null;
+  /** Respostas do dev para o QA; vem da migration 20270103000000_semanal_e_teste. */
+  qa_brief?: Json | null;
   can_open: boolean;
   can_act: boolean;
 };

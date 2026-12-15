@@ -5,6 +5,7 @@ import {
   activeProfileLabel,
   creditUserId,
   dailyPeriod,
+  dailyWindow,
   fetchAllPages,
   fmtRange,
   formatDailyText,
@@ -55,7 +56,7 @@ describe("parseWhatsappNumbers", () => {
   });
 });
 
-describe("dailyPeriod", () => {
+describe("dailyPeriod (resumo do dono)", () => {
   it("na segunda, com envio de seg a sex, cobre desde sexta", () => {
     const monday = new Date("2026-11-02T11:00:00.000Z");
     const { start, end, key } = dailyPeriod(monday, [1, 2, 3, 4, 5]);
@@ -66,8 +67,35 @@ describe("dailyPeriod", () => {
   });
 });
 
+describe("dailyWindow", () => {
+  const weekdays = [1, 2, 3, 4, 5];
+
+  it("conta das 06h às 18h do próprio dia", () => {
+    const p = dailyWindow(new Date("2026-11-04T21:02:00.000Z"), weekdays); // 18:02
+    expect(p.start.toISOString()).toBe("2026-11-04T09:00:00.000Z");
+    expect(p.end.toISOString()).toBe("2026-11-04T21:00:00.000Z");
+    expect(p.closed).toBe(true);
+    expect(p.key).toBe("daily:2026-11-04");
+    // Fora do expediente: de ontem às 18h até hoje às 06h.
+    expect(p.outsideStart.toISOString()).toBe("2026-11-03T21:00:00.000Z");
+  });
+
+  it("antes das 18h é parcial; de madrugada ainda vale o dia anterior", () => {
+    const p = dailyWindow(new Date("2026-11-04T18:20:00.000Z"), weekdays);
+    expect(p).toMatchObject({ closed: false, key: "daily:2026-11-04" });
+    expect(p.end.toISOString()).toBe("2026-11-04T18:20:00.000Z");
+    expect(dailyWindow(new Date("2026-11-05T07:00:00.000Z"), weekdays)).toMatchObject({ closed: true, key: "daily:2026-11-04" });
+  });
+
+  it("na segunda, o fim de semana entra como fora do horário", () => {
+    const p = dailyWindow(new Date("2026-11-09T21:02:00.000Z"), weekdays);
+    expect(p.outsideStart.toISOString()).toBe("2026-11-06T21:00:00.000Z");
+  });
+});
+
 describe("formatDailyText", () => {
-  const period = dailyPeriod(now, [1, 2, 3, 4, 5]);
+  const now = new Date("2026-11-04T21:02:00.000Z"); // 18:02
+  const period = dailyWindow(now, [1, 2, 3, 4, 5]);
   const base = { now, periodStart: period.start, periodEnd: period.end };
 
   it("visão geral no topo e, por pessoa, só a contagem e o que está aberto", () => {
@@ -88,7 +116,7 @@ describe("formatDailyText", () => {
     expect(totalHours).toBe(7);
     expect(text.split("\n").slice(0, 6)).toEqual([
       "*RESUMO DIÁRIO · 04/11 (quarta-feira)*",
-      "Concluídas em 03/11",
+      "Concluídas das 06h às 18h",
       "",
       "📊 *Visão geral*",
       "3 concluídas · 2 em andamento · 1 atrasada",
@@ -102,6 +130,21 @@ describe("formatDailyText", () => {
     expect(text).not.toContain("✅");
     // Quem concluiu mais vem primeiro.
     expect(people.map((p) => p.name)).toEqual(["Dev Um", "Dev Dois", "Dev Três"]);
+  });
+
+  it("avisa quando é parcial e cita à parte o que foi feito fora do horário", () => {
+    const { text } = formatDailyText({
+      ...base,
+      periodEnd: new Date("2026-11-04T18:20:00.000Z"),
+      closed: false,
+      outside: { count: 7, since: period.outsideStart },
+      done: [task({})],
+      open: [],
+      overdue: [],
+    });
+    expect(text).toContain("Concluídas das 06h às 15h20 (parcial)");
+    expect(text).toContain("1 concluída ·");
+    expect(text).toContain("Fora do horário, desde 03/11 às 18h: 7 concluídas (à parte, não somadas)");
   });
 
   it("corta listas longas com +N tarefas", () => {
@@ -119,7 +162,7 @@ describe("formatDailyText", () => {
   });
 });
 
-describe("janela do diário", () => {
+describe("janela do resumo do dono", () => {
   const weekdays = [1, 2, 3, 4, 5];
 
   it("terça cobre a segunda inteira (00:00–24:00 de Brasília)", () => {
