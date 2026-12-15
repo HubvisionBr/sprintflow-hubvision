@@ -21,7 +21,9 @@ import { adjustClosedTask, fetchClosedWeek } from "@/lib/my-week";
 import { statusLabels } from "@/lib/task-constants";
 import { formatMinutes, parseMinutesInput } from "@/lib/work-time";
 
-const STATUSES = ["backlog", "in_progress", "testing", "done"];
+/** Enviar para teste passa pelas perguntas do QA: aqui "Testando" só aparece se ela já está lá. */
+const statusesFor = (current: string) =>
+  ["backlog", "in_progress", "testing", "done"].filter((s) => s !== "testing" || current === "testing");
 
 /**
  * Aviso no detalhe da tarefa quando ela é de uma semana já fechada no Planning: status,
@@ -84,7 +86,7 @@ function AdjustDialog({
 
   useEffect(() => {
     if (!open) return;
-    setStatus(STATUSES.includes(task.status) ? task.status : "backlog");
+    setStatus(statusesFor(task.status).includes(task.status) ? task.status : "backlog");
     setMinutes(task.actual_minutes != null ? String(task.actual_minutes) : "");
     setWhy("");
   }, [open, task.status, task.actual_minutes]);
@@ -128,7 +130,7 @@ function AdjustDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {STATUSES.map((s) => (
+                {statusesFor(task.status).map((s) => (
                   <SelectItem key={s} value={s}>
                     {statusLabels[s]}
                   </SelectItem>

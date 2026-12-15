@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { completionUnits, filterQa, progressWithTesting, qaMoveAction, summarizeQa, waitingFor, type QaTask } from "@/lib/qa";
+import { describe, expect, it, vi } from "vitest";
+import { completionUnits, filterQa, hasQaDetails, loadQaSort, progressWithTesting, qaMoveAction, saveQaSort, sortQa, summarizeQa, waitingFor, type QaTask } from "@/lib/qa";
 
 const t = (o: Partial<QaTask>): QaTask =>
   ({
@@ -73,5 +73,53 @@ describe("qaMoveAction", () => {
 
   it("não faz nada na mesma coluna", () => {
     expect(qaMoveAction("testing", "testing")).toBeNull();
+  });
+});
+
+describe("sortQa", () => {
+  const list = [
+    t({ id: "a", qa_entered_at: "2026-12-10T10:00:00Z", priority: "low", difficulty_level: "easy", due_date: null, qa_reject_count: 0 }),
+    t({ id: "b", qa_entered_at: "2026-12-12T10:00:00Z", priority: "critical", difficulty_level: "hard", due_date: "2026-12-20", qa_reject_count: 2 }),
+    t({ id: "c", qa_entered_at: "2026-12-11T10:00:00Z", priority: "high", difficulty_level: null, due_date: "2026-12-18", qa_reject_count: 0 }),
+  ];
+  const ids = (l: QaTask[]) => l.map((x) => x.id).join("");
+
+  it("cada ordem, com a fila desempatando e os vazios no fim", () => {
+    expect(ids(sortQa(list, "default"))).toBe("acb");
+    expect(ids(sortQa(list, "oldest"))).toBe("acb");
+    expect(ids(sortQa(list, "newest"))).toBe("bca");
+    expect(ids(sortQa(list, "priority"))).toBe("bca");
+    expect(ids(sortQa(list, "hardest"))).toBe("bac");
+    expect(ids(sortQa(list, "easiest"))).toBe("abc");
+    expect(ids(sortQa(list, "due"))).toBe("cba");
+    expect(ids(sortQa(list, "rejected"))).toBe("bac");
+  });
+
+  it("na ordem da fila, aprovadas vêm da mais recente para a mais antiga", () => {
+    const done = [
+      t({ id: "x", qa_column: "approved", qa_approved_at: "2026-12-01T10:00:00Z" }),
+      t({ id: "y", qa_column: "approved", qa_approved_at: "2026-12-05T10:00:00Z" }),
+    ];
+    expect(ids(sortQa(done, "default"))).toBe("yx");
+    expect(ids(sortQa(done, "oldest"))).toBe("xy");
+  });
+
+  it("lembra a escolha de cada pessoa e ignora valor inválido", () => {
+    const store = new Map<string, string>();
+    vi.spyOn(window, "localStorage", "get").mockReturnValue({
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    } as unknown as Storage);
+    saveQaSort("u1", "priority");
+    expect(loadQaSort("u1")).toBe("priority");
+    expect(loadQaSort("u2")).toBe("default");
+    window.localStorage.setItem("sprintflow:qa-sort:u2", "xyz");
+    expect(loadQaSort("u2")).toBe("default");
+    vi.restoreAllMocks();
+  });
+
+  it("sabe quando o banco ainda não manda dificuldade e prazo", () => {
+    expect(hasQaDetails([t({})])).toBe(false);
+    expect(hasQaDetails([t({ difficulty_level: null })])).toBe(true);
   });
 });

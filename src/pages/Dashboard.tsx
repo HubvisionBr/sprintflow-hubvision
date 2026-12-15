@@ -7,8 +7,9 @@ import { HallOfFame } from "@/components/dashboard/HallOfFame";
 import { BugsProjectCard } from "@/components/bugs/BugsProjectCard";
 import { TestingProgressBar } from "@/components/TestingProgressBar";
 import { QaProjectCard } from "@/components/qa/QaProjectCard";
-import { OwnerReportCard } from "@/components/projects/OwnerReportCard";
+import { EditProjectDialog, type ProjectEdit } from "@/components/projects/EditProjectDialog";
 import { InboxProjectCard } from "@/components/dashboard/InboxProjectCard";
+import { SharedProjectCard } from "@/components/dashboard/SharedProjectCard";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import {
   emptyFilters,
@@ -119,6 +120,8 @@ type Project = {
   project_type: ProjectType;
   /** Mascote escolhido para o projeto; null enquanto ninguém escolheu. */
   mascot?: number | null;
+  /** O espaço do time ("Tarefas avulsas"), que tem card fixo próprio. */
+  is_shared?: boolean;
   project_members: ProjectMember[];
 };
 
@@ -172,7 +175,7 @@ export default function Dashboard() {
     enabled: debouncedSearch.trim().length >= 2,
   });
 
-  const { data: projects = [], isLoading } = useQuery({
+  const { data: allProjects = [], isLoading } = useQuery({
     queryKey: ["projects"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -183,6 +186,9 @@ export default function Dashboard() {
       return (data ?? []) as Project[];
     },
   });
+
+  const sharedProject = allProjects.find((p) => p.is_shared);
+  const projects = useMemo(() => allProjects.filter((p) => !p.is_shared), [allProjects]);
 
   // Números de cada card (abertas, atrasadas, impedidas, sprint em andamento, último
   // movimento) numa consulta só no banco. Sem a migration, os cards ficam sem os números.
@@ -352,9 +358,9 @@ export default function Dashboard() {
   });
 
   const updateProject = useMutation({
-    mutationFn: async (p: Project) => {
+    mutationFn: async ({ project: p, edit }: { project: Project; edit: ProjectEdit }) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
-      const parsed = projectSchema.safeParse({ name: p.name, description: p.description ?? "" });
+      const parsed = projectSchema.safeParse({ name: edit.name, description: edit.description });
       if (!parsed.success) throw new Error(firstZodMessage(parsed.error));
       const { error: updErr } = await supabase
         .from("projects")
@@ -366,7 +372,7 @@ export default function Dashboard() {
       // a RLS barrava o DELETE sem erro (0 linhas) e o INSERT batia em "duplicate key",
       // então ninguém novo entrava.
       const current = new Set((p.project_members ?? []).map((m) => m.user_id));
-      const wanted = new Set(selectedMembers.map((m) => m.id).filter((id) => id !== user.id));
+      const wanted = new Set(edit.memberIds.filter((id) => id !== user.id));
       // Quem edita, o dono do projeto e as contas old_ (escondidas da lista) nunca saem por aqui.
       const toRemove = [...current].filter(
         (id) =>
@@ -397,12 +403,7 @@ export default function Dashboard() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
-      setEditing(null);
-      setSelectedMembers([]);
-      setMemberSearch("");
-      toast.success("Projeto atualizado!");
     },
-    onError: (e) => notifyError(e, "Não foi possível atualizar o projeto."),
   });
 
   const deleteProject = useMutation({
@@ -442,18 +443,6 @@ export default function Dashboard() {
 
   const removeMember = (uid: string) =>
     setSelectedMembers((prev) => prev.filter((m) => m.id !== uid));
-
-  const handleEditClick = (project: Project) => {
-    setEditing(project);
-    const members = (project.project_members ?? [])
-      .filter((m) => m.user_id !== user?.id && !isRetiredAccount(profileById(m.user_id)?.email))
-      .map((m) => {
-        const profile = profileById(m.user_id);
-        return { id: m.user_id, email: profile?.email ?? null } as Profile;
-      });
-    setSelectedMembers(members);
-    setMemberSearch("");
-  };
 
 
   // Equipe e Novo projeto: ficam na linha das abas (no cabeçalho só quando não há projeto).
@@ -646,7 +635,7 @@ export default function Dashboard() {
           className="mb-6"
           title="Meus projetos"
           description="Fixe os projetos que você mais usa e abra um para ver as sprints e o roadmap."
-          actions={!isLoading && projects.length === 0 ? headerActions : undefined}
+          actions={!isLoading && allProjects.length === 0 ? headerActions : undefined}
         />
 
         {isLoading ? (
@@ -655,7 +644,7 @@ export default function Dashboard() {
               <Skeleton key={i} className="h-52 rounded-xl" />
             ))}
           </div>
-        ) : projects.length === 0 ? (
+        ) : allProjects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center bg-card rounded-xl border border-dashed border-border">
             <h3 className="text-xl font-semibold mb-2">Nenhum projeto encontrado</h3>
             <p className="text-muted-foreground max-w-sm mb-6 text-sm">
@@ -766,7 +755,7 @@ export default function Dashboard() {
                   </PopoverTrigger>
                   <PopoverContent
                     align="end"
-                    className="max-h-[70vh] w-auto max-w-[18rem] overflow-y-auto p-3"
+                    className="w-auto max-w-[18rem] p-3"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <p className="mb-2 text-sm font-medium">Mascote do projeto</p>
@@ -875,7 +864,7 @@ export default function Dashboard() {
                               <DropdownMenuSeparator />
                             </>
                           )}
-                          <DropdownMenuItem onSelect={(e) => { e.preventDefault(); handleEditClick(project); }}>
+                          <DropdownMenuItem onSelect={() => setEditing(project)}>
                             <Pencil className="mr-2 h-4 w-4" /> Editar projeto
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
@@ -1085,20 +1074,20 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              {/* Hall da Fama: logo acima dos Fixados (abre e fecha no próprio card). */}
+              {/* Corrida da Inovação: logo acima dos Fixados (abre e fecha no próprio card). */}
               {pendingOpen && <MyPendingTasks />}
 
               <HallOfFame />
 
               <TabsContent value="active" className="mt-0 space-y-8">
-                {/* Fixados: Bugs e Backlog sem projeto sempre primeiro, depois os da pessoa. */}
-                {/* Bugs e Backlog sem projeto ficam sempre fixos, com qualquer filtro. */}
+                {/* Os cards fixos do time vêm primeiro, com qualquer filtro; depois, os da pessoa. */}
                 <section aria-labelledby="projetos-fixados">
                     {sectionTitle("projetos-fixados", "Fixados")}
                     <div className={projectGrid}>
                       <BugsProjectCard />
                       <InboxProjectCard />
                       <QaProjectCard />
+                      {sharedProject && <SharedProjectCard project={sharedProject} />}
                       {activePinned.map((p) => renderCard(p, true))}
                       {!filtering && pinsAvailable && pins.length === 0 && (
                         <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border p-6 text-center">
@@ -1150,114 +1139,15 @@ export default function Dashboard() {
           );
         })()}
 
-        {/* Edit Dialog */}
-        <Dialog
-          open={!!editing}
-          onOpenChange={(o) => {
-            if (!o) {
-              setEditing(null);
-              setSelectedMembers([]);
-            }
-          }}
-        >
-          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[500px]">
-            <DialogHeader>
-              <DialogTitle>Editar projeto</DialogTitle>
-            </DialogHeader>
-            {editing && (
-              <>
-                <div className="space-y-4 py-2">
-                  <div className="space-y-2">
-                    <Label>Nome do projeto</Label>
-                    <Input
-                      value={editing.name}
-                      onChange={(e) =>
-                        setEditing({ ...editing, name: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Descrição</Label>
-                    <Textarea
-                      value={editing.description ?? ""}
-                      onChange={(e) =>
-                        setEditing({ ...editing, description: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label className="flex items-center gap-2">
-                      <Users className="h-4 w-4" /> Equipe
-                    </Label>
-                    <Input
-                      placeholder="Buscar por email (mín. 2 caracteres)..."
-                      value={memberSearch}
-                      onChange={(e) => setMemberSearch(e.target.value)}
-                    />
-                    {memberSearch.trim().length >= 2 && (
-                      <div className="border rounded-lg max-h-36 overflow-y-auto bg-muted/20">
-                        {searching ? (
-                          <p className="text-xs text-muted-foreground p-3">Buscando...</p>
-                        ) : searchResults.filter((p) => !selectedMembers.some((m) => m.id === p.id)).length === 0 ? (
-                          <p className="text-xs text-muted-foreground p-3">Nenhum usuário encontrado.</p>
-                        ) : (
-                          searchResults
-                            .filter((p) => !selectedMembers.some((m) => m.id === p.id))
-                            .map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => addMember(p)}
-                                className="w-full text-left text-sm p-2 hover:bg-secondary transition-colors truncate"
-                              >
-                                <span className="flex min-w-0 items-center gap-2">
-                                  <UserAvatar profile={p} className="h-6 w-6 text-[10px]" />
-                                  <span className="truncate">{profileLabel(p)}</span>
-                                  {p.display_name && <span className="truncate text-xs text-muted-foreground">{p.email}</span>}
-                                </span>
-                              </button>
-                            ))
-                        )}
-                      </div>
-                    )}
-                    {selectedMembers.length > 0 && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {selectedMembers.map((m) => (
-                          <span
-                            key={m.id}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 text-primary px-2.5 py-1 text-xs"
-                          >
-                            {profileLabel(profileById(m.id) ?? m, m.id)}
-                            <button
-                              type="button"
-                              onClick={() => removeMember(m.id)}
-                              className="hover:text-destructive"
-                              aria-label="Remover membro"
-                            >
-                              ×
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  {isAdmin && <OwnerReportCard projectId={editing.id} />}
-                </div>
-                <div className="flex justify-end gap-3 pt-2">
-                  <Button variant="ghost" onClick={() => setEditing(null)}>
-                    Cancelar
-                  </Button>
-                  <Button
-                    onClick={() => updateProject.mutate(editing)}
-                    disabled={!editing.name || updateProject.isPending}
-                  >
-                    {updateProject.isPending ? "Salvando..." : "Salvar alterações"}
-                  </Button>
-                </div>
-              </>
-            )}
-          </DialogContent>
-        </Dialog>
+        {editing && (
+          <EditProjectDialog
+            key={editing.id}
+            project={editing}
+            isAdmin={!!isAdmin}
+            onClose={() => setEditing(null)}
+            onSave={(edit) => updateProject.mutateAsync({ project: editing, edit })}
+          />
+        )}
 
         {/* Delete Confirmation */}
         <AlertDialog

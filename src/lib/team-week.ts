@@ -95,7 +95,8 @@ const statusRank: Record<string, number> = { blocked: 0, in_progress: 1, testing
 
 export type TaskGroup = { key: string; label: string; avatarUrl?: string | null; tasks: TeamTask[]; progress: Progress };
 
-export function groupTasks(tasks: TeamTask[], by: GroupBy): TaskGroup[] {
+/** `meId`: no agrupamento por pessoa, o grupo de quem está vendo vem primeiro. */
+export function groupTasks(tasks: TeamTask[], by: GroupBy, meId?: string | null): TaskGroup[] {
   const map = new Map<string, { label: string; avatarUrl?: string | null; tasks: TeamTask[] }>();
   for (const t of tasks) {
     const key = by === "person" ? t.assignee_id ?? "none" : t.project_id ?? "none";
@@ -112,7 +113,33 @@ export function groupTasks(tasks: TeamTask[], by: GroupBy): TaskGroup[] {
       tasks: [...g.tasks].sort((a, b) => (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9) || (a.task_number ?? 0) - (b.task_number ?? 0)),
       progress: progressOf(g.tasks),
     }))
-    .sort((a, b) => (a.key === "none" ? 1 : b.key === "none" ? -1 : a.label.localeCompare(b.label, "pt-BR")));
+    .sort((a, b) => (a.key === b.key ? 0 : a.key === meId ? -1 : b.key === meId ? 1 : a.key === "none" ? 1 : b.key === "none" ? -1 : a.label.localeCompare(b.label, "pt-BR")));
+}
+
+/** Tarefas de uma pessoa separadas por projeto, na ordem em que aparecem (o nome do projeto sai uma vez só). */
+export function splitByProject(tasks: TeamTask[]): { key: string; label: string; tasks: TeamTask[] }[] {
+  const map = new Map<string, { key: string; label: string; tasks: TeamTask[] }>();
+  for (const t of tasks) {
+    const key = t.project_id ?? "none";
+    const b = map.get(key) ?? { key, label: t.project_name ?? "Sem projeto", tasks: [] };
+    b.tasks.push(t);
+    map.set(key, b);
+  }
+  return [...map.values()];
+}
+
+/** Resumo de uma linha do grupo: o que está acontecendo agora. */
+export function groupHeadline(tasks: TeamTask[]): { status: string; text: string } {
+  const of = (s: string) => tasks.filter((t) => t.status === s);
+  const titled = (list: TeamTask[]) => `${list[0].title}${list.length > 1 ? ` e mais ${list.length - 1}` : ""}`;
+  const doing = of("in_progress");
+  if (doing.length) return { status: "in_progress", text: titled(doing) };
+  const blocked = of("blocked");
+  if (blocked.length) return { status: "blocked", text: `Impedida: ${titled(blocked)}` };
+  const testing = of("testing").length;
+  if (testing) return { status: "testing", text: `${testing} em teste` };
+  if (tasks.length && tasks.every((t) => t.status === "done")) return { status: "done", text: "Tudo concluído" };
+  return { status: "backlog", text: "Nada em andamento agora" };
 }
 
 /** "1h30", "45min", "2h". */

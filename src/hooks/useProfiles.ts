@@ -11,6 +11,8 @@ export interface Profile {
   avatar_url?: string | null;
   /** false = conta desativada pelo Admin. */
   is_active?: boolean;
+  /** false = não recebe reações na Semana do time; undefined = o banco ainda não tem reações. */
+  reactions_enabled?: boolean;
 }
 
 /** Como a pessoa aparece no app: o apelido, ou o e-mail enquanto não escolheu um. */

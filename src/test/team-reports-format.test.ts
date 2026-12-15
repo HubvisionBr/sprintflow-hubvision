@@ -5,6 +5,7 @@ import {
   activeProfileLabel,
   creditUserId,
   dailyPeriod,
+  dailyWindow,
   fetchAllPages,
   fmtRange,
   formatDailyText,
@@ -55,7 +56,7 @@ describe("parseWhatsappNumbers", () => {
   });
 });
 
-describe("dailyPeriod", () => {
+describe("dailyPeriod (resumo do dono)", () => {
   it("na segunda, com envio de seg a sex, cobre desde sexta", () => {
     const monday = new Date("2026-11-02T11:00:00.000Z");
     const { start, end, key } = dailyPeriod(monday, [1, 2, 3, 4, 5]);
@@ -66,8 +67,35 @@ describe("dailyPeriod", () => {
   });
 });
 
+describe("dailyWindow", () => {
+  const weekdays = [1, 2, 3, 4, 5];
+
+  it("conta das 06h às 18h do próprio dia", () => {
+    const p = dailyWindow(new Date("2026-11-04T21:02:00.000Z"), weekdays); // 18:02
+    expect(p.start.toISOString()).toBe("2026-11-04T09:00:00.000Z");
+    expect(p.end.toISOString()).toBe("2026-11-04T21:00:00.000Z");
+    expect(p.closed).toBe(true);
+    expect(p.key).toBe("daily:2026-11-04");
+    // Fora do expediente: de ontem às 18h até hoje às 06h.
+    expect(p.outsideStart.toISOString()).toBe("2026-11-03T21:00:00.000Z");
+  });
+
+  it("antes das 18h é parcial; de madrugada ainda vale o dia anterior", () => {
+    const p = dailyWindow(new Date("2026-11-04T18:20:00.000Z"), weekdays);
+    expect(p).toMatchObject({ closed: false, key: "daily:2026-11-04" });
+    expect(p.end.toISOString()).toBe("2026-11-04T18:20:00.000Z");
+    expect(dailyWindow(new Date("2026-11-05T07:00:00.000Z"), weekdays)).toMatchObject({ closed: true, key: "daily:2026-11-04" });
+  });
+
+  it("na segunda, o fim de semana entra como fora do horário", () => {
+    const p = dailyWindow(new Date("2026-11-09T21:02:00.000Z"), weekdays);
+    expect(p.outsideStart.toISOString()).toBe("2026-11-06T21:00:00.000Z");
+  });
+});
+
 describe("formatDailyText", () => {
-  const period = dailyPeriod(now, [1, 2, 3, 4, 5]);
+  const now = new Date("2026-11-04T21:02:00.000Z"); // 18:02
+  const period = dailyWindow(now, [1, 2, 3, 4, 5]);
   const base = { now, periodStart: period.start, periodEnd: period.end };
 
   it("visão geral no topo e, por pessoa, só a contagem e o que está aberto", () => {
@@ -88,29 +116,44 @@ describe("formatDailyText", () => {
     expect(totalHours).toBe(7);
     expect(text.split("\n").slice(0, 6)).toEqual([
       "*RESUMO DIÁRIO · 04/11 (quarta-feira)*",
-      "Concluídas em 03/11",
+      "Concluídas das 06h às 18h",
       "",
-      "📊 *Visão geral*",
+      "*Visão geral*",
       "3 concluídas · 2 em andamento · 1 atrasada",
       "Horas das tarefas concluídas: 7h",
     ]);
-    expect(text).toContain("*Dev Um* · 2 concluídas · 4h\n🔄 Hora Point — Horas extras");
-    expect(text).toContain("*Dev Dois* · 1 concluída · 3h\n⚠️ Hora Point — SSO (venceu 01/11)");
-    expect(text).toContain("*Dev Três* · 0 concluídas\n🔄 Protheus — Listas do Protheus");
+    expect(text).toContain("*Dev Um* · 2 concluídas · 4h\nEm andamento:\n• Hora Point — Horas extras");
+    expect(text).toContain("*Dev Dois* · 1 concluída · 3h\nAtrasada:\n• Hora Point — SSO (venceu 01/11)");
+    expect(text).toContain("*Dev Três* · 0 concluídas\nEm andamento:\n• Protheus — Listas do Protheus");
     // As concluídas entram só na contagem.
     expect(text).not.toContain("Tela de falta");
-    expect(text).not.toContain("✅");
+    expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
     // Quem concluiu mais vem primeiro.
     expect(people.map((p) => p.name)).toEqual(["Dev Um", "Dev Dois", "Dev Três"]);
+  });
+
+  it("avisa quando é parcial e cita à parte o que foi feito fora do horário", () => {
+    const { text } = formatDailyText({
+      ...base,
+      periodEnd: new Date("2026-11-04T18:20:00.000Z"),
+      closed: false,
+      outside: { count: 7, since: period.outsideStart },
+      done: [task({})],
+      open: [],
+      overdue: [],
+    });
+    expect(text).toContain("Concluídas das 06h às 15h20 (parcial)");
+    expect(text).toContain("1 concluída ·");
+    expect(text).toContain("Fora do horário, desde 03/11 às 18h: 7 concluídas (à parte, não somadas)");
   });
 
   it("corta listas longas com +N tarefas", () => {
     const open = Array.from({ length: DAILY_LIMITS.open + 1 }, (_, i) => task({ title: `T${i}` }));
     const { text } = formatDailyText({ ...base, done: [], open, overdue: [] });
-    expect(text).toContain("🔄 +1 tarefa");
+    expect(text).toContain("• e mais 1 tarefa");
     expect(text).not.toContain(`T${DAILY_LIMITS.open}`);
     const more = Array.from({ length: DAILY_LIMITS.open + 3 }, (_, i) => task({ title: `T${i}` }));
-    expect(formatDailyText({ ...base, done: [], open: more, overdue: [] }).text).toContain("🔄 +3 tarefas");
+    expect(formatDailyText({ ...base, done: [], open: more, overdue: [] }).text).toContain("• e mais 3 tarefas");
   });
 
   it("avisa quando não houve movimentação", () => {
@@ -119,7 +162,7 @@ describe("formatDailyText", () => {
   });
 });
 
-describe("janela do diário", () => {
+describe("janela do resumo do dono", () => {
   const weekdays = [1, 2, 3, 4, 5];
 
   it("terça cobre a segunda inteira (00:00–24:00 de Brasília)", () => {
@@ -205,9 +248,9 @@ describe("resumo diário: QA e responsável inativo", () => {
       ],
     });
     expect(text).toContain("1 em andamento");
-    expect(text).toContain("🧪 aguardando QA: 2");
+    expect(text).toContain("2 aguardando QA");
     expect(text).toContain(
-      "*Aguardando QA* · 2\n🧪 Hora Point — Antiga no QA (Dev Dois, há 5 dias)\n🧪 Hora Point — Nova no QA (Dev Um, entrou hoje)"
+      "*Aguardando QA* · 2\n• Hora Point — Antiga no QA (Dev Dois, há 5 dias)\n• Hora Point — Nova no QA (Dev Um, entrou hoje)"
     );
     expect(text).not.toContain("parada");
     // Quem só tem tarefa no QA não ganha seção própria.

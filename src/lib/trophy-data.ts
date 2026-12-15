@@ -1,13 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
-import {
-  seasonTrophies,
-  type Trophy,
-  type TrophyCompletion,
-  type TrophyTask,
-} from "@/lib/sprint-trophies";
+import type { TrophyCompletion, TrophyTask } from "@/lib/sprint-trophies";
+import { seasonTitles, type SeasonData, type SeasonTitle } from "@/lib/season-titles";
+import { scoreSeason, type Racer } from "@/lib/season-race";
 
 export const TROPHY_TASK_COLUMNS =
-  "id, title, status, priority, difficulty_level, task_type, assignee_id, user_id, actual_hours, actual_minutes, depends_on_task_id, created_at, updated_at";
+  "id, title, status, priority, difficulty_level, task_type, assignee_id, user_id, actual_hours, actual_minutes, depends_on_task_id, created_at, updated_at, completed_at";
 
 /** Nome curto para mostrar ao lado de um título: a parte antes do @ do e-mail. */
 export const shortName = (email?: string | null) => (email ? email.split("@")[0] : "Alguém do time");
@@ -42,14 +39,16 @@ export type Season = {
   /** Primeiro dia do mês da temporada. */
   start: Date;
   end: Date;
-  trophies: Trophy[];
+  titles: SeasonTitle[];
   deliveries: number;
+  /** Corrida do mês: quem pontuou, do primeiro ao último. */
+  racers: Racer[];
 };
 
 /** Nome e foto de quem aparece no Hall (vem junto, para quem não enxerga todos os perfis). */
 export type HallPerson = { id: string; email: string; display_name?: string | null; avatar_url?: string | null };
 
-type HallData = { tasks: TrophyTask[]; completions: TrophyCompletion[]; people: HallPerson[] };
+type HallData = SeasonData & { people: HallPerson[] };
 
 /**
  * Dados do Hall para a equipe toda, pela função `hall_of_fame_data` do banco: o ranking é o
@@ -64,7 +63,7 @@ async function fetchHallData(since: Date): Promise<HallData | null> {
     throw error;
   }
   const d = (data ?? {}) as Partial<HallData>;
-  return { tasks: d.tasks ?? [], completions: d.completions ?? [], people: d.people ?? [] };
+  return { tasks: d.tasks ?? [], completions: d.completions ?? [], tests: d.tests ?? [], bugs: d.bugs ?? [], people: d.people ?? [] };
 }
 
 /** Caminho antigo: só o que o RLS deixa a pessoa ver. */
@@ -83,7 +82,7 @@ async function fetchVisibleHallData(since: Date): Promise<HallData> {
     tasks.push(...((data ?? []) as TrophyTask[]));
     if (!data || data.length < 1000) break;
   }
-  return { tasks, completions: await fetchCompletions(tasks.map((t) => t.id)), people: [] };
+  return { tasks, completions: await fetchCompletions(tasks.map((t) => t.id)), tests: [], people: [] };
 }
 
 /** Temporada atual (mês corrente) e a anterior, com os campeões já definidos. */
@@ -94,17 +93,23 @@ export async function fetchSeasons(
   const nextStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const previousStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
 
-  const { tasks, completions, people } =
-    (await fetchHallData(previousStart)) ?? (await fetchVisibleHallData(previousStart));
+  // Um mês a mais: a Arrancada compara cada um com o próprio mês anterior.
+  const beforeStart = new Date(now.getFullYear(), now.getMonth() - 2, 1);
 
-  const season = (start: Date, end: Date): Season => ({
+  const { people, ...data } = (await fetchHallData(beforeStart)) ?? (await fetchVisibleHallData(beforeStart));
+
+  const race = (start: Date, end: Date) => scoreSeason(data.tasks, data.completions, data.tests, start, end);
+  const racers = { current: race(currentStart, nextStart), previous: race(previousStart, currentStart) };
+  const season = (start: Date, end: Date, list: Racer[], before: Racer[]): Season => ({
     start,
     end,
-    ...seasonTrophies(tasks, completions, start, end),
+    racers: list,
+    titles: seasonTitles(data, start, end, list, before),
+    deliveries: list.reduce((n, r) => n + r.entries.filter((e) => !e.key.startsWith("teste:")).length, 0),
   });
   return {
-    current: season(currentStart, nextStart),
-    previous: season(previousStart, currentStart),
+    current: season(currentStart, nextStart, racers.current, racers.previous),
+    previous: season(previousStart, currentStart, racers.previous, race(beforeStart, previousStart)),
     people,
   };
 }

@@ -110,6 +110,7 @@ export type Database = {
           id: string
           is_active: boolean
           is_qa: boolean
+          reactions_enabled: boolean
           work_days: number[]
           work_minutes_per_day: number
         }
@@ -121,6 +122,7 @@ export type Database = {
           id: string
           is_active?: boolean
           is_qa?: boolean
+          reactions_enabled?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -132,6 +134,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_qa?: boolean
+          reactions_enabled?: boolean
           work_days?: number[]
           work_minutes_per_day?: number
         }
@@ -320,6 +323,8 @@ export type Database = {
           created_at: string
           description: string | null
           id: string
+          hide_from_weekly: boolean
+          is_shared: boolean
           in_weekly_report: boolean
           mascot: number | null
           name: string
@@ -333,6 +338,8 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          hide_from_weekly?: boolean
+          is_shared?: boolean
           in_weekly_report?: boolean
           mascot?: number | null
           name: string
@@ -346,6 +353,8 @@ export type Database = {
           created_at?: string
           description?: string | null
           id?: string
+          hide_from_weekly?: boolean
+          is_shared?: boolean
           in_weekly_report?: boolean
           mascot?: number | null
           name?: string
@@ -417,6 +426,7 @@ export type Database = {
         Row: {
           enabled: boolean
           message_text: string | null
+          weekly_content: Json | null
           recipients: string[]
           report_type: string
           send_hour: number
@@ -430,6 +440,7 @@ export type Database = {
         Insert: {
           enabled?: boolean
           message_text?: string | null
+          weekly_content?: Json | null
           recipients?: string[]
           report_type: string
           send_hour: number
@@ -443,6 +454,7 @@ export type Database = {
         Update: {
           enabled?: boolean
           message_text?: string | null
+          weekly_content?: Json | null
           recipients?: string[]
           report_type?: string
           send_hour?: number
@@ -530,6 +542,7 @@ export type Database = {
           qa_last_rejected_by: string | null
           qa_approved_at: string | null
           qa_approved_by: string | null
+          qa_brief: Json | null
           title: string
           updated_at: string
           user_id: string
@@ -570,6 +583,7 @@ export type Database = {
           qa_last_rejected_by?: string | null
           qa_approved_at?: string | null
           qa_approved_by?: string | null
+          qa_brief?: Json | null
           title: string
           updated_at?: string
           user_id: string
@@ -610,6 +624,7 @@ export type Database = {
           qa_last_rejected_by?: string | null
           qa_approved_at?: string | null
           qa_approved_by?: string | null
+          qa_brief?: Json | null
           title?: string
           updated_at?: string
           user_id?: string
@@ -1670,6 +1685,22 @@ export type Database = {
       }
       set_user_qa: {
         Args: { _user_id: string; _is_qa: boolean }
+        Returns: Json
+      }
+      send_reaction: {
+        Args: { _to: string; _reaction: string }
+        Returns: Json
+      }
+      my_unseen_reactions: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      mark_reactions_seen: {
+        Args: { _ids: string[] }
+        Returns: undefined
+      }
+      team_reactions_summary: {
+        Args: { _from: string; _to: string }
         Returns: Json
       }
       list_qa_tasks: {

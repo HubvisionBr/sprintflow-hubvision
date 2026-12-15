@@ -107,7 +107,7 @@ export async function fetchOwnerReportSettings(): Promise<OwnerReportSettings | 
 }
 
 export async function updateOwnerReportSettings(
-  values: Pick<OwnerReportSettings, "enabled" | "send_hour" | "weekdays">
+  values: Partial<Pick<OwnerReportSettings, "enabled" | "send_hour" | "weekdays">>
 ) {
   const { error } = await supabase.from("project_owner_report_settings").update(values).eq("id", true);
   if (error) throw error;

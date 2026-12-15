@@ -136,8 +136,12 @@ export function useImpedimentActions(
     canCreateDemand: members.length > 0,
     startBlock: (task: TaskRef) => setBlocking(task),
     startDemand: (task: TaskRef) => setDemanding(task),
-    startResolve: (task: TaskRef, impediment: Impediment | null, toStatus?: string | null) =>
-      setResolving({ task, impediment, toStatus }),
+    startResolve: (task: TaskRef, impediment: Impediment | null, toStatus?: string | null) => {
+      // Enviar para teste pede as respostas para o QA: primeiro resolve, depois envia.
+      const direct = toStatus !== "testing";
+      if (!direct) toast.info("Resolva o impedimento. A tarefa volta para Fazendo e daí você envia para teste.");
+      setResolving({ task, impediment, toStatus: direct ? toStatus : "in_progress" });
+    },
     dialogs,
   };
 }

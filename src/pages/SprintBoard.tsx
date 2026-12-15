@@ -63,6 +63,7 @@ import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
+import { SendToTestDialog, type TestPatch } from "@/components/qa/SendToTestDialog";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
 import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import {
@@ -117,7 +118,8 @@ export default function SprintBoard() {
   const [onlyBugs, setOnlyBugs] = useState(false);
   const [doneLimit, setDoneLimit] = useState(15);
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
-  const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string; status: "done" | "testing" } | null>(null);
+  const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
+  const [sendingToTest, setSendingToTest] = useState<{ id: string; title: string } | null>(null);
 
 
   const { data: sprint } = useQuery({
@@ -348,15 +350,8 @@ export default function SprintBoard() {
   const handleStatusChange = useMutation({
     mutationFn: async ({
       id,
-      status,
-      actual_minutes,
-    }: {
-      id: string;
-      status: string;
-      actual_minutes?: number;
-    }) => {
-      const patch: { status: string; actual_minutes?: number } =
-        actual_minutes !== undefined ? { status, actual_minutes } : { status };
+      ...patch
+    }: { id: string } & ({ status: string; actual_minutes?: number } | TestPatch)) => {
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
@@ -495,12 +490,12 @@ export default function SprintBoard() {
         return;
       }
       if (status === "done") {
-        setPendingComplete({ id: item.id, title: item.title, status: "done" });
+        setPendingComplete({ id: item.id, title: item.title });
         return;
       }
-      // Testando pede os minutos gastos antes de ir para o QA.
-      if (status === "testing" && !((item.actual_minutes ?? 0) > 0)) {
-        setPendingComplete({ id: item.id, title: item.title, status: "testing" });
+      // Testando pede as respostas para o QA e os minutos gastos.
+      if (status === "testing") {
+        setSendingToTest({ id: item.id, title: item.title });
         return;
       }
       handleStatusChange.mutate({ id: item.id, status });
@@ -747,11 +742,11 @@ export default function SprintBoard() {
                   return;
                 }
                 if (status === "done") {
-                  setPendingComplete({ id: item.id, title: item.title, status: "done" });
+                  setPendingComplete({ id: item.id, title: item.title });
                   return;
                 }
-                if (status === "testing" && !((item.actual_minutes ?? 0) > 0)) {
-                  setPendingComplete({ id: item.id, title: item.title, status: "testing" });
+                if (status === "testing") {
+                  setSendingToTest({ id: item.id, title: item.title });
                   return;
                 }
                 handleStatusChange.mutate({ id, status });
@@ -851,16 +846,25 @@ export default function SprintBoard() {
       <CompleteTaskDialog
         open={!!pendingComplete}
         taskTitle={pendingComplete?.title ?? ""}
-        mode={pendingComplete?.status === "testing" ? "testing" : "done"}
         loading={handleStatusChange.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
         onConfirm={(minutes) => {
           if (!pendingComplete) return;
           handleStatusChange.mutate(
-            { id: pendingComplete.id, status: pendingComplete.status, actual_minutes: minutes },
+            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) }
           );
         }}
+      />
+
+      <SendToTestDialog
+        task={sendingToTest}
+        loading={handleStatusChange.isPending}
+        onClose={() => setSendingToTest(null)}
+        onConfirm={(patch) =>
+          sendingToTest &&
+          handleStatusChange.mutate({ id: sendingToTest.id, ...patch }, { onSuccess: () => setSendingToTest(null) })
+        }
       />
 
       {/* Editar Sprint */}

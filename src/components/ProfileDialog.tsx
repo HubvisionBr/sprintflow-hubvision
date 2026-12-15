@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -58,7 +59,7 @@ async function toSquareWebp(file: File): Promise<Blob> {
   }
 }
 
-/** "Meu perfil": apelido e foto. Cada pessoa só altera o próprio. */
+/** "Meu perfil": apelido, foto e se recebe reações. Cada pessoa só altera o próprio. */
 export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { user } = useAuth();
   const me = useProfileIndex().get(user?.id ?? "");
@@ -66,6 +67,7 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [nickname, setNickname] = useState("");
+  const [reactions, setReactions] = useState(true);
   // undefined = mantém a foto atual; null = remover; Blob = foto nova.
   const [newPhoto, setNewPhoto] = useState<Blob | null | undefined>(undefined);
   const [preview, setPreview] = useState<string | null>(null);
@@ -73,9 +75,10 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   useEffect(() => {
     if (!open) return;
     setNickname(me?.display_name ?? "");
+    setReactions(me?.reactions_enabled ?? true);
     setNewPhoto(undefined);
     setPreview(null);
-  }, [open, me?.display_name]);
+  }, [open, me?.display_name, me?.reactions_enabled]);
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
@@ -94,7 +97,10 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 
   const shownAvatar = newPhoto === null ? null : preview ?? me?.avatar_url ?? null;
   const trimmed = nickname.trim();
-  const dirty = trimmed !== (me?.display_name ?? "") || newPhoto !== undefined;
+  // Antes da migration das reações a coluna não existe: a opção não aparece nem é gravada.
+  const hasReactions = me?.reactions_enabled !== undefined;
+  const reactionsChanged = hasReactions && reactions !== me?.reactions_enabled;
+  const dirty = trimmed !== (me?.display_name ?? "") || newPhoto !== undefined || reactionsChanged;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -117,7 +123,11 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
 
       const { error } = await supabase
         .from("profiles")
-        .update({ display_name: trimmed || null, avatar_url: avatarUrl })
+        .update({
+          display_name: trimmed || null,
+          avatar_url: avatarUrl,
+          ...(reactionsChanged ? { reactions_enabled: reactions } : {}),
+        })
         .eq("id", user.id);
       if (error) throw error;
 
@@ -131,6 +141,7 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["profiles"] });
       queryClient.invalidateQueries({ queryKey: ["search-profiles"] });
+      queryClient.invalidateQueries({ queryKey: ["reactions"] });
       toast.success("Perfil atualizado");
       onOpenChange(false);
     },
@@ -197,6 +208,18 @@ export function ProfileDialog({ open, onOpenChange }: { open: boolean; onOpenCha
             {trimmed ? `${trimmed.length}/${NICKNAME_MAX}` : `Sem apelido, você aparece como ${user?.email ?? "seu e-mail"}.`}
           </p>
         </div>
+
+        {hasReactions && (
+          <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+            <div>
+              <Label htmlFor="profile-reactions">Receber reações do time</Label>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Emojis que os colegas mandam na Semana do time e aparecem na sua tela.
+              </p>
+            </div>
+            <Switch id="profile-reactions" checked={reactions} onCheckedChange={setReactions} />
+          </div>
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

@@ -56,11 +56,11 @@ describe("resumo diário com impedidas", () => {
       ],
     });
 
-    expect(text).toContain("0 concluídas · 1 em andamento · 0 atrasadas\nHoras das tarefas concluídas: 0 min\n🚫 2 impedidas");
+    expect(text).toContain("0 concluídas · 1 em andamento · 0 atrasadas\nHoras das tarefas concluídas: 0 min\n2 impedidas");
     expect(text).toContain(
-      "*Dev Um* · 0 concluídas\n🚫 Portal — Integração de pagamento (impedida há 3 dias: Dependo de outra pessoa)\n🔄 Portal — Tela de login"
+      "*Dev Um* · 0 concluídas\nImpedida:\n• Portal — Integração de pagamento (há 3 dias: Dependo de outra pessoa)\nEm andamento:\n• Portal — Tela de login"
     );
-    expect(text).toContain("*Dev Dois* · 0 concluídas\n🚫 Portal — Deploy (impedida hoje)");
+    expect(text).toContain("*Dev Dois* · 0 concluídas\nImpedida:\n• Portal — Deploy (desde hoje)");
     // Os números enviados ao n8n não ganham campos novos nem contam as impedidas como abertas.
     expect(people.find((p) => p.name === "Dev Um")).toEqual({ name: "Dev Um", done: 0, hours: 0, open: 1, overdue: 0 });
   });
@@ -68,6 +68,6 @@ describe("resumo diário com impedidas", () => {
   it("sem impedidas, o texto fica igual ao de antes", () => {
     const input = { ...base, done: [], open: [task({})], overdue: [] };
     expect(formatDailyText(input).text).toBe(formatDailyText({ ...input, blocked: [] }).text);
-    expect(formatDailyText(input).text).not.toContain("🚫");
+    expect(formatDailyText(input).text).not.toContain("mpedida");
   });
 });

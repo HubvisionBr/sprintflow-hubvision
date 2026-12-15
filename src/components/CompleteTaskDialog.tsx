@@ -15,8 +15,6 @@ import { parseMinutesInput } from "@/lib/work-time";
 interface CompleteTaskDialogProps {
   open: boolean;
   taskTitle: string;
-  /** "testing": envio para o QA (Testando) em vez de concluir. */
-  mode?: "done" | "testing";
   loading?: boolean;
   onOpenChange: (open: boolean) => void;
   /** Minutos inteiros gastos na tarefa (> 0). */
@@ -26,12 +24,10 @@ interface CompleteTaskDialogProps {
 export function CompleteTaskDialog({
   open,
   taskTitle,
-  mode = "done",
   loading,
   onOpenChange,
   onConfirm,
 }: CompleteTaskDialogProps) {
-  const testing = mode === "testing";
   const [minutes, setMinutes] = useState("");
 
   useEffect(() => {
@@ -50,11 +46,9 @@ export function CompleteTaskDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle>{testing ? "Enviar para teste" : "Concluir tarefa"}</DialogTitle>
+          <DialogTitle>Concluir tarefa</DialogTitle>
           <DialogDescription>
-            {testing
-              ? `Quanto tempo você gastou em "${taskTitle}"? O QA vai testar e aprovar.`
-              : `Informe quantos minutos foram gastos em "${taskTitle}" para movê-la para Concluído.`}
+            Informe quantos minutos foram gastos em &quot;{taskTitle}&quot; para movê-la para Concluído.
           </DialogDescription>
         </DialogHeader>
 
@@ -74,7 +68,7 @@ export function CompleteTaskDialog({
             Cancelar
           </Button>
           <Button onClick={handleConfirm} disabled={!isValid || loading}>
-            {testing ? "Enviar para teste" : "Concluir tarefa"}
+            Concluir tarefa
           </Button>
         </DialogFooter>
       </DialogContent>

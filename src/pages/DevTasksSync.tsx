@@ -64,6 +64,7 @@ Se estiver no Windows/Git Bash, NÃO use "-d" com o JSON inline (acentos podem c
 
 Regras importantes:
 - status "done" exige "actual_minutes" (minutos gastos, número inteiro, ex: 90 para 1h30) maior que 0, só quando a tarefa está passando a "done" agora (se já estava "done", não precisa reenviar).
+- status "testing" (enviar para o QA) também exige "actual_minutes" e o campo "qa_brief", com 4 respostas de pelo menos 10 letras: { "what": "o que foi feito, em palavras simples", "where": "onde testar: tela, relatório ou link", "steps": "passo a passo e o que deve acontecer", "attention": "o que merece atenção ou pode ter sido afetado" }. Se a tarefa já foi reprovada, troque "attention" por "fixed" (o que foi corrigido). Nunca coloque senhas.
 - O tempo é sempre em MINUTOS. O campo antigo "actual_hours" ainda é aceito, mas prefira "actual_minutes".
 - Se já existir uma tarefa com o mesmo título nesse projeto, ela é ATUALIZADA em vez de duplicada — pode reenviar tarefas de sessões anteriores sem medo de duplicar. Só os campos que você enviar são alterados; o que não enviar permanece como estava.
 - Não invente project/sprint: pergunte se não tiver certeza do nome exato usado no SprintFlow.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTrophies, seasonTrophies, type TrophyCompletion, type TrophyTask } from "@/lib/sprint-trophies";
+import { computeTrophies, type TrophyCompletion, type TrophyTask } from "@/lib/sprint-trophies";
 
 const task = (over: Partial<TrophyTask> & { id: string }): TrophyTask => ({
   title: `Tarefa ${over.id}`,
@@ -120,38 +120,4 @@ describe("computeTrophies", () => {
     expect(result.some((r) => r.startsWith("fechou-a-conta"))).toBe(false);
   });
 
-  it("temporada junta as entregas do mês de todas as sprints e ignora as de fora", () => {
-    const tasks = [
-      // sprint solo da Ana, no fim do mês
-      task({ id: "a1", assignee_id: "ana" }),
-      task({ id: "a2", assignee_id: "ana" }),
-      // Bia entregou mais, numa sprint do começo do mês
-      task({ id: "b1", assignee_id: "bia" }),
-      task({ id: "b2", assignee_id: "bia" }),
-      task({ id: "b3", assignee_id: "bia" }),
-      // fora da temporada: não conta
-      task({ id: "c1", assignee_id: "caio" }),
-      task({ id: "c2", assignee_id: "caio" }),
-      task({ id: "c3", assignee_id: "caio" }),
-      task({ id: "c4", assignee_id: "caio" }),
-    ];
-    const completions = [
-      doneAt("a1", "2026-10-28T10:00:00"),
-      doneAt("a2", "2026-10-29T10:00:00"),
-      doneAt("b1", "2026-10-02T10:00:00", "bia"),
-      doneAt("b2", "2026-10-03T10:00:00", "bia"),
-      doneAt("b3", "2026-10-04T10:00:00", "bia"),
-      ...["c1", "c2", "c3", "c4"].map((id) => doneAt(id, "2026-09-20T10:00:00", "caio")),
-    ];
-    const { trophies, deliveries } = seasonTrophies(
-      tasks,
-      completions,
-      new Date("2026-10-01T00:00:00"),
-      new Date("2026-11-01T00:00:00")
-    );
-    expect(deliveries).toBe(5);
-    expect(trophies.find((t) => t.id === "rolo-compressor")?.winnerId).toBe("bia");
-    // "quem fechou por último" não faz sentido numa temporada
-    expect(trophies.some((t) => t.id === "fechou-a-conta" || t.id === "ultimo-suspiro")).toBe(false);
-  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterTasks, formatMinutes, groupTasks, progressOf, teamTaskKey, type TeamTask } from "@/lib/team-week";
+import { filterTasks, formatMinutes, groupHeadline, groupTasks, progressOf, splitByProject, teamTaskKey, type TeamTask } from "@/lib/team-week";
 
 const task = (over: Partial<TeamTask>): TeamTask => ({
   id: Math.random().toString(36).slice(2),
@@ -40,6 +40,25 @@ describe("Semana do time", () => {
     expect(g.map((x) => x.label)).toEqual(["Ana Souza", "Bia", "Sem responsável"]);
     expect(g[0].tasks.map((t) => t.status)).toEqual(["in_progress", "done"]);
     expect(g[0].progress).toMatchObject({ done: 1, total: 2, percent: 50 });
+  });
+
+  it("coloca o grupo de quem está vendo em primeiro", () => {
+    expect(groupTasks(tasks, "person", "bia").map((x) => x.label)).toEqual(["Bia", "Ana Souza", "Sem responsável"]);
+    expect(groupTasks(tasks, "person", "outra").map((x) => x.label)).toEqual(["Ana Souza", "Bia", "Sem responsável"]);
+  });
+
+  it("separa as tarefas da pessoa por projeto, na ordem em que aparecem", () => {
+    expect(splitByProject(tasks).map((b) => [b.label, b.tasks.length])).toEqual([["Portal", 3], ["Autonor", 1]]);
+  });
+
+  it("resume o que está acontecendo no grupo", () => {
+    const doing = task({ status: "in_progress", title: "Tela" });
+    expect(groupHeadline([doing, task({ status: "blocked" })])).toEqual({ status: "in_progress", text: "Tela" });
+    expect(groupHeadline([doing, doing]).text).toBe("Tela e mais 1");
+    expect(groupHeadline([task({ status: "blocked", title: "API" })]).text).toBe("Impedida: API");
+    expect(groupHeadline([task({ status: "testing" }), task({ status: "done" })]).text).toBe("1 em teste");
+    expect(groupHeadline([task({ status: "done" })]).text).toBe("Tudo concluído");
+    expect(groupHeadline([task({})]).text).toBe("Nada em andamento agora");
   });
 
   it("agrupa por projeto em ordem alfabética", () => {

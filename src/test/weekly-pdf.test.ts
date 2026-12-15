@@ -2,29 +2,32 @@ import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
 import { parseHighlights, renderWeeklyPdf, splitProjects } from "../../supabase/functions/team-reports/weekly-pdf";
-import { weeklyPeriod } from "../../supabase/functions/team-reports/format";
+import { weeklyWindow, type WeeklyProject } from "../../supabase/functions/team-reports/format";
 
-// Sexta, 06/11/2026, 17:02 em Brasília → semana de 02/11 a 06/11 (semana 45).
-const now = new Date("2026-11-06T20:02:00.000Z");
-const week = weeklyPeriod(now);
-const base = { periodStart: week.start, periodEnd: week.end, generatedAt: now, weekNumber: 45 };
+// Sexta, 06/11/2026, 18:02 em Brasília → semana de 02/11 a 06/11 (semana 45).
+const now = new Date("2026-11-06T21:02:00.000Z");
+const week = weeklyWindow(now, [5], 18);
+const base = { periodStart: week.labelStart, periodEnd: week.labelEnd, generatedAt: now, weekNumber: 45, previousDeliveries: 12 };
 
+const project = (p: Partial<WeeklyProject>): WeeklyProject => ({
+  name: "Projeto",
+  pct: 50,
+  pctBefore: 40,
+  deliveries: 2,
+  remaining: 4,
+  ...p,
+});
 const sample = [
-  { name: "Demandas internas", pct: 87, deliveries: 4 },
-  { name: "HoraPoint - Triagem", pct: 79, deliveries: 1 },
-  { name: "Hvideias", pct: 97, deliveries: 0 },
-  { name: "Prestação de Contas HV", pct: 36, deliveries: 0 },
-  { name: "Régua V2", pct: 91, deliveries: 0 },
-  { name: "Site HUBVISION", pct: 50, deliveries: 0 },
-  { name: "SprintFlow", pct: 100, deliveries: 12 },
-  { name: "Portal de chamados", pct: 100, deliveries: 0 },
+  project({ name: "Régua V2", pct: 94, pctBefore: 83, deliveries: 24, remaining: 13, forecastWeeks: 2, phrase: "A cobrança automática ficou mais clara para o cliente e mais fácil de acompanhar pela equipe." }),
+  project({ name: "Demandas internas", isLog: true, deliveries: 10 }),
+  project({ name: "Crm - Hubvision", pct: 100, pctBefore: 93, deliveries: 4, remaining: 0 }),
 ];
 
 describe("splitProjects", () => {
-  it("em andamento do mais avançado ao menos; concluídos à parte, em ordem alfabética", () => {
-    const { open, done } = splitProjects(sample);
-    expect(open.map((p) => p.pct)).toEqual([97, 91, 87, 79, 50, 36]);
-    expect(done.map((p) => p.name)).toEqual(["Portal de chamados", "SprintFlow"]);
+  it("sem nada pendente fica à parte; diário de atividades nunca conta como tudo entregue", () => {
+    const { open, done } = splitProjects([...sample, project({ name: "Diário", isLog: true, remaining: 0 })]);
+    expect(open.map((p) => p.name)).toEqual(["Régua V2", "Demandas internas", "Diário"]);
+    expect(done.map((p) => p.name)).toEqual(["Crm - Hubvision"]);
   });
 });
 
@@ -40,8 +43,8 @@ describe("renderWeeklyPdf", () => {
     if (process.env.SAMPLE_PDF) writeFileSync(process.env.SAMPLE_PDF, pdf);
   });
 
-  it("projetos sem sprint na semana entram só pelo nome, numa nota", async () => {
-    const pdf = await renderWeeklyPdf({ ...base, projects: sample.slice(0, 2), withoutSprint: ["Site", "Hvideias"] });
+  it("quem andou sem entregar entra só pelo nome, numa nota", async () => {
+    const pdf = await renderWeeklyPdf({ ...base, projects: sample.slice(0, 2), inProgress: ["Site", "Hvideias"] });
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
   });
 
@@ -72,7 +75,7 @@ describe("renderWeeklyPdf", () => {
   });
 
   it("muitos projetos continuam em outras páginas", async () => {
-    const projects = Array.from({ length: 30 }, (_, i) => ({ name: `Projeto ${i + 1}`, pct: i * 4, deliveries: i % 3 }));
+    const projects = Array.from({ length: 30 }, (_, i) => project({ name: `Projeto ${i + 1}`, pct: i * 3 + 1, pctBefore: i * 3 }));
     const pdf = await renderWeeklyPdf({ ...base, projects });
     if (process.env.SAMPLE_PDF) writeFileSync(process.env.SAMPLE_PDF.replace(/\.pdf$/, "-longo.pdf"), pdf);
     expect((await PDFDocument.load(pdf)).getPageCount()).toBeGreaterThan(1);

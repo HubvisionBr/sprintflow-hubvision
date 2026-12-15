@@ -10,11 +10,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { useProject } from "@/hooks/useProject";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { PullFromInboxButton } from "@/components/inbox/PullFromInbox";
 import { useGoBack } from "@/hooks/useGoBack";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogFooter,
@@ -40,7 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Ban, ClipboardList, Plus, Trash2, Unlock } from "lucide-react";
+import { Ban, ClipboardList, Plus, Trash2, Unlock, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -50,6 +53,12 @@ import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { MinutesInput } from "@/components/MinutesInput";
 import { formatMinutes, parseMinutesInput, workedMinutes } from "@/lib/work-time";
+import { QaBriefView } from "@/components/qa/QaBriefView";
+import { SendToTestDialog, type TestPatch } from "@/components/qa/SendToTestDialog";
+import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
+import { canEditLogEntry, logColumns, logMove, logStatusLabels } from "@/lib/activity-log";
+import { qaAnswers, readQaBrief } from "@/lib/qa-brief";
+import type { Json } from "@/integrations/supabase/types";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
 import {
   blockedForLabel,
@@ -70,20 +79,17 @@ type Entry = {
   updated_at: string;
   user_id: string;
   assignee_id?: string | null;
+  qa_reject_count?: number | null;
+  qa_last_reject_reason?: string | null;
+  qa_brief?: Json | null;
 };
 
-const logColumns = [
-  { key: "backlog", label: "A fazer", colorClass: "bg-muted-foreground" },
-  { key: "in_progress", label: "Fazendo", colorClass: "bg-info" },
-  { key: "blocked", label: "Impedida", colorClass: "bg-destructive" },
-  { key: "done", label: "Feito", colorClass: "bg-success" },
-];
-
-const statusLabels: Record<string, string> = {
-  backlog: "A fazer",
-  in_progress: "Fazendo",
-  blocked: "Impedida",
-  done: "Feito",
+type EntryDraft = {
+  title: string;
+  description: string;
+  status: string;
+  actual_minutes: number | null;
+  assignee_id?: string;
 };
 
 function EntryDialog({
@@ -100,13 +106,18 @@ function EntryDialog({
   demand,
   onOpenDemand,
   onCreateDemand,
+  people,
+  defaultAssignee,
+  readOnlyOwner,
+  testable,
+  canApprove,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   entry: Entry | null;
   defaultStatus: string;
   loading?: boolean;
-  onSubmit: (data: { title: string; description: string; status: string; actual_minutes: number | null }) => void;
+  onSubmit: (data: EntryDraft) => void;
   onDelete?: () => void;
   /** Impedimento aberto da atividade, se estiver Impedida. */
   impediment?: Impediment | null;
@@ -116,14 +127,27 @@ function EntryDialog({
   demand?: { title: string; done: boolean } | null;
   onOpenDemand?: () => void;
   onCreateDemand?: () => void;
+  /** Espaço do time: quem pode ser o responsável. Sem isto, o campo não aparece. */
+  people?: { id: string; label: string }[];
+  defaultAssignee?: string;
+  /** Atividade de outra pessoa no espaço do time: só leitura, com o nome dela. */
+  readOnlyOwner?: string | null;
+  /** Espaço do time: a atividade pode ir para Testando. */
+  testable: boolean;
+  /** QA ou Admin: pode tirar de Testando direto para Feito. */
+  canApprove: boolean;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState(defaultStatus);
   const [minutes, setMinutes] = useState("");
+  const [assignee, setAssignee] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const readOnly = !!readOnlyOwner;
 
   const isEditing = !!entry;
+  const qaBrief = readQaBrief(entry?.qa_brief);
+  const sendingToTest = status === "testing" && entry?.status !== "testing";
 
   useEffect(() => {
     if (!open) return;
@@ -132,7 +156,8 @@ function EntryDialog({
     setStatus(entry?.status ?? defaultStatus);
     const current = entry ? workedMinutes(entry) : null;
     setMinutes(current != null ? String(current) : "");
-  }, [open, entry, defaultStatus]);
+    setAssignee(entry ? (entry.assignee_id ?? "") : (defaultAssignee ?? ""));
+  }, [open, entry, defaultStatus, defaultAssignee]);
 
   const handleSubmit = () => {
     if (!title.trim()) {
@@ -144,21 +169,57 @@ function EntryDialog({
       toast.error("Não entendi o tempo gasto. Digite os minutos, ex: 90.");
       return;
     }
-    if (status === "done" && (parsedMinutes == null || parsedMinutes <= 0)) {
-      toast.error('Informe os minutos gastos para marcar como "Feito".');
+    // Quem vai para Testando agora informa o tempo na janela das perguntas.
+    if ((status === "done" || (status === "testing" && !sendingToTest)) && (parsedMinutes == null || parsedMinutes <= 0)) {
+      toast.error(`Informe os minutos gastos para deixar em "${logStatusLabels[status]}".`);
       return;
     }
-    onSubmit({ title: title.trim(), description: description.trim(), status, actual_minutes: parsedMinutes });
+    onSubmit({
+      title: title.trim(),
+      description: description.trim(),
+      status,
+      actual_minutes: parsedMinutes,
+      ...(people && assignee ? { assignee_id: assignee } : {}),
+    });
   };
 
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[480px]">
+        <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-[480px]">
           <DialogHeader>
-            <DialogTitle>{isEditing ? "Editar atividade" : "Nova atividade"}</DialogTitle>
+            <DialogTitle>{readOnly ? "Atividade" : isEditing ? "Editar atividade" : "Nova atividade"}</DialogTitle>
+            {readOnly && (
+              <DialogDescription>É de {readOnlyOwner}. Só essa pessoa, quem criou ou um Admin pode alterar.</DialogDescription>
+            )}
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="-mx-1 space-y-3 overflow-y-auto px-1 pb-1">
+            {testable && entry?.status === "testing" && (
+              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+                <p className="font-semibold text-primary">Em teste com o QA</p>
+                <p className="text-muted-foreground">Quando ele aprovar, vai para Feito. Se reprovar, volta para Fazendo.</p>
+              </div>
+            )}
+            {testable &&
+              entry &&
+              entry.status !== "testing" &&
+              entry.status !== "done" &&
+              (entry.qa_reject_count ?? 0) > 0 &&
+              entry.qa_last_reject_reason && (
+                <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
+                  <p className="font-semibold text-warning">
+                    Reprovada no teste
+                    <span className="ml-2 text-xs font-medium">Reprovada {entry.qa_reject_count}x</span>
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{entry.qa_last_reject_reason}</p>
+                </div>
+              )}
+            {testable && qaAnswers(qaBrief).length > 0 && (
+              <details className="rounded-lg border border-border bg-muted/30 p-3 text-sm" open={entry?.status === "testing"}>
+                <summary className="cursor-pointer font-semibold">Como testar</summary>
+                <QaBriefView brief={qaBrief} className="mt-3" />
+              </details>
+            )}
             <div className="space-y-2">
               <Label htmlFor="entry-title">O que você fez / vai fazer?</Label>
               <Input
@@ -166,7 +227,8 @@ function EntryDialog({
                 placeholder="Ex: Edição de cortes do podcast - ep 3"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                autoFocus
+                autoFocus={!readOnly}
+                disabled={readOnly}
               />
             </div>
             <div className="space-y-2">
@@ -177,8 +239,26 @@ function EntryDialog({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
+                disabled={readOnly}
               />
             </div>
+            {people && (
+              <div className="space-y-2">
+                <Label htmlFor="entry-assignee">Responsável</Label>
+                <Select value={assignee} onValueChange={setAssignee} disabled={readOnly}>
+                  <SelectTrigger id="entry-assignee">
+                    <SelectValue placeholder="A definir" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {people.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-3">
               <div className="space-y-2">
                 <Label>Status</Label>
@@ -218,15 +298,19 @@ function EntryDialog({
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
-                    <Select value={status} onValueChange={setStatus}>
+                    <Select value={status} onValueChange={setStatus} disabled={readOnly}>
                       <SelectTrigger className="flex-1">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {logColumns
+                        {logColumns(testable)
                           .filter((c) => c.key !== "blocked")
                           .map((c) => (
-                            <SelectItem key={c.key} value={c.key}>
+                            <SelectItem
+                              key={c.key}
+                              value={c.key}
+                              disabled={c.key === "done" && entry?.status === "testing" && !canApprove}
+                            >
                               {c.label}
                             </SelectItem>
                           ))}
@@ -244,12 +328,19 @@ function EntryDialog({
                     )}
                   </div>
                 )}
+                {sendingToTest && (
+                  <p className="text-xs text-muted-foreground">A seguir, você responde 4 perguntas para o QA saber o que testar.</p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="entry-minutes">
                   Minutos gastos {status === "done" && <span className="text-destructive">*</span>}
                 </Label>
-                <MinutesInput id="entry-minutes" value={minutes} onChange={setMinutes} />
+                {readOnly ? (
+                  <p className="text-sm text-muted-foreground">{minutes ? `${minutes} min` : "Ainda sem tempo."}</p>
+                ) : (
+                  <MinutesInput id="entry-minutes" value={minutes} onChange={setMinutes} />
+                )}
               </div>
             </div>
           </div>
@@ -267,11 +358,13 @@ function EntryDialog({
             )}
             <div className="flex gap-2">
               <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>
-                Cancelar
+                {readOnly ? "Fechar" : "Cancelar"}
               </Button>
-              <Button onClick={handleSubmit} disabled={loading}>
-                {loading ? "Salvando..." : isEditing ? "Salvar" : "Registrar"}
-              </Button>
+              {!readOnly && (
+                <Button onClick={handleSubmit} disabled={loading}>
+                  {loading ? "Salvando..." : sendingToTest ? "Continuar" : isEditing ? "Salvar" : "Registrar"}
+                </Button>
+              )}
             </div>
           </DialogFooter>
         </DialogContent>
@@ -317,8 +410,20 @@ export default function ActivityLog() {
   const [dialogEntry, setDialogEntry] = useState<Entry | null | undefined>(undefined); // undefined = closed
   const [dialogDefaultStatus, setDialogDefaultStatus] = useState("backlog");
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
+  // Indo para Testando: arrastada (sem draft) ou pela janela, que só é gravada junto com as respostas.
+  const [sendingToTest, setSendingToTest] = useState<
+    { id: string | null; title: string; minutes?: number | null; draft?: EntryDraft } | null
+  >(null);
 
   const { data: project } = useProject(projectId);
+  const { data: isAdmin = false } = useIsAdmin();
+  const { data: isQa = false } = useIsQa();
+  const canApprove = isAdmin || isQa;
+  // Espaço do time: todos veem tudo, mas cada um altera só o que é seu (o banco também confere).
+  const shared = !!project?.is_shared;
+  const ownerOf = (e: Entry) => (shared ? (e.assignee_id ?? null) : (e.assignee_id ?? e.user_id));
+  const canEdit = (e: Entry) => canEditLogEntry(e, { shared, isAdmin, userId: user?.id });
+  const denyEdit = () => toast.error("Essa atividade é de outra pessoa. Só ela, quem criou ou um Admin pode alterar.");
 
   const { data: openImpediments = new Map<string, Impediment>() } = useQuery({
     queryKey: ["impediments-open", projectId],
@@ -341,7 +446,7 @@ export default function ActivityLog() {
     enabled: !!projectId,
   });
   const impediments = useImpedimentActions({
-    statusNames: statusLabels,
+    statusNames: logStatusLabels,
     members: members.map((m) => ({ id: m.id, label: profileMap.get(m.id) ?? m.email ?? "Sem nome" })),
     onChanged: () => setDialogEntry(undefined),
   });
@@ -351,7 +456,7 @@ export default function ActivityLog() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("roadmap_items")
-        .select("id, title, description, status, actual_minutes, actual_hours, created_at, updated_at, user_id, assignee_id")
+        .select("id, title, description, status, actual_minutes, actual_hours, created_at, updated_at, user_id, assignee_id, qa_reject_count, qa_last_reject_reason, qa_brief")
         .eq("project_id", projectId!)
         .order("updated_at", { ascending: false });
       if (error) throw error;
@@ -387,7 +492,7 @@ export default function ActivityLog() {
 
   // No Diário a pessoa é quem recebeu a atividade; sem responsável, quem registrou.
   const personEntries = entries.filter((e) =>
-    matchesPerson(e.assignee_id ?? e.user_id, personFilter, user?.id)
+    matchesPerson(ownerOf(e), personFilter, user?.id)
   );
   const personOptions = (() => {
     const byId = new Map<string, string>();
@@ -414,18 +519,13 @@ export default function ActivityLog() {
   const columnCounts: Record<string, number> = {
     backlog: personEntries.filter((e) => e.status === "backlog").length,
     in_progress: personEntries.filter((e) => e.status === "in_progress").length,
+    testing: personEntries.filter((e) => e.status === "testing").length,
     blocked: personEntries.filter((e) => e.status === "blocked").length,
     done: doneEntriesAll.length,
   };
 
   const upsertEntry = useMutation({
-    mutationFn: async (data: {
-      id?: string;
-      title: string;
-      description: string;
-      status: string;
-      actual_minutes: number | null;
-    }) => {
+    mutationFn: async (data: EntryDraft & { id?: string; qa_brief?: TestPatch["qa_brief"] }) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       if (data.id) {
         const { error } = await supabase
@@ -435,6 +535,8 @@ export default function ActivityLog() {
             description: data.description || null,
             status: data.status,
             actual_minutes: data.actual_minutes,
+            ...(data.qa_brief ? { qa_brief: data.qa_brief } : {}),
+            ...(data.assignee_id ? { assignee_id: data.assignee_id } : {}),
           })
           .eq("id", data.id);
         if (error) throw error;
@@ -446,30 +548,33 @@ export default function ActivityLog() {
           description: data.description || null,
           status: data.status,
           actual_minutes: data.actual_minutes,
+          ...(data.qa_brief ? { qa_brief: data.qa_brief } : {}),
           user_id: user.id,
-          assignee_id: user.id,
+          assignee_id: data.assignee_id ?? user.id,
         });
         if (error) throw error;
       }
     },
-    onSuccess: () => {
+    onSuccess: (_d, { status, qa_brief }) => {
       queryClient.invalidateQueries({ queryKey: ["log-entries", projectId] });
+      if (shared) queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
       setDialogEntry(undefined);
-      toast.success("Salvo!");
+      setSendingToTest(null);
+      toast.success(status === "testing" && qa_brief ? "Enviada para teste. O QA foi avisado." : "Salvo!");
     },
     onError: (err) => notifyError(err),
   });
 
   const changeStatus = useMutation({
-    mutationFn: async ({ id, status, actual_minutes }: { id: string; status: string; actual_minutes?: number }) => {
-      const patch: { status: string; actual_minutes?: number } =
-        actual_minutes !== undefined ? { status, actual_minutes } : { status };
+    mutationFn: async ({ id, ...patch }: { id: string; status: string; actual_minutes?: number; qa_brief?: TestPatch["qa_brief"] }) => {
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_d, { status }) => {
       queryClient.invalidateQueries({ queryKey: ["log-entries", projectId] });
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
+      if (shared) queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
+      if (status === "testing") toast.success("Enviada para teste. O QA foi avisado.");
     },
     onError: (err) => notifyError(err),
   });
@@ -498,7 +603,7 @@ export default function ActivityLog() {
   const kanbanItems: KanbanItem[] = visibleEntries.map((e) => ({
     id: e.id,
     title: e.title,
-    subtitle: profileMap.get(e.assignee_id ?? e.user_id) ?? undefined,
+    subtitle: profileMap.get(ownerOf(e) ?? "") ?? (shared ? "A definir" : undefined),
     badge: (() => {
       const mins = workedMinutes(e);
       return mins != null ? { label: `${mins} min`, className: "bg-primary/10 text-primary" } : undefined;
@@ -537,7 +642,7 @@ export default function ActivityLog() {
           title={project ? project.name : <Skeleton className="h-7 w-40" />}
           description={
             <>
-              Diário de atividades · {formatMinutes(totalMinutes)} no total · {entries.length}{" "}
+              {shared ? "Atividades únicas do time, sem projeto" : "Diário de atividades"} · {formatMinutes(totalMinutes)} no total · {entries.length}{" "}
               {entries.length === 1 ? "registro" : "registros"}
             </>
           }
@@ -554,9 +659,21 @@ export default function ActivityLog() {
           }
         />
 
+        {shared && <PullFromInboxButton variant="banner" shared projectId={projectId} projectName={project!.name} />}
+
         {!isLoading && entries.length > 0 && (
           <div className="-mt-1 flex flex-wrap items-center gap-2">
-            <PersonFilterSelect value={personFilter} onChange={setPersonFilter} members={personOptions} hideNone />
+            <PersonFilterSelect value={personFilter} onChange={setPersonFilter} members={personOptions} hideNone={!shared} />
+            {shared && (
+              <Button
+                variant="outline"
+                aria-pressed={personFilter === "me"}
+                className={`h-9 ${personFilter === "me" ? "border-primary text-primary" : ""}`}
+                onClick={() => setPersonFilter((p) => (p === "me" ? "all" : "me"))}
+              >
+                <UserRound className="mr-2 h-4 w-4" /> Só as minhas
+              </Button>
+            )}
             <Select
               value={donePeriod}
               onValueChange={(v: "all" | "today" | "week") => {
@@ -580,26 +697,32 @@ export default function ActivityLog() {
         <div className="flex-1 min-h-0">
           {!isLoading && entries.length > 0 ? (
             <KanbanBoard
-              columns={logColumns}
+              columns={logColumns(shared)}
               items={kanbanItems}
               getItemStatus={(item) => entries.find((e) => e.id === item.id)?.status ?? "backlog"}
               onStatusChange={(id, status) => {
                 const entry = entries.find((e) => e.id === id);
                 if (!entry) return;
-                // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
-                if (status === "blocked") {
-                  impediments.startBlock({ ...entry, project_id: projectId });
-                  return;
+                if (!canEdit(entry)) return denyEdit();
+                switch (logMove(entry.status, status, canApprove)) {
+                  case "none":
+                    return;
+                  case "block":
+                    return impediments.startBlock({ ...entry, project_id: projectId });
+                  case "resolve":
+                    return impediments.startResolve(entry, openImpediments.get(entry.id) ?? null, status);
+                  case "ask-qa":
+                    return setSendingToTest({ id: entry.id, title: entry.title });
+                  case "qa-only":
+                    toast.error(QA_ONLY_MESSAGE);
+                    return;
+                  case "ask-minutes":
+                    return setPendingComplete({ id: entry.id, title: entry.title });
+                  // Aprovar não pede o tempo de novo: ele já foi informado ao enviar para teste.
+                  case "approve":
+                  case "change":
+                    return changeStatus.mutate({ id, status });
                 }
-                if (entry.status === "blocked") {
-                  impediments.startResolve(entry, openImpediments.get(entry.id) ?? null, status);
-                  return;
-                }
-                if (status === "done") {
-                  setPendingComplete({ id: entry.id, title: entry.title });
-                  return;
-                }
-                changeStatus.mutate({ id, status });
               }}
               currentUserId={user?.id}
               getColumnCount={(key) => columnCounts[key] ?? 0}
@@ -646,8 +769,21 @@ export default function ActivityLog() {
         entry={dialogEntry ?? null}
         defaultStatus={dialogDefaultStatus}
         loading={upsertEntry.isPending}
-        onSubmit={(data) => upsertEntry.mutate({ id: dialogEntry?.id, ...data })}
-        onDelete={dialogEntry ? () => deleteEntry.mutate(dialogEntry.id) : undefined}
+        testable={shared}
+        canApprove={canApprove}
+        onSubmit={(data) => {
+          if (data.status === "testing" && dialogEntry?.status !== "testing") {
+            setSendingToTest({ id: dialogEntry?.id ?? null, title: data.title, minutes: data.actual_minutes, draft: data });
+            return;
+          }
+          upsertEntry.mutate({ id: dialogEntry?.id, ...data });
+        }}
+        people={shared ? personOptions : undefined}
+        defaultAssignee={user?.id}
+        readOnlyOwner={
+          dialogEntry && !canEdit(dialogEntry) ? profileMap.get(dialogEntry.assignee_id ?? "") ?? "outra pessoa" : null
+        }
+        onDelete={dialogEntry && canEdit(dialogEntry) ? () => deleteEntry.mutate(dialogEntry.id) : undefined}
         impediment={dialogEntry ? openImpediments.get(dialogEntry.id) ?? null : null}
         demand={(() => {
           const id = dialogEntry ? openImpediments.get(dialogEntry.id)?.demand_task_id : null;
@@ -660,17 +796,29 @@ export default function ActivityLog() {
           if (d) setDialogEntry(d);
         }}
         onCreateDemand={
-          dialogEntry && impediments.canCreateDemand ? () => impediments.startDemand(dialogEntry) : undefined
+          dialogEntry && canEdit(dialogEntry) && impediments.canCreateDemand ? () => impediments.startDemand(dialogEntry) : undefined
         }
-        onBlock={dialogEntry ? () => impediments.startBlock({ ...dialogEntry, project_id: projectId }) : undefined}
+        onBlock={dialogEntry && canEdit(dialogEntry) ? () => impediments.startBlock({ ...dialogEntry, project_id: projectId }) : undefined}
         onResolve={
-          dialogEntry
+          dialogEntry && canEdit(dialogEntry)
             ? () => impediments.startResolve(dialogEntry, openImpediments.get(dialogEntry.id) ?? null)
             : undefined
         }
       />
 
       {impediments.dialogs}
+
+      <SendToTestDialog
+        task={sendingToTest}
+        loading={upsertEntry.isPending || changeStatus.isPending}
+        onClose={() => setSendingToTest(null)}
+        onConfirm={(patch) => {
+          if (!sendingToTest) return;
+          const { id, draft } = sendingToTest;
+          if (draft) upsertEntry.mutate({ id: id ?? undefined, ...draft, ...patch });
+          else if (id) changeStatus.mutate({ id, ...patch }, { onSuccess: () => setSendingToTest(null) });
+        }}
+      />
 
       <CompleteTaskDialog
         open={!!pendingComplete}

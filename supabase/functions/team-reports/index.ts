@@ -1,16 +1,17 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   activeProfileLabel,
-  buildWeeklyProgress,
+  buildWeeklyReport,
   creditUserId,
-  dailyPeriod,
+  dailyWindow,
   daysSince,
   fetchAllPages,
+  fmtClock,
   fmtDate,
-  fmtRange,
   formatDailyText,
   formatWeeklyCaption,
   formatWeeklyText,
+  historyStart,
   IMPEDIMENT_LABELS,
   INACTIVE_PERSON,
   isOverdueForReport,
@@ -18,30 +19,27 @@ import {
   local,
   localMidnight,
   personName,
-  pickPlanningForDay,
-  pickWindowSprint,
-  sprintAsOf,
   staleDays,
   weekNumberFromKey,
+  weeklyContentFor,
   weeklyPdfFileName,
-  weeklyPeriod,
+  weeklyWindow,
   type ChangeEvent,
-  type PlanningWindow,
-  type ProgressSprint,
   type ReportProfile,
   type WeeklyItemRow,
 } from "./format.ts";
+import { AiError, writePhrases } from "./ai.ts";
 import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
 
 /**
  * Relatórios automáticos da equipe.
  *
  *   * daily  → resumo da equipe toda, no WhatsApp privado de cada gestor: o que foi
- *              concluído no(s) dia(s) desde o último envio (dias inteiros de Brasília) e o
- *              que está em andamento, impedido, atrasado ou aguardando o QA agora.
- *   * weekly → PDF de acompanhamento do Time Inovação com o progresso (%) da sprint da
- *              semana de cada projeto marcado como "no relatório semanal" (Testando vale
- *              metade) e as entregas da semana, para o grupo geral (com legenda curta).
+ *              concluído das 06h às 18h do próprio dia (Brasília) e o que está em andamento,
+ *              impedido, atrasado ou aguardando o QA agora.
+ *   * weekly → PDF de acompanhamento do Time Inovação, de sexta 18h a sexta 18h, para o grupo
+ *              geral: todo projeto com entrega na semana, o avanço e a previsão de cada um.
+ *              Só fica de fora o projeto escondido na tela Disparos.
  *   * custom → mensagem personalizada: o texto digitado na tela Métricas, para o grupo
  *              escolhido (padrão: toda sexta).
  *
@@ -53,6 +51,9 @@ import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
  *   { "mode": "cron" }                         → chamado pelo pg_cron de hora em hora; envia
  *                                                 o que estiver na hora. Header x-cron-secret.
  *   { "mode": "preview", "type": "daily" }     → só monta e devolve o conteúdo (admin).
+ *   { "mode": "weekly_content" }               → projetos da semana e os textos já revisados (admin).
+ *   { "mode": "weekly_phrases" }               → o mesmo, com frases novas escritas pela IA (admin).
+ *                                                 Só devolve: quem grava é a tela, depois da revisão.
  *   { "mode": "send",    "type": "weekly" }    → monta e envia agora (admin).
  *
  * Por isso `verify_jwt = false` em supabase/config.toml: a autenticação é feita aqui dentro
@@ -65,7 +66,7 @@ const corsHeaders = {
 };
 
 type ReportType = "daily" | "weekly" | "custom";
-type Mode = "cron" | "preview" | "send";
+type Mode = "cron" | "preview" | "send" | "weekly_content" | "weekly_phrases";
 
 type Settings = {
   report_type: ReportType;
@@ -75,11 +76,13 @@ type Settings = {
   recipients: string[];
   whatsapp_target: string | null;
   message_text?: string | null;
+  /** Semanal: frases e texto complementar revisados, com a semana a que pertencem. */
+  weekly_content?: unknown;
   webhook_url: string | null;
   webhook_secret: string | null;
 };
 
-type Project = { id: string; name: string; project_type: string; in_weekly_report: boolean };
+type Project = { id: string; name: string; project_type: string; hide_from_weekly?: boolean };
 
 type Item = {
   id: string;
@@ -261,7 +264,8 @@ async function fetchProjects(admin: SupabaseClient) {
   const projects = await fetchAllPages<Project>((from, to) =>
     admin
       .from("projects")
-      .select("id, name, project_type, in_weekly_report")
+      // "*": funciona antes e depois da migration que cria hide_from_weekly.
+      .select("*")
       .order("id", { ascending: true })
       .range(from, to)
   );
@@ -281,15 +285,19 @@ async function fetchProfiles(admin: SupabaseClient) {
 // ------------------------------------------------------------
 
 async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
-  const period = dailyPeriod(now, settings.weekdays);
-  const [done, openAll, overdue, blocked, projects, profiles] = await Promise.all([
-    fetchDone(admin, period.start, period.end),
+  const period = dailyWindow(now, settings.weekdays);
+  const [doneSince, openAll, overdue, blocked, projects, profiles] = await Promise.all([
+    fetchDone(admin, period.outsideStart, period.end),
     fetchOpen(admin),
     fetchOverdue(admin, now),
     fetchBlocked(admin),
     fetchProjects(admin),
     fetchProfiles(admin),
   ]);
+
+  const startMs = period.start.getTime();
+  const done = doneSince.filter((it) => new Date(it.done_at).getTime() >= startMs);
+  const outside = doneSince.length - done.length;
 
   const projectName = (id: string | null) => (id ? projects.get(id)?.name ?? "Sem projeto" : "Sem projeto");
   // Conta desativada ou aposentada (old_…) não ganha seção própria: vai para o grupo
@@ -317,6 +325,8 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
     now,
     periodStart: period.start,
     periodEnd: period.end,
+    closed: period.closed,
+    outside: { count: outside, since: period.outsideStart },
     // Aprovação do QA conta para o responsável (ou quem criou), nunca para quem aprovou.
     done: done.map((it) => toTask(it, creditUserId(it))),
     open: open.map((it) => toTask(it, owner(it))),
@@ -341,13 +351,14 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
       key: period.key,
       start: period.start.toISOString(),
       end: period.end.toISOString(),
-      label: fmtRange(period.start, period.end),
+      label: `${fmtDate(period.start)}, das ${fmtClock(period.start)} às ${fmtClock(period.end)}`,
     },
-    subject: `Resumo diário da equipe · ${fmtDate(now)}`,
+    subject: `Resumo diário da equipe · ${fmtDate(period.start)}`,
     text,
     html: null,
     metrics: {
       done: done.length,
+      done_outside_hours: outside,
       // Horas das tarefas concluídas no período (o nome do campo não muda para o n8n).
       hours: Math.round(totalHours * 10) / 10,
       open: open.length,
@@ -364,25 +375,6 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
 // ------------------------------------------------------------
 // Relatório semanal (progresso por projeto, para o grupo de WhatsApp)
 // ------------------------------------------------------------
-
-/** Planning que cobre o dia do envio (qualquer status, inclusive encerrado). */
-async function fetchPlanningForDay(admin: SupabaseClient, now: Date): Promise<PlanningWindow | null> {
-  const today = isoDay(now);
-  try {
-    const { data, error } = await admin
-      .from("weekly_plannings")
-      .select("week_start, week_end, status, sprint_id")
-      .lte("week_start", today)
-      .gte("week_end", today)
-      .order("week_start", { ascending: false })
-      .limit(5);
-    if (error) return null;
-    return pickPlanningForDay((data ?? []) as PlanningWindow[], now);
-  } catch {
-    // Banco sem a tabela de planning: segue com a semana de segunda até agora.
-    return null;
-  }
-}
 
 type ActivityRow = { roadmap_item_id: string; created_at: string; from_value: string | null; to_value: string | null };
 
@@ -403,107 +395,44 @@ async function fetchStatusEvents(admin: SupabaseClient, since: Date, itemIds: Se
     .map((r) => ({ item_id: r.roadmap_item_id, at: r.created_at, from: r.from_value, to: r.to_value }));
 }
 
-/** Trocas de sprint desde `since` (task_events). Sem a tabela: nenhuma. */
-async function fetchSprintEvents(admin: SupabaseClient, since: Date, itemIds: Set<string>): Promise<ChangeEvent[]> {
-  try {
-    const rows = await fetchAllPages<ActivityRow>((from, to) =>
+/** Os projetos que andaram na semana, com os números de cada um. */
+async function loadWeek(admin: SupabaseClient, settings: Settings, now: Date) {
+  const period = weeklyWindow(now, settings.weekdays, settings.send_hour);
+  const projects = [...(await fetchProjects(admin)).values()].filter((p) => !p.hide_from_weekly);
+  const visible = new Set(projects.map((p) => p.id));
+  const items = (
+    await fetchAllPages<WeeklyItemRow>((from, to) =>
       admin
-        .from("task_events")
-        .select("roadmap_item_id, created_at, from_value, to_value")
-        .eq("event_type", "sprint")
-        .gte("created_at", since.toISOString())
-        .order("created_at", { ascending: true })
+        .from("roadmap_items")
+        .select("id, project_id, title, status")
+        .not("project_id", "is", null)
         .order("id", { ascending: true })
         .range(from, to)
-    );
-    return rows
-      .filter((r) => itemIds.has(r.roadmap_item_id))
-      .map((r) => ({ item_id: r.roadmap_item_id, at: r.created_at, from: r.from_value, to: r.to_value }));
-  } catch {
-    return [];
-  }
+    )
+  ).filter((it) => visible.has(it.project_id));
+  const statusEvents = await fetchStatusEvents(admin, historyStart(period.end), new Set(items.map((i) => i.id)));
+  const content = weeklyContentFor(settings.weekly_content, period.key);
+  const report = buildWeeklyReport({ projects, items, statusEvents, period });
+  for (const p of report.projects) p.phrase = content.phrases[p.id!]?.trim() || null;
+  return { period, report, content };
 }
 
 async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
-  const [projects, planning] = await Promise.all([fetchProjects(admin), fetchPlanningForDay(admin, now)]);
-  // O período segue o planning que cobre o dia do envio; sem planning, segunda até agora.
-  const period = weeklyPeriod(now, planning);
-  // Só o que não é interno: projetos marcados para o relatório semanal.
-  const marked = [...projects.values()].filter((p) => p.in_weekly_report);
-  const ids = marked.map((p) => p.id);
-
-  // A sprint embutida vem como objeto (sprint_projects.sprint_id → sprints).
-  type SprintRow = { project_id: string; sprints: ProgressSprint | ProgressSprint[] | null };
-  const [items, sprintRows] = ids.length
-    ? await Promise.all([
-        fetchAllPages<WeeklyItemRow>((from, to) =>
-          admin
-            .from("roadmap_items")
-            .select("id, project_id, sprint_id, status")
-            .in("project_id", ids)
-            .order("id", { ascending: true })
-            .range(from, to)
-        ),
-        // Uma linha por projeto da sprint: a sprint da equipe conta em cada projeto dela.
-        // Qualquer status: a sprint encerrada durante a semana ainda é a da semana.
-        fetchAllPages<SprintRow>((from, to) =>
-          admin
-            .from("sprint_projects")
-            .select("project_id, sprints!inner(id, start_date, end_date, status, finished_at)")
-            .in("project_id", ids)
-            .gte("sprints.end_date", period.startDay)
-            .order("sprint_id", { ascending: true })
-            .order("project_id", { ascending: true })
-            .range(from, to) as unknown as PromiseLike<{ data: SprintRow[] | null; error: unknown }>
-        ),
-      ])
-    : [[] as WeeklyItemRow[], [] as SprintRow[]];
-
-  const sprintsByProject = new Map<string, ProgressSprint[]>();
-  for (const r of sprintRows) {
-    if (!sprintsByProject.has(r.project_id)) sprintsByProject.set(r.project_id, []);
-    for (const s of Array.isArray(r.sprints) ? r.sprints : r.sprints ? [r.sprints] : []) {
-      sprintsByProject.get(r.project_id)!.push(s);
-    }
-  }
-
-  // Desde quando o histórico importa: o começo do período ou a foto mais antiga de uma
-  // sprint encerrada antes do envio (para devolver a ela as pendências que saíram).
-  let since = period.start;
-  for (const p of marked) {
-    const sprint = pickWindowSprint(sprintsByProject.get(p.id) ?? [], period, planning?.sprint_id ?? null);
-    const asOf = sprint ? sprintAsOf(sprint, period.end, now) : null;
-    if (asOf && asOf.getTime() < since.getTime()) since = asOf;
-  }
-  const itemIds = new Set(items.map((i) => i.id));
-  const [statusEvents, sprintEvents] = items.length
-    ? await Promise.all([fetchStatusEvents(admin, since, itemIds), fetchSprintEvents(admin, since, itemIds)])
-    : [[], []];
-
-  const { projects: progress, withoutSprint } = buildWeeklyProgress({
-    projects: marked,
-    items,
-    sprintsByProject,
-    planningSprintId: planning?.sprint_id ?? null,
-    period,
-    now,
-    statusEvents,
-    sprintEvents,
-  });
-
-  const periodLabel = `${fmtDate(period.start)} a ${fmtDate(period.labelEnd)}`;
+  const { period, report, content } = await loadWeek(admin, settings, now);
+  const { projects, inProgress } = report;
+  const periodLabel = `${fmtDate(period.labelStart)} a ${fmtDate(period.labelEnd)}`;
   const weekNumber = weekNumberFromKey(period.key);
+  const labels = { periodStart: period.labelStart, periodEnd: period.labelEnd };
   const pdf = await renderWeeklyPdf({
-    periodStart: period.start,
-    periodEnd: period.labelEnd,
+    ...labels,
     generatedAt: now,
     weekNumber,
-    projects: progress,
-    withoutSprint,
-    // Texto complementar digitado na tela Métricas ("Principais entregas").
-    highlights: settings.message_text,
+    projects,
+    inProgress,
+    previousDeliveries: report.previousDeliveries,
+    highlights: content.highlights,
   });
-  const fileName = weeklyPdfFileName(period.start, period.labelEnd, weekNumber);
+  const fileName = weeklyPdfFileName(period.labelStart, period.labelEnd, weekNumber);
 
   return {
     report_type: "weekly",
@@ -511,34 +440,24 @@ async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date)
     period: { key: period.key, start: period.start.toISOString(), end: period.end.toISOString(), label: periodLabel },
     subject: `Time Inovação · Acompanhamento semanal · ${periodLabel}`,
     // Versão em texto: fica no histórico e serve de reserva se o n8n ainda não manda o PDF.
-    text: formatWeeklyText({ periodStart: period.start, periodEnd: period.labelEnd, projects: progress, withoutSprint }),
+    text: formatWeeklyText({ ...labels, projects, inProgress }),
     html: null,
     document: {
       file_name: fileName,
       mimetype: "application/pdf",
       base64: toBase64(pdf),
-      caption: formatWeeklyCaption({ periodStart: period.start, periodEnd: period.labelEnd, weekNumber, projects: progress }),
+      caption: formatWeeklyCaption({ ...labels, weekNumber, projects }),
     },
     metrics: {
-      projects: progress.map(({ name, pct, done, testing, total, deliveries, sentToTest }) => ({
-        name,
-        pct,
-        done,
-        testing,
-        total,
-        sprint: true,
-        deliveries,
-        sent_to_test: sentToTest,
-      })),
-      without_sprint: withoutSprint,
-      deliveries: progress.reduce((s, p) => s + p.deliveries, 0),
-      sent_to_test: progress.reduce((s, p) => s + p.sentToTest, 0),
-      from_planning: period.fromPlanning,
+      projects: projects.map(({ titles: _titles, ...p }) => p),
+      in_progress: inProgress,
+      deliveries: report.deliveries,
+      previous_deliveries: report.previousDeliveries,
       pdf: { file_name: fileName, bytes: pdf.length },
-      highlights: !!settings.message_text?.trim(),
+      highlights: !!content.highlights.trim(),
     },
-    // Sem nenhum projeto com sprint na semana, o envio automático é pulado.
-    empty: progress.length === 0,
+    // Semana sem nenhuma entrega: o envio automático é pulado.
+    empty: projects.length === 0,
   };
 }
 
@@ -749,9 +668,11 @@ Deno.serve(async (req) => {
   }
 
   // --- tela de Métricas (admin) ---
-  if (body.mode !== "preview" && body.mode !== "send") {
+  const weeklyTexts = body.mode === "weekly_content" || body.mode === "weekly_phrases";
+  if (!weeklyTexts && body.mode !== "preview" && body.mode !== "send") {
     return json({ error: 'Use "mode": "preview" ou "send".' }, 400);
   }
+  if (weeklyTexts) body.type = "weekly";
   if (body.type !== "daily" && body.type !== "weekly" && body.type !== "custom") {
     return json({ error: 'Use "type": "daily", "weekly" ou "custom".' }, 400);
   }
@@ -767,6 +688,21 @@ Deno.serve(async (req) => {
   if (!settings) return json({ error: "Configuração do relatório não encontrada." }, 404);
 
   try {
+    if (weeklyTexts) {
+      const { period, report, content } = await loadWeek(admin, settings, now);
+      const phrases = body.mode === "weekly_phrases" ? await writePhrases(admin, report.projects) : content.phrases;
+      return json({
+        week: period.key,
+        label: `${fmtDate(period.labelStart)} a ${fmtDate(period.labelEnd)}`,
+        highlights: content.highlights,
+        projects: report.projects.map((p) => ({
+          id: p.id,
+          name: p.name,
+          deliveries: p.deliveries,
+          phrase: phrases[p.id!] ?? "",
+        })),
+      });
+    }
     const report = await build(admin, settings, now);
     if (body.mode === "preview") {
       return json({ ...report, warning: missingConfig(settings) });
@@ -777,6 +713,7 @@ Deno.serve(async (req) => {
     if (result.status === "failed") return json({ error: result.error }, 502);
     return json({ ...result, report });
   } catch (e) {
+    if (e instanceof AiError) return json({ error: e.message }, 502);
     console.error("team-reports", body, e);
     return json({ error: "Erro ao montar o relatório." }, 500);
   }

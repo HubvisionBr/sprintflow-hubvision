@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ReportBugDialog } from "@/components/bugs/ReportBugDialog";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
+import { SendToTestDialog, type TestPatch } from "@/components/qa/SendToTestDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -90,8 +91,8 @@ export default function BugsPage() {
   const [pendingComplete, setPendingComplete] = useState<{
     id: string;
     title: string;
-    status: "done" | "testing";
   } | null>(null);
+  const [sendingToTest, setSendingToTest] = useState<{ id: string; title: string } | null>(null);
 
   const {
     data: bugs = [],
@@ -156,15 +157,8 @@ export default function BugsPage() {
   const changeStatus = useMutation({
     mutationFn: async ({
       id,
-      status,
-      actual_minutes,
-    }: {
-      id: string;
-      status: string;
-      actual_minutes?: number;
-    }) => {
-      const patch: { status: string; actual_minutes?: number } =
-        actual_minutes !== undefined ? { status, actual_minutes } : { status };
+      ...patch
+    }: { id: string } & ({ status: string; actual_minutes?: number } | TestPatch)) => {
       const { error } = await supabase
         .from("roadmap_items")
         .update(patch)
@@ -501,12 +495,12 @@ export default function BugsPage() {
                   return;
                 }
                 if (status === "done") {
-                  setPendingComplete({ id: b.id, title: b.title, status: "done" });
+                  setPendingComplete({ id: b.id, title: b.title });
                   return;
                 }
-                // Testando pede os minutos gastos antes de ir para o QA.
-                if (status === "testing" && !((b.actual_minutes ?? 0) > 0)) {
-                  setPendingComplete({ id: b.id, title: b.title, status: "testing" });
+                // Testando pede as respostas para o QA e os minutos gastos.
+                if (status === "testing") {
+                  setSendingToTest({ id: b.id, title: b.title });
                   return;
                 }
                 changeStatus.mutate({ id, status });
@@ -542,16 +536,25 @@ export default function BugsPage() {
       <CompleteTaskDialog
         open={!!pendingComplete}
         taskTitle={pendingComplete?.title ?? ""}
-        mode={pendingComplete?.status === "testing" ? "testing" : "done"}
         loading={changeStatus.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}
         onConfirm={(minutes) => {
           if (!pendingComplete) return;
           changeStatus.mutate(
-            { id: pendingComplete.id, status: pendingComplete.status, actual_minutes: minutes },
+            { id: pendingComplete.id, status: "done", actual_minutes: minutes },
             { onSuccess: () => setPendingComplete(null) },
           );
         }}
+      />
+
+      <SendToTestDialog
+        task={sendingToTest}
+        loading={changeStatus.isPending}
+        onClose={() => setSendingToTest(null)}
+        onConfirm={(patch) =>
+          sendingToTest &&
+          changeStatus.mutate({ id: sendingToTest.id, ...patch }, { onSuccess: () => setSendingToTest(null) })
+        }
       />
 
       <ReportBugDialog

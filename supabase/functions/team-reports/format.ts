@@ -30,12 +30,6 @@ export function localMidnight(d: Date) {
   return new Date(Date.UTC(p.y, p.m, p.d) - TZ_OFFSET_MS);
 }
 
-/** "2026-11-04" (dia de Brasília) → 00:00 desse dia em Brasília, como instante UTC. */
-export function dayStart(isoDate: string) {
-  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d) - TZ_OFFSET_MS);
-}
-
 const pad = (n: number) => String(n).padStart(2, "0");
 
 export function fmtDate(d: Date) {
@@ -46,6 +40,12 @@ export function fmtDate(d: Date) {
 export function fmtDateTime(d: Date) {
   const p = local(d);
   return `${fmtDate(d)} ${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/** "18h" ou "15h20". */
+export function fmtClock(d: Date) {
+  const p = local(d);
+  return `${pad(p.hour)}h${p.minute ? pad(p.minute) : ""}`;
 }
 
 export function isoDay(d: Date) {
@@ -71,8 +71,44 @@ function isoWeekKey(d: Date) {
   return `${date.getUTCFullYear()}-W${pad(week)}`;
 }
 
+/** Expediente que o resumo diário conta, no horário de Brasília. */
+export const DAY_START_HOUR = 6;
+export const DAY_END_HOUR = 18;
+const HOUR_MS = 3600_000;
+
 /**
- * Diário: os dias inteiros (Brasília) desde o último dia de envio configurado até ontem.
+ * Resumo diário da equipe: só o que foi concluído das 06h às 18h do próprio dia; no dia
+ * seguinte a conta recomeça do zero. Antes das 18h (prévia ou envio manual) vai até agora.
+ * De madrugada, antes das 06h, ainda vale o dia anterior.
+ *
+ * `outsideStart`–`start`: o que ficou fora do expediente desde o resumo anterior (noite, fim
+ * de semana). Aparece numa linha à parte, sem somar, para nenhuma entrega sumir.
+ */
+export function dailyWindow(now: Date, weekdays: number[]) {
+  let day = localMidnight(now);
+  if (local(now).hour < DAY_START_HOUR) day = new Date(day.getTime() - DAY_MS);
+  const start = new Date(day.getTime() + DAY_START_HOUR * HOUR_MS);
+  const close = day.getTime() + DAY_END_HOUR * HOUR_MS;
+  let previous = day.getTime() - DAY_MS;
+  for (let k = 1; k <= 7; k++) {
+    const candidate = day.getTime() - k * DAY_MS;
+    if (weekdays.includes(local(new Date(candidate)).weekday)) {
+      previous = candidate;
+      break;
+    }
+  }
+  return {
+    key: `daily:${isoDay(day)}`,
+    start,
+    end: new Date(Math.min(close, now.getTime())),
+    /** Já passou das 18h: a conta do dia está fechada. */
+    closed: now.getTime() >= close,
+    outsideStart: new Date(previous + DAY_END_HOUR * HOUR_MS),
+  };
+}
+
+/**
+ * Resumo do dono do projeto: os dias inteiros (Brasília) desde o último dia de envio configurado até ontem.
  * Terça cobre segunda 00:00–24:00; segunda (envio de seg a sex) cobre sexta 00:00 até
  * domingo 24:00. Cada relatório começa onde o anterior terminou: sem sobreposição.
  * `end` é exclusivo (00:00 de hoje).
@@ -90,47 +126,36 @@ export function dailyPeriod(now: Date, weekdays: number[]) {
   return { key: `daily:${isoDay(now)}`, start, end: today };
 }
 
-export type PlanningWindow = {
-  week_start: string;
-  week_end: string;
-  status?: string;
-  sprint_id: string | null;
-};
-
-/** O planning cujo período [week_start, week_end] contém o dia do envio (qualquer status). */
-export function pickPlanningForDay<T extends PlanningWindow>(plannings: T[], now: Date): T | null {
-  const today = isoDay(now);
-  const hits = plannings.filter((p) => p.week_start.slice(0, 10) <= today && today <= p.week_end.slice(0, 10));
-  // Os plannings não se sobrepõem; se vier mais de um, o que começou por último.
-  return [...hits].sort((a, b) => b.week_start.localeCompare(a.week_start))[0] ?? null;
-}
+/** Até quantas horas depois do fechamento a prévia ainda mostra a semana que fechou. */
+const WEEK_GRACE_MS = 60 * HOUR_MS;
 
 /**
- * Semanal: segue o planning que cobre o dia do envio (week_start 00:00 até o fim de
- * week_end, ou até agora se ainda não acabou). Sem planning: segunda 00:00 (Brasília)
- * até agora. `end` é exclusivo; `startDay`/`endDay` são os dias (Brasília) do período.
+ * Semanal: de um fechamento ao outro (sexta 18h a sexta 18h, pelo dia e horário do disparo),
+ * para nenhuma entrega ficar entre duas semanas. No envio, e até a madrugada de segunda,
+ * mostra a semana que acabou de fechar; depois disso, a semana atual até agora.
+ * Com mais de um dia marcado, vale o último da semana (domingo é o último).
  */
-export function weeklyPeriod(now: Date, planning: PlanningWindow | null = null) {
-  let start: Date;
-  let end = now;
-  if (planning) {
-    start = dayStart(planning.week_start);
-    const after = new Date(dayStart(planning.week_end).getTime() + DAY_MS);
-    if (after.getTime() < end.getTime()) end = after;
-  } else {
-    const sinceMonday = (local(now).weekday + 6) % 7;
-    start = new Date(localMidnight(now).getTime() - sinceMonday * DAY_MS);
-  }
-  const labelEnd = new Date(Math.max(start.getTime(), end.getTime() - 1));
+export function weeklyWindow(now: Date, weekdays: number[], sendHour: number) {
+  const fromMonday = (d: number) => (d + 6) % 7;
+  const closing = weekdays.length ? Math.max(...weekdays.map(fromMonday)) : 4;
+  const today = localMidnight(now).getTime();
+  const daysBack = (fromMonday(local(now).weekday) - closing + 7) % 7;
+  let cut = today - daysBack * DAY_MS + sendHour * HOUR_MS;
+  if (cut > now.getTime()) cut -= 7 * DAY_MS;
+
+  const closed = now.getTime() - cut < WEEK_GRACE_MS;
+  const start = new Date(closed ? cut - 7 * DAY_MS : cut);
+  const end = closed ? new Date(cut) : now;
+  const last = new Date(end.getTime() - 1);
+  // No rótulo, a semana de trabalho: da segunda até o último dia do período.
+  const monday = new Date(localMidnight(last).getTime() - fromMonday(local(last).weekday) * DAY_MS);
   return {
-    key: `weekly:${isoWeekKey(now)}`,
+    key: `weekly:${isoWeekKey(last)}`,
     start,
     end,
-    /** Último instante do período, para o rótulo "Semana DD/MM a DD/MM". */
-    labelEnd,
-    startDay: isoDay(start),
-    endDay: isoDay(labelEnd),
-    fromPlanning: !!planning,
+    closed,
+    labelStart: monday.getTime() > start.getTime() ? monday : start,
+    labelEnd: last,
   };
 }
 
@@ -283,7 +308,7 @@ export const shortTime = (hours: number) => {
 
 /**
  * Resumo curto para o WhatsApp (*negrito*): visão geral no topo e, por pessoa, quanto
- * concluiu no período e o que está em andamento, impedido ou atrasado agora. As tarefas
+ * concluiu no período e o que está em andamento, impedido ou atrasado agora, em listas com o nome do assunto (sem emojis). As tarefas
  * em "Testando" estão com o QA: vão numa seção à parte ("Aguardando QA"), não como
  * paradas de quem fez. As listas são cortadas em DAILY_LIMITS.
  */
@@ -291,6 +316,10 @@ export function formatDailyText(input: {
   now: Date;
   periodStart: Date;
   periodEnd: Date;
+  /** Passou das 18h: a conta do dia está fechada. */
+  closed?: boolean;
+  /** Concluídas fora do expediente desde o resumo anterior: citadas à parte, sem somar. */
+  outside?: { count: number; since: Date };
   done: DailyTask[];
   /** Em andamento (Fazendo). */
   open: DailyTask[];
@@ -300,7 +329,7 @@ export function formatDailyText(input: {
   /** Tarefas em "Testando", na fila do QA. */
   awaitingQa?: DailyTask[];
 }) {
-  const { now, done, open, overdue } = input;
+  const { done, open, overdue } = input;
   const blocked = input.blocked ?? [];
   const awaitingQa = input.awaitingQa ?? [];
   const totalHours = done.reduce((s, t) => s + Number(t.hours ?? 0), 0);
@@ -342,32 +371,40 @@ export function formatDailyText(input: {
   );
 
   const lines: string[] = [];
-  lines.push(`*RESUMO DIÁRIO · ${fmtDate(now)} (${WEEKDAYS_FULL[local(now).weekday]})*`);
-  lines.push(`Concluídas em ${fmtRange(input.periodStart, input.periodEnd)}`);
+  const day = input.periodStart;
+  lines.push(`*RESUMO DIÁRIO · ${fmtDate(day)} (${WEEKDAYS_FULL[local(day).weekday]})*`);
+  lines.push(`Concluídas das ${fmtClock(day)} às ${fmtClock(input.periodEnd)}${input.closed === false ? " (parcial)" : ""}`);
   lines.push("");
-  lines.push("📊 *Visão geral*");
+  lines.push("*Visão geral*");
   lines.push(
     `${plural(done.length, "concluída", "concluídas")} · ${open.length} em andamento · ${plural(overdue.length, "atrasada", "atrasadas")}`
   );
   lines.push(`Horas das tarefas concluídas: ${shortTime(totalHours)}`);
+  if (input.outside?.count) {
+    lines.push(
+      `Fora do horário, desde ${fmtDate(input.outside.since)} às ${fmtClock(input.outside.since)}: ${plural(input.outside.count, "concluída", "concluídas")} (à parte, não somadas)`
+    );
+  }
   const stale = open.filter((t) => t.stale_days);
   if (stale.length) {
-    lines.push(`⏸️ ${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
+    lines.push(`${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
   }
   if (blocked.length) {
-    lines.push(`🚫 ${plural(blocked.length, "impedida", "impedidas")}`);
+    lines.push(`${plural(blocked.length, "impedida", "impedidas")}`);
   }
   if (awaitingQa.length) {
-    lines.push(`🧪 aguardando QA: ${awaitingQa.length}`);
+    lines.push(`${awaitingQa.length} aguardando QA`);
   }
 
-  const list = (items: DailyTask[], max: number, icon: string, tail: (t: DailyTask) => string = () => "") => {
+  const list = (title: string, items: DailyTask[], max: number, tail: (t: DailyTask) => string = () => "") => {
+    if (!items.length) return;
+    if (title) lines.push(title);
     for (const t of items.slice(0, max)) {
       const extra = tail(t);
-      lines.push(`${icon} ${t.project} — ${t.title}${extra ? ` (${extra})` : ""}`);
+      lines.push(`• ${t.project} — ${t.title}${extra ? ` (${extra})` : ""}`);
     }
     const rest = items.length - max;
-    if (rest > 0) lines.push(`${icon} +${plural(rest, "tarefa", "tarefas")}`);
+    if (rest > 0) lines.push(`• e mais ${plural(rest, "tarefa", "tarefas")}`);
   };
 
   for (const p of rows) {
@@ -375,23 +412,14 @@ export function formatDailyText(input: {
     if (p.done && p.hours) head.push(shortTime(p.hours));
     lines.push("", `*${p.name}* · ${head.join(" · ")}`);
     // Impedidas primeiro: é o que precisa de ajuda para andar.
-    list(p.lists.blocked, DAILY_LIMITS.blocked, "🚫", (t) => {
-      const since = t.blocked_days ? `impedida há ${plural(t.blocked_days, "dia", "dias")}` : "impedida hoje";
+    list(p.lists.blocked.length > 1 ? "Impedidas:" : "Impedida:", p.lists.blocked, DAILY_LIMITS.blocked, (t) => {
+      const since = t.blocked_days ? `há ${plural(t.blocked_days, "dia", "dias")}` : "desde hoje";
       return t.blocked_reason ? `${since}: ${t.blocked_reason}` : since;
     });
     // Paradas primeiro, para não sumirem no "+N tarefas".
     const openSorted = [...p.lists.open].sort((a, b) => (b.stale_days ?? 0) - (a.stale_days ?? 0));
-    for (const t of openSorted.slice(0, DAILY_LIMITS.open)) {
-      lines.push(
-        t.stale_days
-          ? `⏸️ ${t.project} — ${t.title} (parada há ${t.stale_days} dias)`
-          : `🔄 ${t.project} — ${t.title}`
-      );
-    }
-    if (openSorted.length > DAILY_LIMITS.open) {
-      lines.push(`🔄 +${plural(openSorted.length - DAILY_LIMITS.open, "tarefa", "tarefas")}`);
-    }
-    list(p.lists.overdue, DAILY_LIMITS.overdue, "⚠️", (t) =>
+    list("Em andamento:", openSorted, DAILY_LIMITS.open, (t) => (t.stale_days ? `parada há ${t.stale_days} dias` : ""));
+    list(p.lists.overdue.length > 1 ? "Atrasadas:" : "Atrasada:", p.lists.overdue, DAILY_LIMITS.overdue, (t) =>
       t.due_date ? `venceu ${fmtDate(new Date(t.due_date))}` : ""
     );
   }
@@ -400,7 +428,7 @@ export function formatDailyText(input: {
     // As mais antigas na fila primeiro.
     const qa = [...awaitingQa].sort((a, b) => (b.qa_days ?? 0) - (a.qa_days ?? 0));
     lines.push("", `*Aguardando QA* · ${awaitingQa.length}`);
-    list(qa, DAILY_LIMITS.qa, "🧪", (t) => {
+    list("", qa, DAILY_LIMITS.qa, (t) => {
       const age =
         t.qa_days == null ? "" : t.qa_days === 0 ? "entrou hoje" : `há ${plural(t.qa_days, "dia", "dias")}`;
       return [t.person, age].filter(Boolean).join(", ");
@@ -417,7 +445,7 @@ export function formatDailyText(input: {
 }
 
 // ------------------------------------------------------------
-// Relatório semanal: progresso da sprint de cada projeto
+// Sprint de referência de um projeto (resumo do dono do projeto)
 // ------------------------------------------------------------
 
 export type ProgressSprint = {
@@ -455,20 +483,7 @@ export function pickWindowSprint<T extends ProgressSprint>(
 }
 
 /**
- * Momento em que a foto da sprint vale: o fim do período ou, se a sprint foi encerrada
- * antes disso (ex.: planning da semana seguinte finalizado na sexta), o encerramento.
- * null = agora (usa o status atual das tarefas).
- */
-export function sprintAsOf(sprint: Pick<ProgressSprint, "finished_at">, periodEnd: Date, now: Date): Date | null {
-  let t = periodEnd.getTime();
-  if (sprint.finished_at) t = Math.min(t, new Date(sprint.finished_at).getTime());
-  return t >= now.getTime() ? null : new Date(t);
-}
-
-export type StatusEvent = { at: string; to: string };
-
-/**
- * Valor de um campo (status ou sprint) no instante `asOf`, voltando a partir do valor
+ * Valor de um campo (ex.: status) no instante `asOf`, voltando a partir do valor
  * atual: se houve mudança desde `asOf`, vale o "de" da primeira delas. `events` são as
  * mudanças da tarefa, em ordem crescente. Um "de" null na criação = a tarefa nem existia.
  */
@@ -489,41 +504,47 @@ export function pctWithTesting(done: number, testing: number, total: number) {
   return Math.min(99, Math.max(1, Math.round((value / total) * 100)));
 }
 
-export function progressFromStatuses(statuses: string[]) {
-  const total = statuses.length;
-  const done = statuses.filter((s) => s === "done").length;
-  const testing = statuses.filter((s) => s === "testing").length;
-  return { total, done, testing, pct: pctWithTesting(done, testing, total) };
-}
+// ------------------------------------------------------------
+// Relatório semanal: todo projeto que andou na semana
+// ------------------------------------------------------------
 
-/**
- * Movimentação no período, a partir das trocas de status dentro dele (ordem crescente):
- *   entregas         → tarefas que chegaram em Concluído e terminaram o período lá;
- *   enviadas a teste → tarefas que entraram em Testando.
- */
-export function weekMovement(events: (StatusEvent & { item_id: string })[]) {
-  const last = new Map<string, string>();
-  const sentToTest = new Set<string>();
-  const reachedDone = new Set<string>();
-  for (const e of events) {
-    last.set(e.item_id, e.to);
-    if (e.to === "testing") sentToTest.add(e.item_id);
-    if (e.to === "done") reachedDone.add(e.item_id);
-  }
-  const deliveries = new Set([...reachedDone].filter((id) => last.get(id) === "done"));
-  return { deliveries, sentToTest };
-}
-
-export type WeeklyItemRow = { id: string; project_id: string; sprint_id: string | null; status: string };
-/** Uma mudança de status (roadmap_item_activity) ou de sprint (task_events), com de → para. */
+export type WeeklyItemRow = { id: string; project_id: string; title: string; status: string };
+/** Uma mudança de status (roadmap_item_activity), com de → para. */
 export type ChangeEvent = { item_id: string; at: string; from: string | null; to: string | null };
 
-export type WeeklyProgressRow = WeeklyProject & {
-  sentToTest: number;
-  done: number;
-  testing: number;
-  total: number;
-  sprint_id: string;
+/** Semanas olhadas para calcular o ritmo, e em quantas precisa haver entrega para arriscar previsão. */
+export const PACE_WEEKS = 4;
+const PACE_MIN_WEEKS = 2;
+const FORECAST_MAX_WEEKS = 12;
+
+/** % de atividades concluídas: 100 só com tudo pronto, 0 só sem nada pronto. */
+export function donePct(done: number, total: number) {
+  return pctWithTesting(done, 0, total);
+}
+
+/** Semanas até terminar o que falta, no ritmo das últimas semanas; null sem base para prever. */
+export function forecastWeeks(remaining: number, deliveriesByWeek: number[]) {
+  if (remaining <= 0 || deliveriesByWeek.filter((n) => n > 0).length < PACE_MIN_WEEKS) return null;
+  const pace = deliveriesByWeek.reduce((s, n) => s + n, 0) / deliveriesByWeek.length;
+  const weeks = Math.ceil(remaining / pace);
+  return weeks <= FORECAST_MAX_WEEKS ? weeks : null;
+}
+
+export type WeeklyProject = {
+  id?: string;
+  name: string;
+  /** Diário de atividades: não tem um total planejado, então não tem %. */
+  isLog?: boolean;
+  /** % do projeto inteiro no fim e no começo da semana (o destaque da barra é a diferença). */
+  pct: number;
+  pctBefore: number;
+  deliveries: number;
+  remaining: number;
+  forecastWeeks?: number | null;
+  /** Frase simples, revisada pelo Admin. */
+  phrase?: string | null;
+  /** Títulos do que foi concluído na semana: base da frase da IA; não vão para o PDF. */
+  titles?: string[];
 };
 
 const groupBy = <T, K>(list: T[], key: (t: T) => K) => {
@@ -536,69 +557,97 @@ const groupBy = <T, K>(list: T[], key: (t: T) => K) => {
   return map;
 };
 
-/**
- * Progresso de cada projeto marcado no semanal:
- *   * escopo = as tarefas do projeto que estavam na sprint escolhida (pickWindowSprint)
- *     no momento da foto (sprintAsOf); a sprint encerrada antes do envio volta a ter as
- *     pendências que foram levadas para a semana seguinte ou para o backlog;
- *   * % com Testando valendo metade, pelo status de cada tarefa nesse momento;
- *   * entregas = tarefas do projeto (de qualquer sprint) que chegaram em Concluído no
- *     período; enviadas para teste = as que entraram em Testando.
- * Projetos sem sprint no período ficam fora do % e voltam só pelo nome (withoutSprint).
- * `statusEvents`/`sprintEvents` em ordem crescente, desde antes de qualquer foto e do
- * começo do período.
- */
-export function buildWeeklyProgress(input: {
-  projects: { id: string; name: string }[];
-  items: WeeklyItemRow[];
-  sprintsByProject: Map<string, ProgressSprint[]>;
-  planningSprintId: string | null;
-  period: { start: Date; end: Date; startDay: string; endDay: string };
-  now: Date;
-  statusEvents: ChangeEvent[];
-  sprintEvents: ChangeEvent[];
-}) {
-  const { period, now } = input;
-  const itemsByProject = groupBy(input.items, (i) => i.project_id);
-  const statusByItem = groupBy(input.statusEvents, (e) => e.item_id);
-  const sprintByItem = groupBy(input.sprintEvents, (e) => e.item_id);
+/** Desde quando o histórico de status importa: o ritmo das últimas semanas e a semana anterior. */
+export const historyStart = (end: Date) => new Date(end.getTime() - PACE_WEEKS * 7 * DAY_MS);
 
-  const rows: WeeklyProgressRow[] = [];
-  const withoutSprint: string[] = [];
+/**
+ * O que cada projeto andou no período:
+ *   * entregas = atividades concluídas no fim do período que não estavam concluídas no começo
+ *     (reaberta e concluída de novo não conta duas vezes);
+ *   * % = concluídas sobre todas as atividades do projeto que existiam no fim do período;
+ *     "antes" usa o mesmo total, então atividade nova nunca faz a semana parecer negativa;
+ *   * previsão = o que falta, no ritmo das últimas semanas.
+ * Projeto sem entrega, mas com atividade que começou, foi a teste ou travou, volta só pelo
+ * nome (inProgress). Sem movimento nenhum, não aparece.
+ * `statusEvents` em ordem crescente, desde historyStart ou antes do começo do período.
+ */
+export function buildWeeklyReport(input: {
+  projects: { id: string; name: string; project_type?: string | null }[];
+  items: WeeklyItemRow[];
+  statusEvents: ChangeEvent[];
+  period: { start: Date; end: Date };
+}) {
+  const { start, end } = input.period;
+  const itemsByProject = groupBy(input.items, (i) => i.project_id);
+  const eventsByItem = groupBy(input.statusEvents, (e) => e.item_id);
+  const statusAt = (it: WeeklyItemRow, at: Date) =>
+    valueAt<string | null>(it.status, eventsByItem.get(it.id), at);
+  const deliveredIn = (items: WeeklyItemRow[], from: Date, to: Date) =>
+    items.filter((it) => statusAt(it, to) === "done" && statusAt(it, from) !== "done");
+  const weeksAgo = (k: number) => new Date(end.getTime() - k * 7 * DAY_MS);
+
+  const projects: WeeklyProject[] = [];
+  const inProgress: string[] = [];
+  let previousDeliveries = 0;
   for (const p of input.projects) {
     const items = itemsByProject.get(p.id) ?? [];
-    const sprint = pickWindowSprint(input.sprintsByProject.get(p.id) ?? [], period, input.planningSprintId);
-    if (!sprint) {
-      withoutSprint.push(p.name);
+    const previousStart = new Date(start.getTime() - 7 * DAY_MS);
+    previousDeliveries += deliveredIn(items, previousStart, start).length;
+
+    const delivered = deliveredIn(items, start, end);
+    if (!delivered.length) {
+      const moved = items.some((it) =>
+        (eventsByItem.get(it.id) ?? []).some((e) => {
+          const t = new Date(e.at).getTime();
+          return t >= start.getTime() && t < end.getTime() && ["in_progress", "testing", "blocked"].includes(e.to ?? "");
+        })
+      );
+      if (moved) inProgress.push(p.name);
       continue;
     }
-    const asOf = sprintAsOf(sprint, period.end, now);
-    const statuses: string[] = [];
-    for (const it of items) {
-      const sprintId = asOf ? valueAt(it.sprint_id, sprintByItem.get(it.id), asOf) : it.sprint_id;
-      if (sprintId !== sprint.id) continue;
-      const status = asOf ? valueAt<string | null>(it.status, statusByItem.get(it.id), asOf) : it.status;
-      if (status) statuses.push(status);
-    }
-    const progress = progressFromStatuses(statuses);
-    // Sprint sem nenhuma tarefa do projeto: nada para mostrar.
-    if (!progress.total) continue;
-
-    const ids = new Set(items.map((i) => i.id));
-    const inWindow = input.statusEvents.filter((e) => {
-      const t = new Date(e.at).getTime();
-      return ids.has(e.item_id) && e.to && t >= period.start.getTime() && t < period.end.getTime();
-    });
-    const moved = weekMovement(inWindow.map((e) => ({ item_id: e.item_id, at: e.at, to: e.to! })));
-    rows.push({
-      name: p.name,
-      sprint_id: sprint.id,
-      ...progress,
-      deliveries: moved.deliveries.size,
-      sentToTest: moved.sentToTest.size,
+    const total = items.filter((it) => statusAt(it, end)).length;
+    const done = items.filter((it) => statusAt(it, end) === "done").length;
+    const byWeek = Array.from({ length: PACE_WEEKS }, (_, k) => deliveredIn(items, weeksAgo(k + 1), weeksAgo(k)).length);
+    const isLog = p.project_type === "log";
+    projects.push({
+      id: p.id,
+      name: p.name.trim(),
+      isLog,
+      pct: donePct(done, total),
+      pctBefore: donePct(done - delivered.length, total),
+      deliveries: delivered.length,
+      remaining: total - done,
+      forecastWeeks: isLog ? null : forecastWeeks(total - done, byWeek),
+      titles: delivered.map((it) => it.title),
     });
   }
-  return { projects: rows, withoutSprint };
+  projects.sort((a, b) => b.deliveries - a.deliveries || a.name.localeCompare(b.name, "pt-BR"));
+  inProgress.sort((a, b) => a.localeCompare(b, "pt-BR"));
+  return { projects, inProgress, deliveries: projects.reduce((s, p) => s + p.deliveries, 0), previousDeliveries };
+}
+
+/** "Faltam 13 atividades, cerca de 2 semanas no ritmo atual". */
+export function outlook(p: Pick<WeeklyProject, "remaining" | "forecastWeeks" | "isLog">) {
+  if (p.isLog) return "Demandas do dia a dia";
+  if (!p.remaining) return "Tudo que estava planejado foi entregue";
+  const left = `${p.remaining === 1 ? "Falta" : "Faltam"} ${plural(p.remaining, "atividade", "atividades")}`;
+  return p.forecastWeeks ? `${left}, cerca de ${plural(p.forecastWeeks, "semana", "semanas")} no ritmo atual` : left;
+}
+
+// ------------------------------------------------------------
+// Textos da semana, revisados na tela Disparos
+// ------------------------------------------------------------
+
+export type WeeklyContent = { week: string; phrases: Record<string, string>; highlights: string };
+
+/**
+ * Frases por projeto e texto complementar (report_settings.weekly_content). Só valem para a
+ * semana em que foram escritos: o texto de uma semana nunca sai na seguinte.
+ */
+export function weeklyContentFor(raw: unknown, week: string): WeeklyContent {
+  const c = (raw ?? {}) as Partial<WeeklyContent>;
+  if (c.week !== week) return { week, phrases: {}, highlights: "" };
+  return { week, phrases: c.phrases ?? {}, highlights: c.highlights ?? "" };
 }
 
 /** 62 → "▓▓▓▓▓▓░░░░": 10 blocos, cada um vale 10%; um bloco só enche quando completa. */
@@ -607,32 +656,22 @@ export function progressBar(pct: number) {
   return "▓".repeat(filled) + "░".repeat(10 - filled);
 }
 
-export type WeeklyProject = { name: string; pct: number; deliveries: number; sentToTest?: number };
-
-/**
- * Texto do semanal para o grupo geral: o progresso da sprint de cada projeto e quantas
- * entregas houve na semana. Projetos sem sprint no período só aparecem pelo nome.
- */
+/** Versão em texto do semanal: fica no histórico e serve de reserva do PDF. */
 export function formatWeeklyText(input: {
   periodStart: Date;
   periodEnd: Date;
   projects: WeeklyProject[];
-  withoutSprint?: string[];
+  inProgress?: string[];
 }) {
-  const lines: string[] = [];
-  lines.push(`*Time Inovação · Semana ${fmtDate(input.periodStart)} a ${fmtDate(input.periodEnd)}*`);
-  const rows = [...input.projects].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  const without = input.withoutSprint ?? [];
-  if (!rows.length && !without.length) {
-    lines.push("", "Nenhum projeto marcado para o relatório semanal.");
+  const lines = [`*Time Inovação · Semana ${fmtDate(input.periodStart)} a ${fmtDate(input.periodEnd)}*`];
+  if (!input.projects.length) lines.push("", "Nenhuma entrega na semana.");
+  for (const p of input.projects) {
+    const delivered = `${plural(p.deliveries, "entrega", "entregas")} na semana`;
+    lines.push("", `*${p.name}*`, p.isLog ? delivered : `${progressBar(p.pct)} ${p.pct}% · ${delivered}`);
+    if (p.phrase) lines.push(p.phrase);
+    if (!p.isLog) lines.push(outlook(p));
   }
-  for (const p of rows) {
-    const extra = p.deliveries > 0 ? ` · ${plural(p.deliveries, "entrega", "entregas")} na semana` : "";
-    lines.push("", `*${p.name}*`, `${progressBar(p.pct)} ${p.pct}%${extra}`);
-  }
-  if (without.length) {
-    lines.push("", `Sem sprint na semana: ${[...without].sort((a, b) => a.localeCompare(b, "pt-BR")).join(", ")}`);
-  }
+  if (input.inProgress?.length) lines.push("", `Também em andamento: ${input.inProgress.join(", ")}`);
   return lines.join("\n");
 }
 
@@ -642,42 +681,27 @@ export function weekNumberFromKey(key: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** "3 entregas na semana, 2 enviadas para teste" (vazio sem movimento). */
-export function movementSummary(deliveries: number, sentToTest: number) {
-  const parts: string[] = [];
-  if (deliveries) parts.push(`${plural(deliveries, "entrega", "entregas")} na semana`);
-  if (sentToTest) parts.push(`${sentToTest} ${sentToTest === 1 ? "enviada" : "enviadas"} para teste`);
-  return parts.join(", ");
-}
-
 /** Legenda curta que vai junto com o PDF no grupo. */
 export function formatWeeklyCaption(input: {
   periodStart: Date;
   periodEnd: Date;
   weekNumber: number | null;
-  projects: { pct: number; deliveries: number; sentToTest?: number }[];
+  projects: { deliveries: number }[];
 }) {
   const week = input.weekNumber ? `Semana ${input.weekNumber} · ` : "";
-  const lines = [
+  const n = input.projects.length;
+  const deliveries = input.projects.reduce((s, p) => s + p.deliveries, 0);
+  return [
     "*Time Inovação · Acompanhamento semanal*",
     `${week}${fmtDate(input.periodStart)} a ${fmtDate(input.periodEnd)}`,
     "",
-  ];
-  const n = input.projects.length;
-  if (!n) {
-    lines.push("Nenhum projeto com sprint na semana.");
-  } else {
-    const avg = Math.round(input.projects.reduce((s, p) => s + p.pct, 0) / n);
-    const moved = movementSummary(
-      input.projects.reduce((s, p) => s + p.deliveries, 0),
-      input.projects.reduce((s, p) => s + (p.sentToTest ?? 0), 0)
-    );
-    lines.push(
-      `Progresso médio de ${avg}% em ${n} ${n === 1 ? "projeto" : "projetos"}` + (moved ? `; ${moved}.` : "."),
-      "O detalhe de cada projeto está no PDF."
-    );
-  }
-  return lines.join("\n");
+    ...(n
+      ? [
+          `${plural(deliveries, "entrega", "entregas")} em ${plural(n, "projeto", "projetos")} nesta semana.`,
+          "O avanço de cada projeto está no PDF.",
+        ]
+      : ["Nenhuma entrega na semana."]),
+  ].join("\n");
 }
 
 /**

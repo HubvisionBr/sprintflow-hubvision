@@ -85,6 +85,9 @@ import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import { fetchImpedimentHistory, fetchLinkedTasks, fetchUnblockedByDemand } from "@/lib/impediments";
 import { TaskAttachments } from "./TaskAttachments";
 import { CompleteTaskDialog } from "./CompleteTaskDialog";
+import { QaBriefView } from "./qa/QaBriefView";
+import { SendToTestDialog } from "./qa/SendToTestDialog";
+import { qaAnswers, readQaBrief, type QaBrief } from "@/lib/qa-brief";
 import { notifyError } from "@/lib/errors";
 import { HalfBar, HalfRing } from "@/components/qa/PartialDoneBadge";
 
@@ -126,6 +129,7 @@ interface TaskMeta {
   carry_over_count: number;
   qa_reject_count: number;
   qa_last_reject_reason: string | null;
+  qa_brief: QaBrief;
   dependency: RelatedTask | null;
   dependents: RelatedTask[];
 }
@@ -351,6 +355,7 @@ export function TaskDetailModal({
         carry_over_count: row.carry_over_count ?? 0,
         qa_reject_count: row.qa_reject_count ?? 0,
         qa_last_reject_reason: row.qa_last_reject_reason ?? null,
+        qa_brief: readQaBrief(row.qa_brief),
         dependency: (depRes?.data as RelatedTask) ?? null,
         dependents: (dependentsRes?.data ?? []) as RelatedTask[],
       };
@@ -453,8 +458,8 @@ export function TaskDetailModal({
       setCompleteDialogOpen(true);
       return;
     }
-    // Testando pede os minutos gastos antes de ir para o QA.
-    if (v === "testing" && !((task.actual_minutes ?? 0) > 0)) {
+    // Testando pede as respostas para o QA e os minutos gastos.
+    if (v === "testing") {
       setTestingDialogOpen(true);
       return;
     }
@@ -719,6 +724,12 @@ export function TaskDetailModal({
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">{meta?.qa_last_reject_reason}</p>
               </div>
             )}
+            {meta && qaAnswers(meta.qa_brief).length > 0 && (
+              <details className="rounded-lg border border-border bg-muted/30 p-3 text-sm" open={task.status === "testing"}>
+                <summary className="cursor-pointer font-semibold">Como testar</summary>
+                <QaBriefView brief={meta.qa_brief} className="mt-3" />
+              </details>
+            )}
             <ClosedWeekNotice
               task={task}
               onAdjusted={() => {
@@ -970,18 +981,11 @@ export function TaskDetailModal({
         }}
       />
 
-      <CompleteTaskDialog
-        open={testingDialogOpen}
-        mode="testing"
-        taskTitle={task.title}
+      <SendToTestDialog
+        task={testingDialogOpen ? task : null}
         loading={patchMutation.isPending}
-        onOpenChange={setTestingDialogOpen}
-        onConfirm={(minutes) => {
-          patchMutation.mutate(
-            { status: "testing", actual_minutes: minutes },
-            { onSuccess: () => setTestingDialogOpen(false) }
-          );
-        }}
+        onClose={() => setTestingDialogOpen(false)}
+        onConfirm={(patch) => patchMutation.mutate(patch, { onSuccess: () => setTestingDialogOpen(false) })}
       />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
