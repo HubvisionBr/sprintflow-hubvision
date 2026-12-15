@@ -328,7 +328,24 @@ Ao concluir uma sprint (ou pelo botão **Troféus**), o SprintFlow entrega títu
 
 O crédito vai para o responsável da tarefa. Sem responsável, vai para quem a concluiu. Tarefas que já nasceram concluídas (como as que a IA registra) não contam para os títulos de tempo.
 
-*(local)* **Hall da Fama.** Em Projetos, acima dos cartões, fica a **temporada do mês**: todas as entregas do mês, de todos os projetos, disputam os mesmos títulos. Ele mostra quantos títulos você está segurando e os campeões do mês anterior. Os dois títulos de fechamento de sprint não entram na temporada.
+**Hall da Fama: Corrida da temporada.** Em Projetos, acima dos cartões. As entregas do mês, de todos os projetos, viram pontos, e os pontos movem o personagem de cada um. Ninguém aperta nada: com o Hall aberto, ele se atualiza a cada minuto e o personagem avança sozinho. Todo mês recomeça do zero.
+
+- **Pista.** Vista de cima, em pixel art. Todos correm o tempo inteiro, mas só avançam com pontos; o líder usa uma coroa. Ao abrir, cada um parte de onde estava na sua última visita. Clicar no nome abre o **extrato**, com a origem de cada ponto (aberto a todos).
+- **Pódio.** Durante o mês é a parcial, com os personagens de frente. **Do dia 1 ao dia 7**, mostra a festa do mês que fechou: medalhas de ouro, prata e bronze, confete, e quem ficou fora do pódio aplaudindo embaixo. Nesses dias o Hall abre direto nele.
+- **Títulos.** Os títulos em disputa no mês e os do mês anterior. Os dois de fechamento de sprint não entram.
+- **Personagens.** Ficam em `public/corrida`, ligados à conta em `src/components/race/racers.ts`. Quem não tem um corre com o boneco padrão e a própria foto.
+
+| O que aconteceu | Pontos |
+| :-- | :-- |
+| Entrega fácil ou sem dificuldade | 10 (até 4 por dia) |
+| Entrega média | 20 |
+| Entrega difícil | 40 |
+| Aprovada de primeira no teste (por outra pessoa) | +10 |
+| Entregue até o prazo da tarefa ou, sem ele, até o fim da sprint | +5 |
+| Registrada já pronta (nasceu concluída) | 5 (até 4 por dia) |
+| QA testou uma atividade de outra pessoa, aprovando ou reprovando | 5 |
+
+Minutos não valem pontos. O resultado é calculado na hora, a partir das tarefas: ainda não fica gravado quando o mês fecha.
 
 #### Backlog sem projeto (`/backlog-sem-projeto`) *(local)*
 
@@ -889,7 +906,9 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
 ### Anexo — em andamento
 
-- **Ordenação do Teste, nova Semana do time e reações** (migrations `20261231000000_qa_ordenacao.sql` e `20270101000000_reacoes.sql`, rollbacks em `supabase/rollbacks/`; nenhuma função para republicar). **As duas migrations ainda precisam ser aplicadas.** Sem elas o site continua funcionando: o Teste só não oferece as ordens por dificuldade e prazo, e as reações não aparecem. A primeira recria `list_qa_tasks()` com `difficulty_level` e `due_date`. A segunda cria `team_reactions` (RLS sem políticas: acesso só pelas funções), `profiles.reactions_enabled` e as quatro funções; o gatilho `team_reactions_keep_people` impede que `transfer_user_data` passe as reações de uma conta excluída para outra pessoa (elas somem com a conta). Tela: `sortQa` e `qaSortOptions` em `src/lib/qa.ts`; `TeamWeekPanel` e `TeamWeekButton` refeitos, com `groupHeadline` e `splitByProject` em `src/lib/team-week.ts`; `src/lib/reactions.ts`, `ReactionPicker` e `ReactionBurst` em `src/components/reactions/`; chave em `ProfileDialog`. Testes: `qa.test.ts`, `team-week.test.ts`, `reactions.test.ts`.
+- **Corrida da temporada, etapa 1** (migration `20270102000000_corrida_temporada.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). Migration já aplicada em 15/12/2026: ela só recria `hall_of_fame_data`, que passa a usar a data de conclusão e a trazer prazo, resultado do teste e quem testou. Regras em `src/lib/season-race.ts` (testes em `season-race.test.ts`), telas em `src/components/race/`. Próximas etapas: ultrapassagem e missão do time; títulos de qualidade; nível, medalhas e pódio gravados.
+
+- **Ordenação do Teste, nova Semana do time e reações** (migrations `20261231000000_qa_ordenacao.sql` e `20270101000000_reacoes.sql`, rollbacks em `supabase/rollbacks/`; nenhuma função para republicar). As duas migrations já estão aplicadas. Sem elas o site continua funcionando: o Teste só não oferece as ordens por dificuldade e prazo, e as reações não aparecem. A primeira recria `list_qa_tasks()` com `difficulty_level` e `due_date`. A segunda cria `team_reactions` (RLS sem políticas: acesso só pelas funções), `profiles.reactions_enabled` e as quatro funções; o gatilho `team_reactions_keep_people` impede que `transfer_user_data` passe as reações de uma conta excluída para outra pessoa (elas somem com a conta). Tela: `sortQa` e `qaSortOptions` em `src/lib/qa.ts`; `TeamWeekPanel` e `TeamWeekButton` refeitos, com `groupHeadline` e `splitByProject` em `src/lib/team-week.ts`; `src/lib/reactions.ts`, `ReactionPicker` e `ReactionBurst` em `src/components/reactions/`; chave em `ProfileDialog`. Testes: `qa.test.ts`, `team-week.test.ts`, `reactions.test.ts`.
 
 - **Resumo diário por e-mail para o dono do projeto** (migration `20261230000000_resumo_dono_projeto.sql`, rollback em `supabase/rollbacks/`; **publicar `project-owner-reports`**, nova função com `verify_jwt = false` no `config.toml`; o fluxo do n8n não muda). Tabelas `project_owner_reports` (por projeto: liga/desliga e `recipients` jsonb com nome e e-mail), `project_owner_report_settings` (linha única: `send_hour` 8 e `weekdays` seg a sex) e `project_owner_report_runs` (histórico; `trigger` cron/test, `status` sending/sent/failed/skipped), todas com RLS só Admin; índice único (projeto + `period_key` "owner:AAAA-MM-DD") para os envios do cron que estão enviando, enviados ou pulados, que impede e-mail em dobro. Agendamento pg_cron `project-owner-reports-hourly` (minuto 7, timeout de 120 s) com o segredo `team_reports_cron_secret`. Função: `supabase/functions/project-owner-reports/index.ts` (modos `cron`, `preview`, `test`; entrega ao webhook de `notification_settings` com `kind: sprintflow_project_owner_report`) e `format.ts` (parte pura: classifica Concluídas, Entregues para teste, Em andamento, Impedidas e Próximas, até `NEXT_LIMIT = 8`; reusa `dailyPeriod`, `pctWithTesting` e `IMPEDIMENT_LABELS` de `team-reports/format.ts`). Tela: `OwnerReportCard` (Editar projeto, só Admin), `OwnerReportsSection` (Disparos), `src/lib/project-owner-reports.ts` (+ `src/test/project-owner-reports.test.ts` e `project-owner-reports-ui.test.ts`).
 

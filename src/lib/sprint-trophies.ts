@@ -31,6 +31,13 @@ export type TrophyTask = {
   depends_on_task_id: string | null;
   created_at: string;
   updated_at: string;
+  completed_at?: string | null;
+  // Só vêm no Hall da Fama, para contar os pontos da corrida.
+  /** Prazo da tarefa ou, sem ele, o fim da sprint ("2026-12-18"). */
+  deadline?: string | null;
+  qa_reject_count?: number | null;
+  qa_approved_at?: string | null;
+  qa_approved_by?: string | null;
 };
 
 /** Registro de quando (e por quem) cada tarefa foi movida para "Concluído". */
@@ -114,7 +121,7 @@ export function computeTrophies(tasks: TrophyTask[], completions: TrophyCompleti
     .filter((t) => t.status === "done")
     .map((t) => {
       const c = lastDone.get(t.id);
-      const doneAt = new Date(c?.created_at ?? t.updated_at);
+      const doneAt = new Date(c?.created_at ?? t.completed_at ?? t.updated_at);
       return {
         ...t,
         // crédito para o responsável; sem responsável, para quem concluiu
@@ -294,7 +301,7 @@ export function seasonTrophies(
   const lastDone = latestCompletions(completions);
   const inSeason = tasks.filter((t) => {
     if (t.status !== "done") return false;
-    const at = new Date(lastDone.get(t.id)?.created_at ?? t.updated_at).getTime();
+    const at = new Date(lastDone.get(t.id)?.created_at ?? t.completed_at ?? t.updated_at).getTime();
     return at >= from.getTime() && at < to.getTime();
   });
   const ids = new Set(inSeason.map((t) => t.id));

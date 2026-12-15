@@ -5,9 +5,10 @@ import {
   type TrophyCompletion,
   type TrophyTask,
 } from "@/lib/sprint-trophies";
+import { scoreSeason, type QaTest, type Racer } from "@/lib/season-race";
 
 export const TROPHY_TASK_COLUMNS =
-  "id, title, status, priority, difficulty_level, task_type, assignee_id, user_id, actual_hours, actual_minutes, depends_on_task_id, created_at, updated_at";
+  "id, title, status, priority, difficulty_level, task_type, assignee_id, user_id, actual_hours, actual_minutes, depends_on_task_id, created_at, updated_at, completed_at";
 
 /** Nome curto para mostrar ao lado de um título: a parte antes do @ do e-mail. */
 export const shortName = (email?: string | null) => (email ? email.split("@")[0] : "Alguém do time");
@@ -44,12 +45,14 @@ export type Season = {
   end: Date;
   trophies: Trophy[];
   deliveries: number;
+  /** Corrida do mês: quem pontuou, do primeiro ao último. */
+  racers: Racer[];
 };
 
 /** Nome e foto de quem aparece no Hall (vem junto, para quem não enxerga todos os perfis). */
 export type HallPerson = { id: string; email: string; display_name?: string | null; avatar_url?: string | null };
 
-type HallData = { tasks: TrophyTask[]; completions: TrophyCompletion[]; people: HallPerson[] };
+type HallData = { tasks: TrophyTask[]; completions: TrophyCompletion[]; tests: QaTest[]; people: HallPerson[] };
 
 /**
  * Dados do Hall para a equipe toda, pela função `hall_of_fame_data` do banco: o ranking é o
@@ -64,7 +67,7 @@ async function fetchHallData(since: Date): Promise<HallData | null> {
     throw error;
   }
   const d = (data ?? {}) as Partial<HallData>;
-  return { tasks: d.tasks ?? [], completions: d.completions ?? [], people: d.people ?? [] };
+  return { tasks: d.tasks ?? [], completions: d.completions ?? [], tests: d.tests ?? [], people: d.people ?? [] };
 }
 
 /** Caminho antigo: só o que o RLS deixa a pessoa ver. */
@@ -83,7 +86,7 @@ async function fetchVisibleHallData(since: Date): Promise<HallData> {
     tasks.push(...((data ?? []) as TrophyTask[]));
     if (!data || data.length < 1000) break;
   }
-  return { tasks, completions: await fetchCompletions(tasks.map((t) => t.id)), people: [] };
+  return { tasks, completions: await fetchCompletions(tasks.map((t) => t.id)), tests: [], people: [] };
 }
 
 /** Temporada atual (mês corrente) e a anterior, com os campeões já definidos. */
@@ -94,13 +97,14 @@ export async function fetchSeasons(
   const nextStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const previousStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
 
-  const { tasks, completions, people } =
+  const { tasks, completions, tests, people } =
     (await fetchHallData(previousStart)) ?? (await fetchVisibleHallData(previousStart));
 
   const season = (start: Date, end: Date): Season => ({
     start,
     end,
     ...seasonTrophies(tasks, completions, start, end),
+    racers: scoreSeason(tasks, completions, tests, start, end),
   });
   return {
     current: season(currentStart, nextStart),
