@@ -150,8 +150,8 @@ export default function ManagerPage() {
           <div className="space-y-5" aria-busy>
             <Skeleton className="h-14 w-60" />
             <Skeleton className="h-80 w-full" />
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-              {Array.from({ length: 6 }, (_, i) => (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
+              {Array.from({ length: 7 }, (_, i) => (
                 <Skeleton key={i} className="h-24" />
               ))}
             </div>

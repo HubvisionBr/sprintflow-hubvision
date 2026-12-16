@@ -59,13 +59,12 @@ export function SprintOverview({
   const { icon: PaceIcon, text: paceText } = PACE[pace.tone];
   const over = sprint.status === "closed" || today > sprint.week_end;
   const open = work.total - work.done;
-  const workDays = `${time.total} ${plural(time.total, "dia útil", "dias úteis")}`;
   const [dayNow, dayLeft] = over
-    ? [workDays, "Encerrada"]
+    ? ["", "Encerrada"]
     : today < sprint.week_start
-      ? [workDays, `Começa em ${dayText(sprint.week_start, "dd/MM")}`]
+      ? ["", `Começa em ${dayText(sprint.week_start, "dd/MM")}`]
       : [
-          `Dia ${time.current} de ${time.total}`,
+          `dia ${time.current} de ${time.total}`,
           time.left === 0 ? "Último dia" : `${plural(time.left, "Falta", "Faltam")} ${time.left} ${plural(time.left, "dia", "dias")}`,
         ];
 
@@ -84,7 +83,7 @@ export function SprintOverview({
           {sprint.goal && <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{sprint.goal}</p>}
 
           <div className="mt-6 space-y-6">
-            <BarRow title="Dias da sprint" now={dayNow} left={dayLeft}>
+            <BarRow total={time.total} title={plural(time.total, "dia útil", "dias úteis")} now={dayNow} left={dayLeft}>
               <div className="flex gap-1">
                 {days.map((d, i) => (
                   <DayCell key={d.date} day={d} index={i} filled={over || d.state !== "future"} onDay={onDay} onAdded={onAdded} />
@@ -92,8 +91,9 @@ export function SprintOverview({
               </div>
             </BarRow>
             <BarRow
-              title="Atividades planejadas"
-              now={`${work.done} de ${work.total} ${plural(work.total, "concluída", "concluídas")}`}
+              total={work.total}
+              title={plural(work.total, "atividade planejada", "atividades planejadas")}
+              now={`${work.done} ${plural(work.done, "concluída", "concluídas")}`}
               left={
                 !work.total ? "" : !open ? "Tudo pronto" : over ? `${open} ${plural(open, "pendente", "pendentes")}` : `${plural(open, "Falta", "Faltam")} ${open}`
               }
@@ -170,16 +170,33 @@ function ProgressRing({ percent }: { percent: number }) {
   );
 }
 
-/** Uma barra de avanço: em cima, onde está e quanto falta; embaixo, a barra na largura toda. */
-function BarRow({ title, now, left, children }: { title: string; now: string; left: string; children: ReactNode }) {
+/** Uma barra de avanço: em cima, o total em destaque, onde está e quanto falta; embaixo, a barra na largura toda. */
+function BarRow({
+  total,
+  title,
+  now,
+  left,
+  children,
+}: {
+  total: number;
+  title: string;
+  now: string;
+  left: string;
+  children: ReactNode;
+}) {
   return (
-    <section aria-label={`${title}: ${now}. ${left}`}>
-      <div className="mb-2 flex items-end justify-between gap-4">
-        <p className="min-w-0">
-          <span className="block text-sm text-muted-foreground">{title}</span>
-          <span className="block text-lg font-bold leading-tight tabular-nums sm:text-xl">{now}</span>
-        </p>
-        <span className="shrink-0 text-lg font-bold sm:text-xl leading-tight tabular-nums text-primary">{left}</span>
+    <section aria-label={[`${total} ${title}`, now, left].filter(Boolean).join(". ")}>
+      <div className="mb-2 flex items-end justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+          <span className="text-4xl font-bold leading-none tracking-tight tabular-nums sm:text-5xl">
+            <CountUp value={total} />
+          </span>
+          <p className="min-w-0 leading-tight">
+            <span className="block text-sm font-semibold sm:text-base">{title}</span>
+            {now && <span className="block text-sm tabular-nums text-muted-foreground">{now}</span>}
+          </p>
+        </div>
+        <span className="shrink-0 text-lg font-bold leading-tight tabular-nums text-primary sm:text-xl">{left}</span>
       </div>
       {children}
     </section>
