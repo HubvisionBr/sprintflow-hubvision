@@ -1,19 +1,17 @@
 import { useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { LayoutGrid, List, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
-import { AttentionStrip } from "@/components/manager/AttentionStrip";
 import { HoursCard } from "@/components/manager/HoursCard";
 import { ManagerRequestDialog } from "@/components/manager/ManagerRequestDialog";
 import { ManagerTaskList } from "@/components/manager/ManagerTaskList";
 import { ManagerTaskSheet } from "@/components/manager/ManagerTaskSheet";
-import { PaceBadge } from "@/components/manager/PaceBadge";
 import { ProjectCards } from "@/components/manager/ProjectCards";
 import { SprintOverview } from "@/components/manager/SprintOverview";
 import { SprintSwitcher } from "@/components/manager/SprintSwitcher";
-import { StatusFilter } from "@/components/manager/StatusFilter";
+import { StatusCards } from "@/components/manager/StatusCards";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,10 +20,10 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useManagerAccess } from "@/hooks/useManagerAccess";
 import { isoToDisplay, toIsoDate } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errors";
-import { planningLabel } from "@/lib/planning";
 import {
   NO_FILTERS,
   countPlans,
@@ -34,7 +32,6 @@ import {
   fetchManagerSprints,
   filterBucket,
   filterScope,
-  startFilters,
   type ManagerFilters,
   type ManagerItem,
   type Scope,
@@ -45,9 +42,9 @@ import { cn } from "@/lib/utils";
 const REFRESH = 60_000;
 
 const SCOPES: { value: Scope; label: string }[] = [
+  { value: "all", label: "Todas" },
   { value: "planned", label: "Planejadas" },
   { value: "unplanned", label: "Não planejadas" },
-  { value: "all", label: "Todas" },
 ];
 
 type Option = [id: string, label: string];
@@ -67,8 +64,7 @@ export default function ManagerPage() {
   const { data: access, isPending: accessPending } = useManagerAccess();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<"list" | "projects">("list");
-  // null = como a tela abre (startFilters).
-  const [picked, setFilters] = useState<ManagerFilters | null>(null);
+  const [filters, setFilters] = useState<ManagerFilters>(NO_FILTERS);
   const [openItem, setOpenItem] = useState<ManagerItem | null>(null);
   const [requesting, setRequesting] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -94,8 +90,6 @@ export default function ManagerPage() {
   const sprint = detail.data;
 
   const items = useMemo(() => sprint?.items ?? [], [sprint]);
-  const start = useMemo(() => startFilters(items), [items]);
-  const filters = picked ?? start;
   const scoped = useMemo(() => filterScope(items, filters), [items, filters]);
   // As contagens dos botões seguem os outros filtros, menos o próprio.
   const scopeCount = useMemo(() => {
@@ -108,14 +102,14 @@ export default function ManagerPage() {
 
   if (!accessPending && !access) return <Navigate to="/dashboard" replace />;
 
-  const set = (patch: Partial<ManagerFilters>) => setFilters((f) => ({ ...(f ?? start), ...patch }));
+  const set = (patch: Partial<ManagerFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const showList = () => {
     setView("list");
     requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const error = sprints.error ?? detail.error;
   const loading = accessPending || sprints.isPending || (!!selected && !sprint);
-  // As abas e a situação já mostram o que está ligado; aqui só o que fica escondido.
+  // As abas e os cards já mostram o que está ligado; aqui só o que fica escondido.
   const chips: { label: string; off: Partial<ManagerFilters> }[] = [
     ...(filters.scope === "before" ? [{ label: "Antes do planning", off: { scope: "all" as const } }] : []),
     ...(filters.projectId !== "all" ? [{ label: labelOf(projects, filters.projectId), off: { projectId: "all" } }] : []),
@@ -129,29 +123,7 @@ export default function ManagerPage() {
     <AppLayout>
       <div className="space-y-5">
         <PageHeader
-          title={
-            selected ? (
-              <SprintSwitcher
-                sprints={sprints.data ?? []}
-                selected={selected}
-                onSelect={(id) => {
-                  setFilters(null);
-                  setParams({ sprint: id }, { replace: true });
-                }}
-              />
-            ) : (
-              "Visão do gestor"
-            )
-          }
-          titleExtra={sprint && sprint.id === selected?.id && <PaceBadge sprint={sprint} today={today} />}
-          description={
-            selected && (
-              <>
-                {selected.number ? planningLabel(selected.week_start, selected.week_end) : "Antes da numeração das sprints"}
-                {sprint?.goal && sprint.id === selected.id && ` · ${sprint.goal}`}
-              </>
-            )
-          }
+          title="Visão do gestor"
           actions={
             <Button onClick={() => setRequesting(true)}>
               <Plus className="mr-1.5 h-4 w-4" aria-hidden /> Novo pedido
@@ -176,9 +148,11 @@ export default function ManagerPage() {
           </Card>
         ) : loading ? (
           <div className="space-y-5" aria-busy>
-            <div className="grid gap-4 md:grid-cols-3">
-              {Array.from({ length: 3 }, (_, i) => (
-                <Skeleton key={i} className="h-56" />
+            <Skeleton className="h-14 w-60" />
+            <Skeleton className="h-80 w-full" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} className="h-24" />
               ))}
             </div>
             <Skeleton className="h-80 w-full" />
@@ -189,7 +163,17 @@ export default function ManagerPage() {
             <p className="mt-1 text-sm text-muted-foreground">Ela aparece aqui assim que o primeiro planning for finalizado.</p>
           </Card>
         ) : (
-            // A key refaz a entrada animada ao trocar de sprint; a atualização de cada minuto não passa por aqui.
+          <>
+            <SprintSwitcher
+              sprints={sprints.data ?? []}
+              selectedId={selected?.id ?? null}
+              onSelect={(id) => {
+                setFilters(NO_FILTERS);
+                setParams({ sprint: id }, { replace: true });
+              }}
+            />
+
+            {/* A key refaz a entrada animada ao trocar de sprint; a atualização de cada minuto não passa por aqui. */}
             <div key={sprint.id} className={cn("space-y-5 transition-opacity", detail.isPlaceholderData && "opacity-50")}>
               <SprintOverview
                 sprint={sprint}
@@ -202,25 +186,48 @@ export default function ManagerPage() {
                   setFilters({ ...NO_FILTERS, scope: "unplanned", added });
                   showList();
                 }}
-                onScope={(scope) => {
-                  setFilters({ ...NO_FILTERS, scope });
+                onUnplanned={() => {
+                  setFilters({ ...NO_FILTERS, scope: "unplanned" });
                   showList();
                 }}
               />
 
-              <AttentionStrip
-                items={items}
-                onOpen={(bucket) => {
-                  setFilters({ ...NO_FILTERS, bucket });
-                  showList();
+              <StatusCards
+                items={scoped}
+                selected={filters.bucket}
+                onSelect={(bucket) => {
+                  set({ bucket });
+                  if (bucket === "all") setView("list");
+                  else showList();
                 }}
               />
+
+              <HoursCard sprint={sprint} />
 
               <Card ref={listRef} className="scroll-mt-20 overflow-hidden">
                 <div className="space-y-4 border-b p-4 sm:p-6">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                    <h2 className="text-lg font-semibold sm:flex-1">Atividades</h2>
-                    <div className="flex w-full gap-2 sm:w-auto">
+                    <h2 className="flex-1 text-lg font-semibold">Atividades</h2>
+                    <Tabs
+                      value={view}
+                      onValueChange={(v) => {
+                        set({ bucket: "all" });
+                        setView(v as "list" | "projects");
+                      }}
+                    >
+                      <TabsList>
+                        <TabsTrigger value="list">
+                          <List className="mr-1.5 h-4 w-4" aria-hidden /> Lista
+                        </TabsTrigger>
+                        <TabsTrigger value="projects">
+                          <LayoutGrid className="mr-1.5 h-4 w-4" aria-hidden /> Por projeto
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </div>
+
+                  <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-center lg:justify-between">
+                    <div className="flex gap-2">
                       <div className="relative min-w-0 flex-1 sm:w-64">
                         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
                         <Input
@@ -260,52 +267,33 @@ export default function ManagerPage() {
                               onChange={(on) => set({ scope: on ? "before" : "all", added: null })}
                             />
                           )}
-                          <FilterSwitch
-                            id="manager-by-project"
-                            label="Agrupar por projeto"
-                            checked={view === "projects"}
-                            onChange={(on) => {
-                              set({ bucket: "all" });
-                              setView(on ? "projects" : "list");
-                            }}
-                          />
                         </PopoverContent>
                       </Popover>
                     </div>
+                    <div role="group" aria-label="Planejadas ou não" className="flex rounded-lg bg-secondary p-1 sm:inline-flex">
+                      {SCOPES.map((s) => (
+                        <button
+                          key={s.value}
+                          type="button"
+                          aria-pressed={filters.scope === s.value}
+                          onClick={() => set({ scope: s.value, added: null })}
+                          className={cn(
+                            "flex-auto whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 sm:text-sm",
+                            filters.scope === s.value ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          {s.label} <span className="tabular-nums">{scopeCount[s.value]}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-
-                  <div role="group" aria-label="Planejadas ou não" className="flex rounded-lg bg-secondary p-1 sm:inline-flex">
-                    {SCOPES.map((s) => (
-                      <button
-                        key={s.value}
-                        type="button"
-                        aria-pressed={filters.scope === s.value}
-                        onClick={() => set({ scope: s.value, added: null })}
-                        className={cn(
-                          "flex-auto whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 sm:text-sm",
-                          filters.scope === s.value ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        {s.label} <span className="tabular-nums">{scopeCount[s.value]}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <StatusFilter
-                    items={scoped}
-                    selected={filters.bucket}
-                    onSelect={(bucket) => {
-                      set({ bucket });
-                      setView("list");
-                    }}
-                  />
 
                   {chips.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       {chips.map((c) => (
                         <Chip key={c.label} label={c.label} onClear={() => set(c.off)} />
                       ))}
-                      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setFilters(null)}>
+                      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setFilters(NO_FILTERS)}>
                         Limpar filtros
                       </Button>
                     </div>
@@ -335,9 +323,8 @@ export default function ManagerPage() {
                   </div>
                 )}
               </Card>
-
-              <HoursCard sprint={sprint} />
             </div>
+          </>
         )}
       </div>
       <ManagerRequestDialog open={requesting} onOpenChange={setRequesting} />

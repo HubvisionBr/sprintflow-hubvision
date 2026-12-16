@@ -1,215 +1,188 @@
 import type { ReactNode } from "react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ArrowRight, CalendarDays, CirclePlus, ListChecks, type LucideIcon } from "lucide-react";
+import { ArrowRight, Gauge, TrendingDown, TrendingUp } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { TestingProgressBar } from "@/components/TestingProgressBar";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CountUp } from "@/components/manager/CountUp";
 import { cn, parseLocalDate } from "@/lib/utils";
-import { isoToDisplay } from "@/lib/dates";
 import {
   bucketOf,
   dayProgress,
   managerPlan,
   plannedProgress,
   sprintDays,
+  sprintName,
+  sprintPace,
   type ManagerSprint,
+  type Pace,
   type SprintDay,
 } from "@/lib/manager";
 
+const PACE: Record<Pace["tone"], { icon: typeof Gauge; text: string }> = {
+  ahead: { icon: TrendingUp, text: "text-success" },
+  ok: { icon: Gauge, text: "text-info" },
+  behind: { icon: TrendingDown, text: "text-warning" },
+  none: { icon: Gauge, text: "text-muted-foreground" },
+};
+
 const dayText = (iso: string, pattern: string) => format(parseLocalDate(iso)!, pattern, { locale: ptBR });
-const shortDate = (iso: string) => isoToDisplay(iso).slice(0, 5);
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /**
- * As três respostas da tela: quantos dias faltam, quantas planejadas estão feitas e quantas
- * entraram depois. Cada card tem um número grande, uma barra e duas linhas, e nada mais.
+ * O destaque da tela: as duas barras de avanço, dias e atividades planejadas, uma sob a outra e
+ * com o mesmo começo e fim, para comparar o tempo que passou com o que foi feito. Embaixo, as
+ * não planejadas, que não entram na barra.
  */
 export function SprintOverview({
   sprint,
   today,
   onDay,
   onAdded,
-  onScope,
+  onUnplanned,
 }: {
   sprint: ManagerSprint;
   today: string;
   onDay: (day: string) => void;
   onAdded: (day: string) => void;
-  onScope: (scope: "planned" | "unplanned") => void;
+  onUnplanned: () => void;
 }) {
+  const days = sprintDays(sprint, sprint.items, today);
+  const time = dayProgress(sprint, today);
   const work = plannedProgress(sprint.items);
   const extra = sprint.items.filter((i) => managerPlan(i) === "unplanned");
   const extraDone = extra.filter((i) => bucketOf(i) === "done").length;
-  const pending = sprint.status === "closed" || today > sprint.week_end ? "Ficaram pendentes" : "Faltam";
+  const extraOpen = extra.length - extraDone;
+  const pace = sprintPace(sprint, work, today);
+  const { icon: PaceIcon, text: paceText } = PACE[pace.tone];
+  const over = sprint.status === "closed" || today > sprint.week_end;
+  const open = work.total - work.done;
+  const workDays = `${time.total} ${plural(time.total, "dia útil", "dias úteis")}`;
+  const [dayNow, dayLeft] = over
+    ? [workDays, "Encerrada"]
+    : today < sprint.week_start
+      ? [workDays, `Começa em ${dayText(sprint.week_start, "dd/MM")}`]
+      : [
+          `Dia ${time.current} de ${time.total}`,
+          time.left === 0 ? "Último dia" : `${plural(time.left, "Falta", "Faltam")} ${time.left} ${plural(time.left, "dia", "dias")}`,
+        ];
 
   return (
-    <div className="grid gap-4 md:grid-cols-3">
-      <DaysCard sprint={sprint} today={today} onDay={onDay} onAdded={onAdded} />
-      <CountCard
-        icon={ListChecks}
-        title="Planejadas"
-        value={work.done}
-        unit={`de ${work.total} ${plural(work.total, "feita", "feitas")}`}
-        percent={work.percent}
-        rows={[
-          ["Concluído", `${work.percent}%`],
-          [pending, String(work.total - work.done)],
-        ]}
-        delay={70}
-        onClick={() => onScope("planned")}
-      />
-      <CountCard
-        icon={CirclePlus}
-        title="Não planejadas"
-        value={extra.length}
-        unit={plural(extra.length, "entrou depois", "entraram depois")}
-        percent={extra.length ? Math.round((extraDone / extra.length) * 100) : 0}
-        rows={[
-          ["Feitas", String(extraDone)],
-          [pending, String(extra.length - extraDone)],
-        ]}
-        delay={140}
-        onClick={() => onScope("unplanned")}
-      />
+    <Card className="p-5 shadow-md motion-safe:animate-fade-up sm:p-7">
+      <div className="flex flex-col items-center gap-5 md:flex-row md:gap-8 lg:gap-12">
+        <ProgressRing percent={work.percent} />
+
+        <div className="w-full min-w-0 flex-1">
+          <h2 className="text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+            {sprintName(sprint)} {pace.verb}{" "}
+            <span className={paceText}>
+              {pace.label.toLowerCase()} <PaceIcon className="inline h-6 w-6 align-[-0.1em] sm:h-7 sm:w-7" aria-hidden />
+            </span>
+          </h2>
+          {sprint.goal && <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{sprint.goal}</p>}
+
+          <div className="mt-6 space-y-6">
+            <BarRow title="Dias da sprint" now={dayNow} left={dayLeft}>
+              <div className="flex gap-1">
+                {days.map((d, i) => (
+                  <DayCell key={d.date} day={d} index={i} filled={over || d.state !== "future"} onDay={onDay} onAdded={onAdded} />
+                ))}
+              </div>
+            </BarRow>
+            <BarRow
+              title="Atividades planejadas"
+              now={`${work.done} de ${work.total} ${plural(work.total, "concluída", "concluídas")}`}
+              left={
+                !work.total ? "" : !open ? "Tudo pronto" : over ? `${open} ${plural(open, "pendente", "pendentes")}` : `${plural(open, "Falta", "Faltam")} ${open}`
+              }
+            >
+              <div className="h-5 overflow-hidden rounded-md bg-secondary">
+                <div className="h-full motion-safe:animate-reveal" style={{ animationDuration: "1.1s" }}>
+                  <TestingProgressBar
+                    done={work.done}
+                    testing={work.testing}
+                    total={work.total}
+                    trackClassName="bg-transparent"
+                    className="h-full rounded-none"
+                  />
+                </div>
+              </div>
+            </BarRow>
+          </div>
+        </div>
+      </div>
+
+      {extra.length > 0 && (
+        <button
+          type="button"
+          onClick={onUnplanned}
+          className="group mt-6 flex w-full items-center gap-3 rounded-lg border border-dashed border-primary/50 bg-primary/5 px-4 py-3 text-left transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
+        >
+          <span className="text-3xl font-bold leading-none tabular-nums text-primary">
+            <CountUp value={extra.length} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+            <span className="font-semibold">{plural(extra.length, "não planejada entrou depois", "não planejadas entraram depois")}</span>
+            <span className="text-sm text-muted-foreground">
+              {extraDone} {plural(extraDone, "concluída", "concluídas")}
+              {extraOpen > 0 && `, ${over ? "" : `${plural(extraOpen, "falta", "faltam")} `}${extraOpen}${over ? ` ${plural(extraOpen, "pendente", "pendentes")}` : ""}`}
+            </span>
+          </span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden />
+        </button>
+      )}
+    </Card>
+  );
+}
+
+function ProgressRing({ percent }: { percent: number }) {
+  return (
+    <div className="relative h-32 w-32 shrink-0 md:h-44 md:w-44 lg:h-52 lg:w-52">
+      <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
+        <circle cx="60" cy="60" r="52" fill="none" strokeWidth="11" className="stroke-secondary" />
+        {percent > 0 && (
+          <circle
+            cx="60"
+            cy="60"
+            r="52"
+            fill="none"
+            strokeWidth="11"
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray="100 100"
+            strokeDashoffset={100 - percent}
+            className={cn(
+              "transition-[stroke-dashoffset] duration-700 motion-safe:animate-ring-fill",
+              percent === 100 ? "stroke-success" : "stroke-primary"
+            )}
+          />
+        )}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-4xl font-bold leading-none tracking-tight tabular-nums md:text-5xl">
+          <CountUp value={percent} format={(n) => `${n}%`} />
+        </span>
+        <span className="mt-1 text-xs text-muted-foreground md:mt-1.5 md:text-sm">concluído</span>
+      </div>
     </div>
   );
 }
 
-function CardTitle({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+/** Uma barra de avanço: em cima, onde está e quanto falta; embaixo, a barra na largura toda. */
+function BarRow({ title, now, left, children }: { title: string; now: string; left: string; children: ReactNode }) {
   return (
-    <span className="flex items-center gap-2 text-base font-semibold">
-      <Icon className="h-5 w-5 text-muted-foreground" aria-hidden />
-      {children}
-    </span>
-  );
-}
-
-function BigNumber({ value, unit }: { value: number; unit: string }) {
-  return (
-    <span className="mt-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-      <span className="text-6xl font-bold leading-none tracking-tight tabular-nums">
-        <CountUp value={value} />
-      </span>
-      <span className="text-base text-muted-foreground">{unit}</span>
-    </span>
-  );
-}
-
-function Rows({ rows }: { rows: [label: string, value: string][] }) {
-  return (
-    <span className="mt-3 block space-y-1.5">
-      {rows.map(([label, value]) => (
-        <span key={label} className="flex items-baseline justify-between gap-3 text-sm">
-          <span className="text-muted-foreground">{label}</span>
-          <span className="text-base font-semibold tabular-nums">{value}</span>
-        </span>
-      ))}
-    </span>
-  );
-}
-
-/** Clicar mostra só estas na lista. */
-function CountCard({
-  icon,
-  title,
-  value,
-  unit,
-  percent,
-  rows,
-  delay,
-  onClick,
-}: {
-  icon: LucideIcon;
-  title: string;
-  value: number;
-  unit: string;
-  percent: number;
-  rows: [label: string, value: string][];
-  delay: number;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{ animationDelay: `${delay}ms` }}
-      className={cn(
-        "group block rounded-lg border bg-card p-5 text-left text-card-foreground shadow-sm transition-[border-color,box-shadow] duration-200 sm:p-6",
-        "hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:animate-fade-up"
-      )}
-    >
-      <span className="flex items-center justify-between">
-        <CardTitle icon={icon}>{title}</CardTitle>
-        <ArrowRight
-          className="h-4 w-4 text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-          aria-hidden
-        />
-      </span>
-      <BigNumber value={value} unit={unit} />
-      <span aria-hidden className="mt-5 block h-3 overflow-hidden rounded-full bg-secondary">
-        <span
-          className={cn(
-            "block h-full rounded-full transition-[width] duration-500 motion-safe:animate-reveal",
-            percent === 100 ? "bg-success" : "bg-primary"
-          )}
-          style={{ width: `${percent}%` }}
-        />
-      </span>
-      <Rows rows={rows} />
-    </button>
-  );
-}
-
-function DaysCard({
-  sprint,
-  today,
-  onDay,
-  onAdded,
-}: {
-  sprint: ManagerSprint;
-  today: string;
-  onDay: (day: string) => void;
-  onAdded: (day: string) => void;
-}) {
-  const days = sprintDays(sprint, sprint.items, today);
-  const time = dayProgress(sprint, today);
-  const over = sprint.status === "closed" || today > sprint.week_end;
-  const soon = !over && today < sprint.week_start;
-  const value = over || soon ? time.total : time.left;
-  const unit = over || soon
-    ? plural(value, "dia útil", "dias úteis")
-    : value === 0
-      ? "dias restantes: hoje é o último"
-      : plural(value, "dia útil restante", "dias úteis restantes");
-  const onWorkDay = time.finished < time.current;
-  const rows: [string, string][] = over
-    ? [
-        ["Começou em", shortDate(sprint.week_start)],
-        ["Terminou em", shortDate(sprint.week_end)],
-      ]
-    : soon
-      ? [
-          ["Começa em", shortDate(sprint.week_start)],
-          ["Termina em", shortDate(sprint.week_end)],
-        ]
-      : [
-          [onWorkDay ? "Hoje é o dia" : "Já passaram", `${time.current} de ${time.total}`],
-          ["Termina em", shortDate(sprint.week_end)],
-        ];
-
-  return (
-    <Card className="p-5 motion-safe:animate-fade-up sm:p-6">
-      <CardTitle icon={CalendarDays}>Dias da sprint</CardTitle>
-      <BigNumber value={value} unit={unit} />
-      <div role="group" aria-label="Dias da sprint" className="-my-2 mt-3 flex gap-0.5">
-        {days.map((d, i) => (
-          <DayCell key={d.date} day={d} index={i} filled={over || d.state !== "future"} onDay={onDay} onAdded={onAdded} />
-        ))}
+    <section aria-label={`${title}: ${now}. ${left}`}>
+      <div className="mb-2 flex items-end justify-between gap-4">
+        <p className="min-w-0">
+          <span className="block text-sm text-muted-foreground">{title}</span>
+          <span className="block text-lg font-bold leading-tight tabular-nums sm:text-xl">{now}</span>
+        </p>
+        <span className="shrink-0 text-lg font-bold sm:text-xl leading-tight tabular-nums text-primary">{left}</span>
       </div>
-      <Rows rows={rows} />
-    </Card>
+      {children}
+    </section>
   );
 }
 
@@ -227,7 +200,8 @@ function DayCell({
   onDay: (day: string) => void;
   onAdded: (day: string) => void;
 }) {
-  const name = `${dayText(day.date, "EEEE, dd/MM")}${day.state === "today" ? " (hoje)" : ""}`;
+  const isToday = day.state === "today";
+  const name = `${dayText(day.date, "EEEE, dd/MM")}${isToday ? " (hoje)" : ""}`;
   const done = day.done ? `${day.done} ${plural(day.done, "concluída", "concluídas")}` : "";
   const added = day.added ? `${day.added} ${plural(day.added, "não planejada nova", "não planejadas novas")}` : "";
   const summary = [done, added].filter(Boolean).join(" · ") || (day.state === "future" ? "ainda não chegou" : "nada concluído");
@@ -242,20 +216,23 @@ function DayCell({
             <button
               type="button"
               aria-label={`${name}: ${summary}`}
-              className="group min-w-0 flex-1 rounded-md py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group min-w-0 flex-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span
                 className={cn(
-                  "block h-3 overflow-hidden rounded-sm bg-secondary transition-opacity group-hover:opacity-75",
-                  day.state === "today" && "motion-safe:animate-today-pulse"
+                  "block h-5 overflow-hidden rounded-md bg-secondary transition-opacity group-hover:opacity-75",
+                  isToday && "motion-safe:animate-today-pulse"
                 )}
               >
                 {filled && (
                   <span
                     className={cn("block h-full motion-safe:animate-reveal", day.work ? "bg-primary" : "bg-primary/40")}
-                    style={{ animationDelay: `${index * 60}ms`, animationDuration: "0.4s" }}
+                    style={{ animationDelay: `${index * 80}ms`, animationDuration: "0.4s" }}
                   />
                 )}
+              </span>
+              <span className={cn("mt-1 block text-xs tabular-nums", isToday ? "font-bold text-primary" : "text-muted-foreground")}>
+                {isToday ? "hoje" : dayText(day.date, "dd")}
               </span>
             </button>
           </PopoverTrigger>

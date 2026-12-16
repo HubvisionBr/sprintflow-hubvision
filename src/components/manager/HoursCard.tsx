@@ -8,12 +8,13 @@ import { sprintHours, type ManagerSprint } from "@/lib/manager";
 const hours = (minutes: number) => (minutes ? formatMinutes(minutes) : "0h");
 
 /**
- * Fica fechado no fim da tela. Aberto, mostra três números de hora que não se somam: o que o time tem, o que
+ * Uma linha discreta que abre três números de hora que não se somam: o que o time tem, o que
  * foi previsto e o que foi lançado.
  */
 export function HoursCard({ sprint }: { sprint: ManagerSprint }) {
   const h = sprintHours(sprint);
   const max = Math.max(h.available, h.estimated, h.spent, 1);
+  const used = h.available ? Math.min(100, (h.spent / h.available) * 100) : 0;
   const rows = [
     {
       label: "Disponíveis",
@@ -42,12 +43,20 @@ export function HoursCard({ sprint }: { sprint: ManagerSprint }) {
   return (
     <Card>
       <Collapsible>
-        <CollapsibleTrigger className="group flex w-full items-center gap-3 rounded-lg px-5 py-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-6">
-          <Clock className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="flex-1 font-medium">Horas da sprint</span>
+        <CollapsibleTrigger className="group flex w-full flex-wrap items-center gap-x-4 gap-y-2 rounded-lg px-5 py-4 text-left transition-colors hover:bg-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-nowrap sm:px-6">
+          <Clock className="hidden h-5 w-5 shrink-0 text-muted-foreground sm:block" aria-hidden />
+          <span className="min-w-0 flex-1 text-sm text-muted-foreground sm:flex-none">
+            <span className="mr-1.5 text-xl font-bold text-foreground">{hours(h.spent)}</span>
+            trabalhadas de {hours(h.available)} disponíveis
+          </span>
+          <span aria-hidden className="order-last h-2 w-full overflow-hidden rounded-full bg-secondary sm:order-none sm:w-auto sm:flex-1">
+            <span
+              className="block h-full rounded-full bg-primary transition-[width] duration-500 motion-safe:animate-reveal"
+              style={{ width: `${used}%` }}
+            />
+          </span>
           <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground group-hover:text-primary">
-            <span className="group-data-[state=open]:hidden">Abrir</span>
-            <span className="hidden group-data-[state=open]:inline">Fechar</span>
+            <span className="hidden sm:inline">Detalhes</span>
             <ChevronDown className="h-4 w-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
           </span>
         </CollapsibleTrigger>

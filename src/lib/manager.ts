@@ -219,7 +219,8 @@ export function dayProgress(s: Pick<ManagerSprint, "week_start" | "week_end" | "
   };
 }
 
-export type Pace = { tone: "ahead" | "ok" | "behind" | "none"; label: string; detail: string };
+/** `verb` liga o nome da sprint ao `label`: "Sprint 1 está adiantada". */
+export type Pace = { tone: "ahead" | "ok" | "behind" | "none"; verb: string; label: string; detail: string };
 
 /**
  * Compara o que foi concluído com o que se esperava pelos dias que passaram. Entre o esperado
@@ -231,20 +232,20 @@ export function sprintPace(
   today: string
 ): Pace {
   const days = dayProgress(s, today);
-  if (!p.total) return { tone: "none", label: "Sem atividades planejadas", detail: "" };
+  if (!p.total) return { tone: "none", verb: "está", label: "Sem atividades planejadas", detail: "" };
   const open = p.total - p.done;
-  if (!open) return { tone: "ahead", label: "Tudo entregue", detail: "Todas as planejadas foram concluídas" };
+  if (!open) return { tone: "ahead", verb: "está com", label: "Tudo entregue", detail: "Todas as planejadas foram concluídas" };
   if (s.status === "closed" || today > s.week_end)
-    return { tone: "behind", label: "Terminou com pendências", detail: `${open} de ${p.total} não foram concluídas` };
-  if (today < s.week_start || !days.total) return { tone: "none", label: "Ainda não começou", detail: "" };
+    return { tone: "behind", verb: "", label: "Terminou com pendências", detail: `${open} de ${p.total} não foram concluídas` };
+  if (today < s.week_start || !days.total) return { tone: "none", verb: "", label: "Ainda não começou", detail: "" };
   const low = Math.floor((p.total * days.finished) / days.total);
   const high = Math.ceil((p.total * days.current) / days.total);
   const rest = days.total - days.finished;
   const perDay = Math.ceil(open / Math.max(1, rest));
   const detail = `Faltam ${open}: cerca de ${perDay} por dia útil até o fim`;
-  if (p.done >= high) return { tone: "ahead", label: "Adiantada", detail };
-  if (p.done >= low) return { tone: "ok", label: "No ritmo", detail };
-  return { tone: "behind", label: "Atrasada", detail };
+  if (p.done >= high) return { tone: "ahead", verb: "está", label: "Adiantada", detail };
+  if (p.done >= low) return { tone: "ok", verb: "está", label: "No ritmo", detail };
+  return { tone: "behind", verb: "está", label: "Atrasada", detail };
 }
 
 // Filtros e grupos ------------------------------------------------------------------------
@@ -264,13 +265,7 @@ export type ManagerFilters = {
 
 export const NO_FILTERS: ManagerFilters = { scope: "all", bucket: "all", projectId: "all", personId: "all", day: null, added: null, search: "" };
 
-/** Como a tela abre: só as planejadas, para a lista bater com o card. Sem planejadas, abre com todas. */
-export const startFilters = (items: ManagerItem[]): ManagerFilters => ({
-  ...NO_FILTERS,
-  scope: items.some((i) => i.planned) ? "planned" : "all",
-});
-
-/** Tudo menos a situação: é o que os números por situação contam. */
+/** Tudo menos a situação: é o que os 6 cards contam. */
 export function filterScope(items: ManagerItem[], f: Omit<ManagerFilters, "bucket">) {
   const q = fold(f.search.trim());
   return items.filter(
