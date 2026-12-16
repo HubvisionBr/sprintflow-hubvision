@@ -45,6 +45,7 @@ import { applyPatches, batchUpdates, changeSummary, groupDrafts, planDraftChange
 import { findSimilar, type SimilarMatch } from "@/lib/similar";
 import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/work-time";
+import { ManagerRequestsStrip } from "@/components/planning/ManagerRequestsStrip";
 import type { PlanningData } from "@/components/planning/planning-context";
 
 // Os avisos da mesa sobem para o topo: embaixo fica a barra das selecionadas.
@@ -303,6 +304,8 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
           </div>
         </div>
       </div>
+
+      <ManagerRequestsStrip data={data} />
 
       {aiPending.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5 text-sm">

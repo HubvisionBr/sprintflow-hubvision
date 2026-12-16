@@ -98,7 +98,7 @@ describe("formatDailyText", () => {
   const period = dailyWindow(now, [1, 2, 3, 4, 5]);
   const base = { now, periodStart: period.start, periodEnd: period.end };
 
-  it("visão geral no topo e, por pessoa, só a contagem e o que está aberto", () => {
+  it("visão geral no topo e, por pessoa, todos os títulos por projeto", () => {
     const { text, totalHours, people } = formatDailyText({
       ...base,
       done: [
@@ -122,11 +122,9 @@ describe("formatDailyText", () => {
       "3 concluídas · 2 em andamento · 1 atrasada",
       "Horas das tarefas concluídas: 7h",
     ]);
-    expect(text).toContain("*Dev Um* · 2 concluídas · 4h\nEm andamento:\n• Hora Point — Horas extras");
-    expect(text).toContain("*Dev Dois* · 1 concluída · 3h\nAtrasada:\n• Hora Point — SSO (venceu 01/11)");
-    expect(text).toContain("*Dev Três* · 0 concluídas\nEm andamento:\n• Protheus — Listas do Protheus");
-    // As concluídas entram só na contagem.
-    expect(text).not.toContain("Tela de falta");
+    expect(text).toContain("*Dev Um* · 2 concluídas · 4h\nConcluídas:\n_Hora Point_\n• Tela de falta (2h 30min)\n• Refatoração (1h 30min)\nEm andamento:\n_Hora Point_\n• Horas extras");
+    expect(text).toContain("*Dev Dois* · 1 concluída · 3h\nConcluída:\n_Portal_\n• Filtro por setor (3h)\nAtrasada:\n• Hora Point — SSO (venceu 01/11)");
+    expect(text).toContain("*Dev Três* · 0 concluídas\nEm andamento:\n_Protheus_\n• Listas do Protheus");
     expect(text).not.toMatch(/\p{Extended_Pictographic}/u);
     // Quem concluiu mais vem primeiro.
     expect(people.map((p) => p.name)).toEqual(["Dev Um", "Dev Dois", "Dev Três"]);
@@ -137,7 +135,7 @@ describe("formatDailyText", () => {
       ...base,
       periodEnd: new Date("2026-11-04T18:20:00.000Z"),
       closed: false,
-      outside: { count: 7, since: period.outsideStart },
+      outside: { tasks: Array.from({ length: 7 }, (_, i) => task({ title: `Noite ${i}`, hours: 0.5 })), since: period.outsideStart },
       done: [task({})],
       open: [],
       overdue: [],
@@ -145,15 +143,25 @@ describe("formatDailyText", () => {
     expect(text).toContain("Concluídas das 06h às 15h20 (parcial)");
     expect(text).toContain("1 concluída ·");
     expect(text).toContain("Fora do horário, desde 03/11 às 18h: 7 concluídas (à parte, não somadas)");
+    expect(text).toContain("*Concluídas fora do horário* · 7\n_Hora Point_\n• Noite 0 (Dev Um, 30 min)");
+    expect(text).toContain("Noite 6");
   });
 
-  it("corta listas longas com +N tarefas", () => {
-    const open = Array.from({ length: DAILY_LIMITS.open + 1 }, (_, i) => task({ title: `T${i}` }));
-    const { text } = formatDailyText({ ...base, done: [], open, overdue: [] });
+  it("mostra todas as concluídas e em andamento, sem cortar", () => {
+    const many = (k: string) => Array.from({ length: 40 }, (_, i) => task({ title: `${k}${i}\n fim` }));
+    const { text } = formatDailyText({ ...base, done: many("C"), open: many("A"), overdue: [] });
+    expect(text.match(/• C\d+ fim$/gm)).toHaveLength(40);
+    expect(text.match(/• A\d+ fim$/gm)).toHaveLength(40);
+    expect(text).not.toContain("e mais");
+  });
+
+  it("corta as atrasadas com +N tarefas", () => {
+    const open = Array.from({ length: DAILY_LIMITS.overdue + 1 }, (_, i) => task({ title: `T${i}` }));
+    const { text } = formatDailyText({ ...base, done: [], open: [], overdue: open });
     expect(text).toContain("• e mais 1 tarefa");
-    expect(text).not.toContain(`T${DAILY_LIMITS.open}`);
-    const more = Array.from({ length: DAILY_LIMITS.open + 3 }, (_, i) => task({ title: `T${i}` }));
-    expect(formatDailyText({ ...base, done: [], open: more, overdue: [] }).text).toContain("• e mais 3 tarefas");
+    expect(text).not.toContain(`T${DAILY_LIMITS.overdue}`);
+    const more = Array.from({ length: DAILY_LIMITS.overdue + 3 }, (_, i) => task({ title: `T${i}` }));
+    expect(formatDailyText({ ...base, done: [], open: [], overdue: more }).text).toContain("• e mais 3 tarefas");
   });
 
   it("avisa quando não houve movimentação", () => {

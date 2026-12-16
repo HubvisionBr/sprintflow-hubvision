@@ -236,6 +236,9 @@ export function personName(email: string | null | undefined) {
   return base.replace(/\b\p{L}/gu, (c) => c.toUpperCase()) || email;
 }
 
+/** Título em uma linha só, sem espaços sobrando. */
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
 export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 // ------------------------------------------------------------
@@ -270,8 +273,8 @@ export function staleDays(status: string, statusChangedAt: string | null | undef
 
 export type DailyPerson = { name: string; done: number; hours: number; open: number; overdue: number };
 
-/** Quantas tarefas de cada tipo aparecem antes de virar "+N tarefas". */
-export const DAILY_LIMITS = { open: 4, overdue: 4, blocked: 4, qa: 6 };
+/** Quantas tarefas aparecem antes de virar "+N tarefas". Concluídas e em andamento saem todas. */
+export const DAILY_LIMITS = { overdue: 4, blocked: 4, qa: 6 };
 
 /** Motivos de impedimento (iguais aos de src/lib/impediments.ts). */
 export const IMPEDIMENT_LABELS: Record<string, string> = {
@@ -307,10 +310,11 @@ export const shortTime = (hours: number) => {
 };
 
 /**
- * Resumo curto para o WhatsApp (*negrito*): visão geral no topo e, por pessoa, quanto
- * concluiu no período e o que está em andamento, impedido ou atrasado agora, em listas com o nome do assunto (sem emojis). As tarefas
- * em "Testando" estão com o QA: vão numa seção à parte ("Aguardando QA"), não como
- * paradas de quem fez. As listas são cortadas em DAILY_LIMITS.
+ * Resumo para o WhatsApp (*negrito*, _itálico_): visão geral no topo e, por pessoa, tudo o
+ * que concluiu no período e o que está em andamento agora, por projeto e com o título de cada
+ * atividade, mais o que está impedido ou atrasado (listas cortadas em DAILY_LIMITS). As
+ * tarefas em "Testando" estão com o QA: vão numa seção à parte ("Aguardando QA"), não como
+ * paradas de quem fez. Sem emojis.
  */
 export function formatDailyText(input: {
   now: Date;
@@ -319,7 +323,7 @@ export function formatDailyText(input: {
   /** Passou das 18h: a conta do dia está fechada. */
   closed?: boolean;
   /** Concluídas fora do expediente desde o resumo anterior: citadas à parte, sem somar. */
-  outside?: { count: number; since: Date };
+  outside?: { tasks: DailyTask[]; since: Date };
   done: DailyTask[];
   /** Em andamento (Fazendo). */
   open: DailyTask[];
@@ -380,9 +384,10 @@ export function formatDailyText(input: {
     `${plural(done.length, "concluída", "concluídas")} · ${open.length} em andamento · ${plural(overdue.length, "atrasada", "atrasadas")}`
   );
   lines.push(`Horas das tarefas concluídas: ${shortTime(totalHours)}`);
-  if (input.outside?.count) {
+  const outside = input.outside?.tasks ?? [];
+  if (input.outside && outside.length) {
     lines.push(
-      `Fora do horário, desde ${fmtDate(input.outside.since)} às ${fmtClock(input.outside.since)}: ${plural(input.outside.count, "concluída", "concluídas")} (à parte, não somadas)`
+      `Fora do horário, desde ${fmtDate(input.outside.since)} às ${fmtClock(input.outside.since)}: ${plural(outside.length, "concluída", "concluídas")} (à parte, não somadas)`
     );
   }
   const stale = open.filter((t) => t.stale_days);
@@ -401,27 +406,47 @@ export function formatDailyText(input: {
     if (title) lines.push(title);
     for (const t of items.slice(0, max)) {
       const extra = tail(t);
-      lines.push(`• ${t.project} — ${t.title}${extra ? ` (${extra})` : ""}`);
+      lines.push(`• ${t.project} — ${oneLine(t.title)}${extra ? ` (${extra})` : ""}`);
     }
     const rest = items.length - max;
     if (rest > 0) lines.push(`• e mais ${plural(rest, "tarefa", "tarefas")}`);
   };
 
+  /** Lista completa, com o nome do projeto uma vez só. */
+  const byProject = (title: string, items: DailyTask[], tail: (t: DailyTask) => string) => {
+    if (!items.length) return;
+    if (title) lines.push(title);
+    for (const [project, tasks] of groupBy(items, (t) => t.project)) {
+      lines.push(`_${project.trim()}_`);
+      for (const t of tasks) {
+        const extra = tail(t);
+        lines.push(`• ${oneLine(t.title)}${extra ? ` (${extra})` : ""}`);
+      }
+    }
+  };
+  const spent = (t: DailyTask) => (Number(t.hours ?? 0) > 0 ? shortTime(Number(t.hours)) : "");
+
   for (const p of rows) {
     const head = [plural(p.done, "concluída", "concluídas")];
     if (p.done && p.hours) head.push(shortTime(p.hours));
     lines.push("", `*${p.name}* · ${head.join(" · ")}`);
-    // Impedidas primeiro: é o que precisa de ajuda para andar.
+    byProject(p.lists.done.length > 1 ? "Concluídas:" : "Concluída:", p.lists.done, spent);
+    // Impedidas antes das abertas: é o que precisa de ajuda para andar.
     list(p.lists.blocked.length > 1 ? "Impedidas:" : "Impedida:", p.lists.blocked, DAILY_LIMITS.blocked, (t) => {
       const since = t.blocked_days ? `há ${plural(t.blocked_days, "dia", "dias")}` : "desde hoje";
       return t.blocked_reason ? `${since}: ${t.blocked_reason}` : since;
     });
-    // Paradas primeiro, para não sumirem no "+N tarefas".
+    // Paradas primeiro.
     const openSorted = [...p.lists.open].sort((a, b) => (b.stale_days ?? 0) - (a.stale_days ?? 0));
-    list("Em andamento:", openSorted, DAILY_LIMITS.open, (t) => (t.stale_days ? `parada há ${t.stale_days} dias` : ""));
+    byProject("Em andamento:", openSorted, (t) => (t.stale_days ? `parada há ${t.stale_days} dias` : ""));
     list(p.lists.overdue.length > 1 ? "Atrasadas:" : "Atrasada:", p.lists.overdue, DAILY_LIMITS.overdue, (t) =>
       t.due_date ? `venceu ${fmtDate(new Date(t.due_date))}` : ""
     );
+  }
+
+  if (outside.length) {
+    lines.push("", `*Concluídas fora do horário* · ${outside.length}`);
+    byProject("", outside, (t) => [t.person, spent(t)].filter(Boolean).join(", "));
   }
 
   if (awaitingQa.length) {
@@ -435,7 +460,7 @@ export function formatDailyText(input: {
     });
   }
 
-  if (!rows.length && !awaitingQa.length) lines.push("", "Nenhuma movimentação no período.");
+  if (!rows.length && !awaitingQa.length && !outside.length) lines.push("", "Nenhuma movimentação no período.");
 
   return {
     text: lines.join("\n"),
@@ -508,7 +533,7 @@ export function pctWithTesting(done: number, testing: number, total: number) {
 // Relatório semanal: todo projeto que andou na semana
 // ------------------------------------------------------------
 
-export type WeeklyItemRow = { id: string; project_id: string; title: string; status: string };
+export type WeeklyItemRow = { id: string; project_id: string; title: string; status: string; actual_minutes?: number | null };
 /** Uma mudança de status (roadmap_item_activity), com de → para. */
 export type ChangeEvent = { item_id: string; at: string; from: string | null; to: string | null };
 
@@ -545,6 +570,8 @@ export type WeeklyProject = {
   phrase?: string | null;
   /** Títulos do que foi concluído na semana: base da frase da IA; não vão para o PDF. */
   titles?: string[];
+  /** Os mesmos títulos com o tempo gasto: base das demandas principais. */
+  done?: { title: string; minutes: number }[];
 };
 
 const groupBy = <T, K>(list: T[], key: (t: T) => K) => {
@@ -619,6 +646,7 @@ export function buildWeeklyReport(input: {
       remaining: total - done,
       forecastWeeks: isLog ? null : forecastWeeks(total - done, byWeek),
       titles: delivered.map((it) => it.title),
+      done: delivered.map((it) => ({ title: it.title, minutes: Number(it.actual_minutes ?? 0) })),
     });
   }
   projects.sort((a, b) => b.deliveries - a.deliveries || a.name.localeCompare(b.name, "pt-BR"));
@@ -638,17 +666,51 @@ export function outlook(p: Pick<WeeklyProject, "remaining" | "forecastWeeks" | "
 // Textos da semana, revisados na tela Disparos
 // ------------------------------------------------------------
 
-export type WeeklyContent = { week: string; phrases: Record<string, string>; highlights: string };
+export type WeeklyContent = {
+  week: string;
+  phrases: Record<string, string>;
+  highlights: string;
+  /** Quando a IA preparou o rascunho automático da semana: dali em diante vale o que está salvo. */
+  ai_at?: string | null;
+};
 
 /**
- * Frases por projeto e texto complementar (report_settings.weekly_content). Só valem para a
+ * Frases por projeto e demandas principais (report_settings.weekly_content). Só valem para a
  * semana em que foram escritos: o texto de uma semana nunca sai na seguinte.
  */
 export function weeklyContentFor(raw: unknown, week: string): WeeklyContent {
   const c = (raw ?? {}) as Partial<WeeklyContent>;
-  if (c.week !== week) return { week, phrases: {}, highlights: "" };
-  return { week, phrases: c.phrases ?? {}, highlights: c.highlights ?? "" };
+  if (c.week !== week) return { week, phrases: {}, highlights: "", ai_at: null };
+  return { week, phrases: c.phrases ?? {}, highlights: c.highlights ?? "", ai_at: c.ai_at ?? null };
 }
+
+/** O rascunho da IA só preenche o que está em branco: o texto salvo pelo Admin sempre vale. */
+export function fillWeeklyContent(
+  saved: WeeklyContent,
+  draft: { phrases: Record<string, string>; highlights: string },
+  at: Date
+): WeeklyContent {
+  const phrases = { ...draft.phrases };
+  for (const [id, text] of Object.entries(saved.phrases)) if (text.trim()) phrases[id] = text;
+  return {
+    week: saved.week,
+    phrases,
+    highlights: saved.highlights.trim() ? saved.highlights : draft.highlights,
+    ai_at: at.toISOString(),
+  };
+}
+
+/** Horas antes do envio em que a IA prepara os textos e o Admin é avisado. */
+export const WEEKLY_DRAFT_LEAD_HOURS = 2;
+
+/** É a hora de preparar os textos do semanal? */
+export const isWeeklyDraftTime = (
+  s: { enabled: boolean; send_hour: number; weekdays: number[] },
+  now: Date
+) => {
+  const p = local(now);
+  return s.enabled && s.weekdays.includes(p.weekday) && p.hour === Math.max(0, s.send_hour - WEEKLY_DRAFT_LEAD_HOURS) && p.hour < s.send_hour;
+};
 
 /** 62 → "▓▓▓▓▓▓░░░░": 10 blocos, cada um vale 10%; um bloco só enche quando completa. */
 export function progressBar(pct: number) {

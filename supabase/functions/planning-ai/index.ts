@@ -20,6 +20,7 @@ import {
   type PromptContext,
   type Provider,
 } from "./logic.ts";
+import { MAX_REQUEST_CHARS, REQUEST_SCHEMA, REQUEST_SYSTEM_PROMPT, linkRequest, readRequest, requestPrompt } from "./request.ts";
 
 /**
  * A IA lê a transcrição da reunião do planning e sugere as atividades da semana.
@@ -33,6 +34,7 @@ import {
  *           (~30 min de conversa) e cria o pedido.
  *   run   → Admin: "continuar agora".
  *   test  → Admin: confere se a IA que monta as atividades responde.
+ *   split → Gestor ou Admin: separa um pedido em atividades e devolve na hora, sem gravar nada.
  *   Quando todos os blocos ficam prontos: junta, tira repetidas, casa projeto e pessoa e
  *   grava as sugestões ("a revisar"), trocando só as sugestões ainda não revisadas daquele
  *   mesmo projeto da pauta. Grava também o resumo e as decisões do projeto
@@ -100,15 +102,17 @@ async function failure(res: Response, who: string) {
   return new Error(`${who} respondeu ${res.status}${detail ? `: ${detail}` : ""}`);
 }
 
-async function askJson(cfg: PlanConfig, user: string): Promise<unknown> {
+const PLANNING_ASK = { system: SYSTEM_PROMPT, schema: ACTIVITY_SCHEMA as object };
+
+async function askJson(cfg: PlanConfig, user: string, ask = PLANNING_ASK): Promise<unknown> {
   if (cfg.provider === "anthropic") {
     const client = new Anthropic({ apiKey: cfg.apiKey, timeout: 110_000, maxRetries: 1 });
     const params = {
       model: cfg.model,
       max_tokens: 16000,
-      system: SYSTEM_PROMPT,
+      system: ask.system,
       messages: [{ role: "user" as const, content: user }],
-      output_config: { format: { type: "json_schema" as const, schema: ACTIVITY_SCHEMA } },
+      output_config: { format: { type: "json_schema" as const, schema: ask.schema } },
     };
     try {
       // Com os modelos que aceitam, uma recusa é refeita no servidor por outro modelo.
@@ -116,7 +120,7 @@ async function askJson(cfg: PlanConfig, user: string): Promise<unknown> {
         ? await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } as never)
         : await client.messages.create(params as never);
       const m = msg as unknown as { stop_reason: string; content: { type: string; text?: string }[] };
-      if (m.stop_reason === "refusal") throw new Error("O Claude recusou este trecho da reunião.");
+      if (m.stop_reason === "refusal") throw new Error("O Claude recusou este trecho.");
       if (m.stop_reason === "max_tokens") throw new Error("A resposta do Claude ficou grande demais para este trecho.");
       const text = m.content.filter((b) => b.type === "text").map((b) => b.text ?? "").join("");
       return parseJsonLoose(text);
@@ -137,12 +141,12 @@ async function askJson(cfg: PlanConfig, user: string): Promise<unknown> {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          systemInstruction: { parts: [{ text: ask.system }] },
           contents: [{ role: "user", parts: [{ text: user }] }],
           generationConfig: {
             temperature: 0.2,
             responseMimeType: "application/json",
-            ...(withSchema ? { responseJsonSchema: ACTIVITY_SCHEMA } : {}),
+            ...(withSchema ? { responseJsonSchema: ask.schema } : {}),
           },
         }),
         signal: AbortSignal.timeout(110_000),
@@ -167,12 +171,12 @@ async function askJson(cfg: PlanConfig, user: string): Promise<unknown> {
       model: cfg.model,
       temperature: 0.2,
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: ask.system },
         { role: "user", content: user },
       ],
       response_format:
         cfg.provider === "openai"
-          ? { type: "json_schema", json_schema: { name: "atividades", strict: true, schema: ACTIVITY_SCHEMA } }
+          ? { type: "json_schema", json_schema: { name: "atividades", strict: true, schema: ask.schema } }
           : { type: "json_object" },
     }),
     signal: AbortSignal.timeout(110_000),
@@ -451,10 +455,35 @@ async function runQueue(admin: SupabaseClient, cfg: PlanConfig) {
 // Entrada
 // ------------------------------------------------------------
 
+/** Pedido do gestor. O banco (manager_request_context), chamado como a pessoa, decide quem pode. */
+async function splitRequest(admin: SupabaseClient, token: string, raw: unknown) {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (text.length < 3) return json({ error: "Escreva o pedido." }, 400);
+  if (text.length > MAX_REQUEST_CHARS) return json({ error: "Texto grande demais para uma leitura só." }, 400);
+  const caller = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false },
+  });
+  const { data, error } = await caller.rpc("manager_request_context");
+  if (error) return json({ error: error.message }, error.code === "42501" ? 403 : 400);
+  const ctx = data as { projects: { id: string; name: string }[]; people: { id: string; name: string }[] };
+  try {
+    const { enabled, cfg, problem } = await loadConfig(admin);
+    if (!enabled) return json({ error: "A IA está desligada. Peça ao Admin para ligar." }, 400);
+    if (!cfg) return json({ error: problem }, 400);
+    const prompt = requestPrompt({ projects: ctx.projects.map((p) => p.name), people: ctx.people.map((p) => p.name) }, text);
+    const answer = await askJson(cfg, prompt, { system: REQUEST_SYSTEM_PROMPT, schema: REQUEST_SCHEMA });
+    return json({ status: "ok", items: linkRequest(readRequest(answer), ctx) });
+  } catch (e) {
+    console.error("planning-ai split", e);
+    return json({ error: e instanceof Error ? e.message : String(e) }, 502);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
-  let body: { mode?: string; planning_id?: string; project_id?: string | null };
+  let body: { mode?: string; planning_id?: string; project_id?: string | null; text?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -476,11 +505,14 @@ Deno.serve(async (req) => {
     }
   }
 
-  if (!["start", "run", "test"].includes(body.mode ?? "")) return json({ error: 'Use "mode": "cron", "start", "run" ou "test".' }, 400);
+  if (!["start", "run", "test", "split"].includes(body.mode ?? "")) return json({ error: 'Use "mode": "cron", "start", "run", "test" ou "split".' }, 400);
   const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "Não autorizado." }, 401);
   const { data: userData, error: userErr } = await admin.auth.getUser(token);
   if (userErr || !userData.user) return json({ error: "Não autorizado." }, 401);
+
+  if (body.mode === "split") return await splitRequest(admin, token, body.text);
+
   const { data: isAdmin } = await admin.rpc("has_role", { _user_id: userData.user.id, _role: "admin" });
   if (!isAdmin) return json({ error: "Apenas administradores." }, 403);
 

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronsUp,
   Hourglass,
   Inbox,
   ListTodo,
@@ -31,8 +32,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MyWeek } from "@/components/MyWeek";
 import { cn } from "@/lib/utils";
 import { PartialDoneBadge } from "@/components/qa/PartialDoneBadge";
+import { PlanBadge } from "@/components/PlanBadge";
+import { TopBadge } from "@/components/TopBadge";
+import { planOf } from "@/lib/plan-origin";
 import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays } from "@/lib/task-key";
+import { ClockToggle } from "@/components/TaskClockHint";
 import { formatMinutes } from "@/lib/work-time";
 import { planningLabel } from "@/lib/planning";
 import { fetchInbox, inboxOrigin, type InboxItem } from "@/lib/inbox";
@@ -190,6 +195,7 @@ export default function MyTasks() {
   }, [plannedAll, data, search, projectId]);
 
   const counts: Record<MySection, number> = {
+    top: groups.top.length,
     overdue: groups.overdue.length,
     blocked: groups.blocked.length,
     doing: groups.doing.length,
@@ -198,7 +204,7 @@ export default function MyTasks() {
     planned: planned.length,
     done: groups.done.length,
   };
-  const pending = counts.overdue + counts.blocked + counts.doing + counts.todo;
+  const pending = counts.top + counts.overdue + counts.blocked + counts.doing + counts.todo;
   const hasFilters = !!search.trim() || projectId !== "all";
   const show = (s: MySection) => (filter === "all" || filter === s) && counts[s] > 0;
   const nothing = (Object.keys(counts) as MySection[]).every((s) => !show(s));
@@ -215,6 +221,7 @@ export default function MyTasks() {
   };
 
   const chips: { key: Filter; label: string; icon: LucideIcon; tone?: string; hideWhenZero?: boolean }[] = [
+    { key: "top", label: "Urgentes", icon: ChevronsUp, tone: "text-destructive", hideWhenZero: true },
     { key: "overdue", label: "Atrasadas", icon: AlertTriangle, tone: "text-destructive", hideWhenZero: true },
     { key: "blocked", label: "Impedidas", icon: Ban, tone: "text-destructive", hideWhenZero: true },
     { key: "doing", label: "Em andamento", icon: PlayCircle, tone: "text-info" },
@@ -339,6 +346,19 @@ export default function MyTasks() {
                   </Card>
                 ) : (
                   <div className="space-y-4">
+                    {show("top") && (
+                      <TaskSection
+                        title="Urgentes"
+                        icon={ChevronsUp}
+                        tone="text-destructive"
+                        tasks={groups.top}
+                        lookup={lookup!}
+                        onOpen={open}
+                        hint="Faça estas primeiro."
+                        className="border-destructive/40"
+                        showStatus
+                      />
+                    )}
                     {show("overdue") && (
                       <TaskSection
                         title="Atrasadas"
@@ -442,6 +462,7 @@ function SectionCard<T>({
   items,
   hint,
   collapsible,
+  className,
   render,
 }: {
   title: string;
@@ -450,6 +471,7 @@ function SectionCard<T>({
   items: T[];
   hint?: string;
   collapsible?: boolean;
+  className?: string;
   render: (item: T) => ReactNode;
 }) {
   const [page, setPage] = useState(0);
@@ -470,7 +492,7 @@ function SectionCard<T>({
   );
 
   return (
-    <Card className="overflow-hidden">
+    <Card className={cn("overflow-hidden", className)}>
       {collapsible ? (
         <button
           type="button"
@@ -523,8 +545,12 @@ function TaskSection({
   showStatus,
   collapsible,
   done,
+  hint,
+  className,
 }: {
   title: string;
+  hint?: string;
+  className?: string;
   icon: LucideIcon;
   tone: string;
   tasks: MyTask[];
@@ -541,6 +567,8 @@ function TaskSection({
       icon={icon}
       tone={tone}
       items={tasks}
+      hint={hint}
+      className={className}
       collapsible={collapsible}
       render={(t) => {
         const project = t.project_id ? lookup.projects.get(t.project_id) : undefined;
@@ -557,20 +585,24 @@ function TaskSection({
           done && t.actual_minutes ? formatMinutes(t.actual_minutes) : null,
         ].filter(Boolean);
         return (
-          <li key={t.id}>
+          <li key={t.id} className="flex items-center">
             <button
               type="button"
               onClick={() => onOpen(t)}
-              className="flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+              className="flex w-full min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
             >
               <div className="min-w-0 flex-1">
                 <p className="flex min-w-0 items-center gap-2">
                   {done && <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />}
                   {key && <span className="shrink-0 font-mono text-xs text-muted-foreground">{key}</span>}
                   <span className={cn("truncate text-sm font-medium", done && "text-muted-foreground")}>{t.title}</span>
+                  {t.status === "testing" && <TopBadge task={t} />}
                   <BugBadge kind={t.kind} compact />
                 </p>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{details.join(" · ")}</p>
+                <p className={cn("mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground", t.manager_ask && "flex-wrap gap-y-1")}>
+                  <PlanBadge task={t} className={planOf(t) === "unplanned" ? "py-0" : undefined} />
+                  <span className="truncate">{details.join(" · ")}</span>
+                </p>
                 {impediment && (
                   <p className="mt-0.5 truncate text-xs text-destructive" title={impediment.justification}>
                     {blockedForLabel(impediment.created_at)} · {impedimentCategoryLabel(impediment.category)}: {impediment.justification}
@@ -597,6 +629,12 @@ function TaskSection({
                 </span>
               )}
             </button>
+            {/* undefined = banco ainda sem o relógio. */}
+            {t.status === "in_progress" && t.clock_started_at !== undefined && (
+              <div className="shrink-0 pr-4">
+                <ClockToggle taskId={t.id} title={t.title} running={!!t.clock_started_at} />
+              </div>
+            )}
           </li>
         );
       }}

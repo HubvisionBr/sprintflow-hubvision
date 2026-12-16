@@ -1,13 +1,15 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck, CalendarX, Sparkles } from "lucide-react";
+import { CalendarCheck, CalendarX } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LOAD_BAR_CLASS, LOAD_TEXT_CLASS, daysOffLabels, loadTone, planningLabel, workWeekDays } from "@/lib/planning";
 import { fetchMyWeek, weekTotals, type MyWeekInfo } from "@/lib/my-week";
+import { PlanBadge } from "@/components/PlanBadge";
+import { weekPlanOf } from "@/lib/plan-origin";
 import { BugBadge, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { taskKey } from "@/lib/task-key";
 import { cn } from "@/lib/utils";
@@ -26,6 +28,9 @@ export type WeekTask = {
   actual_hours?: number | null;
   added_after_sprint_start?: boolean | null;
   kind?: string | null;
+  plan_origin?: string | null;
+  created_at?: string | null;
+  user_id?: string | null;
 };
 
 const STATUS_ORDER = ["blocked", "in_progress", "testing", "backlog", "done"];
@@ -215,11 +220,7 @@ export function MyWeekView({
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                     <span>{project?.name ?? "Projeto"}</span>
                     {est != null && <span className="tabular-nums">· {formatMinutes(est)}</span>}
-                    {t.added_after_sprint_start && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-1.5 text-[11px] font-medium text-warning">
-                        <Sparkles className="h-3 w-3" /> Não planejada
-                      </span>
-                    )}
+                    <PlanBadge task={t} origin={weekPlanOf(t)} />
                   </p>
                 </div>
                 <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs", statusBadgeColors[t.status])}>

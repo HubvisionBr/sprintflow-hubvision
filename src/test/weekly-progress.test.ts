@@ -176,9 +176,9 @@ describe("buildWeeklyReport", () => {
 
 describe("textos da semana", () => {
   it("só valem para a semana em que foram escritos", () => {
-    const saved = { week: "weekly:2026-W45", phrases: { p1: "Frase" }, highlights: "Texto" };
+    const saved = { week: "weekly:2026-W45", phrases: { p1: "Frase" }, highlights: "Texto", ai_at: null };
     expect(weeklyContentFor(saved, "weekly:2026-W45")).toEqual(saved);
-    expect(weeklyContentFor(saved, "weekly:2026-W46")).toEqual({ week: "weekly:2026-W46", phrases: {}, highlights: "" });
+    expect(weeklyContentFor(saved, "weekly:2026-W46")).toEqual({ week: "weekly:2026-W46", phrases: {}, highlights: "", ai_at: null });
     expect(weeklyContentFor(null, "weekly:2026-W46").phrases).toEqual({});
   });
 

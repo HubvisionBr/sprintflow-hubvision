@@ -29,6 +29,8 @@ import { notifyError } from "@/lib/errors";
 import { taskLink } from "@/lib/notifications";
 import { withReturnTo } from "@/hooks/useReturnTo";
 import type { PersonFilter } from "@/lib/person-filter";
+import { PlanBadge } from "@/components/PlanBadge";
+import { TopBadge } from "@/components/TopBadge";
 import { difficultyLabels, priorityColors, priorityLabels } from "@/lib/task-constants";
 import { cn } from "@/lib/utils";
 import {
@@ -286,6 +288,7 @@ export default function QaPage() {
       <p className="mt-1.5 text-sm font-medium leading-snug">{t.title}</p>
       {t.qa_column !== "approved" && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+          <TopBadge task={t} className="text-[11px]" />
           <span className={cn("rounded px-1.5 py-0.5 font-medium", priorityColors[t.priority])} title="Importância">
             {priorityLabels[t.priority] ?? t.priority}
           </span>
@@ -294,6 +297,7 @@ export default function QaPage() {
               {difficultyLabels[t.difficulty_level] ?? t.difficulty_level}
             </span>
           )}
+          <PlanBadge task={t} createdBy={t.creator_name} className="text-[11px]" />
           {t.due_date && <span>prazo {format(parseISO(t.due_date), "dd/MM")}</span>}
         </div>
       )}

@@ -23,7 +23,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  *       "kind": "task" | "bug",       // opcional; "bug" = correção de erro (padrão "task")
  *       "difficulty_level": "easy" | "medium" | "hard",
  *       "estimated_minutes": number,  // minutos inteiros (preferido)
- *       "actual_minutes": number,     // minutos inteiros; obrigatório se status = "done"
+ *       "actual_minutes": number,     // minutos inteiros; em "testing" e "done", dispensável se
+ *                                     // a tarefa passou por "in_progress" (o relógio preenche)
  *       "estimated_hours": number,    // ainda aceito (formato antigo)
  *       "actual_hours": number,       // ainda aceito (formato antigo)
  *       "assignee_email": "...",      // opcional
@@ -261,7 +262,9 @@ Deno.serve(async (req) => {
     const qaBrief = briefField(task.qa_brief);
     const hasSpentTime = (actualMinutes ?? 0) > 0 || (task.actual_hours != null && task.actual_hours > 0);
 
-    if (transitioningToDone && !hasSpentTime) {
+    // Tarefa que já existe e passou por "in_progress": o relógio do banco preenche os minutos.
+    // Sem relógio e sem minutos, é o banco que recusa.
+    if (transitioningToDone && !hasSpentTime && !existing) {
       results.push({
         title,
         result: "error",
@@ -294,6 +297,11 @@ Deno.serve(async (req) => {
       if (updateErr) {
         results.push({ title, result: "error", error: updateErr.message });
         continue;
+      }
+      // Avisou de novo que está fazendo (ex.: outro dia, voltou do teste): o relógio volta a contar.
+      if (statusNorm === "in_progress" && existing.status === "in_progress") {
+        const { error: clockErr } = await admin.rpc("set_task_clock", { _item_id: existing.id, _run: true });
+        if (clockErr) console.error("set_task_clock", clockErr.message);
       }
       results.push({ title, result: "updated", id: existing.id, key: keyOf(existing.task_number) });
     } else {

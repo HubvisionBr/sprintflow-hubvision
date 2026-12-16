@@ -105,6 +105,19 @@ export default {
           from: { opacity: "0", transform: "translateY(8px)" },
           to: { opacity: "1", transform: "translateY(0)" },
         },
+        // Barra que enche da esquerda para a direita; só recorta, não mexe no layout.
+        reveal: {
+          from: { clipPath: "inset(0 100% 0 0)" },
+          to: { clipPath: "inset(0 0 0 0)" },
+        },
+        // Anel com pathLength 100: sai do vazio e para no valor que o elemento tem.
+        "ring-fill": {
+          from: { strokeDashoffset: "100" },
+        },
+        "today-pulse": {
+          "0%": { boxShadow: "0 0 0 0 hsl(var(--primary) / 0.45)" },
+          "70%, 100%": { boxShadow: "0 0 0 7px hsl(var(--primary) / 0)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -114,6 +127,9 @@ export default {
         "collapsible-up": "collapsible-up 0.2s ease-in",
         // "backwards": durante o atraso de cada bloco ele já fica invisível, sem piscar.
         "fade-up": "fade-up 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        reveal: "reveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        "ring-fill": "ring-fill 1.1s cubic-bezier(0.22, 1, 0.36, 1) backwards",
+        "today-pulse": "today-pulse 2s ease-out infinite",
       },
     },
   },

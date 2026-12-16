@@ -58,7 +58,7 @@ describe("resumo diário com impedidas", () => {
 
     expect(text).toContain("0 concluídas · 1 em andamento · 0 atrasadas\nHoras das tarefas concluídas: 0 min\n2 impedidas");
     expect(text).toContain(
-      "*Dev Um* · 0 concluídas\nImpedida:\n• Portal — Integração de pagamento (há 3 dias: Dependo de outra pessoa)\nEm andamento:\n• Portal — Tela de login"
+      "*Dev Um* · 0 concluídas\nImpedida:\n• Portal — Integração de pagamento (há 3 dias: Dependo de outra pessoa)\nEm andamento:\n_Portal_\n• Tela de login"
     );
     expect(text).toContain("*Dev Dois* · 0 concluídas\nImpedida:\n• Portal — Deploy (desde hoje)");
     // Os números enviados ao n8n não ganham campos novos nem contam as impedidas como abertas.

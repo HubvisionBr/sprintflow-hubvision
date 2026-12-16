@@ -19,8 +19,9 @@ import { invokeTeamReports, type WeeklyTexts } from "@/lib/team-reports";
 import { PHRASE_MAX } from "../../../supabase/functions/team-reports/phrases";
 
 /**
- * Textos do PDF semanal: uma frase simples por projeto (a IA escreve, o Admin revisa) e o
- * complemento do fim. Só o que for salvo aqui vai para o grupo, e só na semana em que foi escrito.
+ * Textos do PDF semanal: uma frase simples por projeto e as demandas principais da semana.
+ * Duas horas antes do envio a IA preenche sozinha o que estiver em branco; o que for salvo aqui
+ * sempre vale, e só na semana em que foi escrito.
  */
 export function WeeklyTextsEditor() {
   const queryClient = useQueryClient();
@@ -47,9 +48,11 @@ export function WeeklyTextsEditor() {
     mutationFn: () => invokeTeamReports<WeeklyTexts>({ mode: "weekly_phrases" }),
     onSuccess: (r) => {
       setPhrases((old) => ({ ...old, ...Object.fromEntries(r.projects.filter((p) => p.phrase).map((p) => [p.id, p.phrase])) }));
-      toast.success("Frases prontas. Revise antes de salvar.");
+      if (r.highlights) setHighlights(r.highlights);
+      if (r.warning) toast.warning(`A IA escreveu só uma parte. ${r.warning}`);
+      else toast.success("Textos prontos. Revise antes de salvar.");
     },
-    onError: (e) => notifyError(e, "A IA não conseguiu escrever as frases."),
+    onError: (e) => notifyError(e, "A IA não conseguiu escrever os textos."),
   });
 
   const save = useMutation({
@@ -60,7 +63,7 @@ export function WeeklyTextsEditor() {
         .filter(([, text]) => text);
       const { error } = await supabase
         .from("report_settings")
-        .update({ weekly_content: { week: data.week, phrases: Object.fromEntries(filled), highlights: highlights.trim() } })
+        .update({ weekly_content: { week: data.week, phrases: Object.fromEntries(filled), highlights: highlights.trim(), ai_at: data.ai_at ?? null } })
         .eq("report_type", "weekly");
       if (error) throw error;
     },
@@ -86,8 +89,8 @@ export function WeeklyTextsEditor() {
           <DialogHeader>
             <DialogTitle>Textos da semana{data ? ` · ${data.label}` : ""}</DialogTitle>
             <DialogDescription>
-              Só vai para o grupo o que você salvar aqui. Sem frase, o projeto sai só com os números. Na semana
-              seguinte os textos começam em branco.
+              Duas horas antes do envio, a IA escreve o que estiver em branco e você recebe um aviso. O que você
+              salvar aqui sempre vale. Na semana seguinte os textos começam em branco.
             </DialogDescription>
           </DialogHeader>
 
@@ -129,13 +132,13 @@ export function WeeklyTextsEditor() {
                 </>
               )}
               <div className="space-y-1.5 border-t border-border/70 pt-4">
-                <Label htmlFor="weekly-highlights">Texto complementar (opcional)</Label>
+                <Label htmlFor="weekly-highlights">Demandas principais (concluídas)</Label>
                 <Textarea
                   id="weekly-highlights"
-                  rows={4}
+                  rows={8}
                   value={highlights}
                   onChange={(e) => setHighlights(e.target.value)}
-                  placeholder={"Principais novidades\nProjeto X: o que foi entregue."}
+                  placeholder={"Demandas principais (concluídas)\nNome da demanda: o que foi entregue."}
                   className="text-sm"
                 />
                 <p className="text-xs text-muted-foreground">

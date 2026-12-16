@@ -10,6 +10,7 @@ type RoadmapItem = Tables<"roadmap_items">;
 type Sprint = Tables<"sprints">;
 import { PersonFilterSelect } from "@/components/PersonFilterSelect";
 import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
+import { isTop, sortByUrgency } from "@/lib/urgency";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -85,6 +86,7 @@ import {
 import { useProfileIndex, useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import { staleDays, taskKey } from "@/lib/task-key";
+import { isClockStopped } from "@/lib/task-clock";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { LiveTrophyRace } from "@/components/LiveTrophyRace";
@@ -468,7 +470,7 @@ export default function SprintBoard() {
   const blockedToast = (blockerTitle: string) =>
     toast.error(`Esta tarefa depende de "${blockerTitle}" ser concluída antes de iniciar.`);
 
-  const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
+  const kanbanItems: KanbanItem[] = sortByUrgency(visibleItems).map((item) => {
     const canComplete = canCompleteFor(item.user_id, item.assignee_id);
     const blocker = getBlocker(item);
     const impediment = openImpediments.get(item.id) ?? null;
@@ -511,6 +513,7 @@ export default function SprintBoard() {
       blockedBy: blocker?.title,
       keyLabel: taskKey(project?.task_prefix, item.task_number),
       staleDays: staleDays(item.status, item.status_changed_at),
+      clockStopped: isClockStopped(item),
       impediment:
         item.status === "blocked" && impediment
           ? {
@@ -531,6 +534,8 @@ export default function SprintBoard() {
             }
           : null,
       bug: item.kind === "bug",
+      plan: item,
+      top: isTop(item),
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
@@ -845,6 +850,7 @@ export default function SprintBoard() {
       {/* Exige minutos gastos ao concluir a tarefa */}
       <CompleteTaskDialog
         open={!!pendingComplete}
+        taskId={pendingComplete?.id}
         taskTitle={pendingComplete?.title ?? ""}
         loading={handleStatusChange.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}

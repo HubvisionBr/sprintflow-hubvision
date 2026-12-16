@@ -159,6 +159,73 @@ const RANGE_CLASSES = {
 };
 
 /**
+ * Início e fim no mesmo calendário, sempre à vista: o 1º clique marca o início, o 2º marca o
+ * fim. Também dá para digitar. Os dias em `busy` aparecem riscados (já têm dono), mas podem
+ * ser escolhidos; quem usa decide o que fazer.
+ */
+export function RangeCalendar({
+  start,
+  end,
+  onChange,
+  busy = [],
+  disabled,
+}: {
+  start: string;
+  end: string;
+  onChange: (range: { start: string; end: string }) => void;
+  busy?: { start: string; end: string }[];
+  disabled?: boolean;
+}) {
+  const from = parseLocalDate(start) ?? undefined;
+  const to = parseLocalDate(end) ?? undefined;
+  const [month, setMonth] = useState<Date | undefined>(from);
+  const pickingEnd = !!start && !end;
+
+  useEffect(() => {
+    if (from && !end) return;
+    if (from) setMonth(from);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
+
+  return (
+    <div className={cn("rounded-lg border", disabled && "pointer-events-none opacity-60")}>
+      <div className="grid grid-cols-2 gap-2 border-b p-3">
+        <label className="space-y-1">
+          <span className={cn("text-xs font-medium", pickingEnd ? "text-muted-foreground" : "text-foreground")}>Início</span>
+          <TypedDate ariaLabel="Início" value={start} onCommit={(iso) => onChange({ start: iso, end })} />
+        </label>
+        <label className="space-y-1">
+          <span className={cn("text-xs font-medium", pickingEnd ? "text-primary" : "text-foreground")}>
+            {pickingEnd ? "Fim: escolha no calendário" : "Fim"}
+          </span>
+          <TypedDate ariaLabel="Fim" value={end} onCommit={(iso) => onChange({ start, end: iso })} />
+        </label>
+      </div>
+      <Calendar
+        mode="range"
+        locale={ptBR}
+        month={month}
+        onMonthChange={setMonth}
+        selected={from ? { from, to } : undefined}
+        onDayClick={(d) => {
+          const iso = toIsoDate(d);
+          if (pickingEnd && iso >= start) onChange({ start, end: iso });
+          else onChange({ start: iso, end: "" });
+        }}
+        modifiers={{ busy: busy.flatMap((b) => {
+          const f = parseLocalDate(b.start);
+          const t = parseLocalDate(b.end);
+          return f && t ? [{ from: f, to: t }] : [];
+        }) }}
+        modifiersClassNames={{ busy: "underline decoration-dotted decoration-2 underline-offset-4" }}
+        className="mx-auto w-fit"
+        classNames={RANGE_CLASSES}
+      />
+    </div>
+  );
+}
+
+/**
  * Filtro de período em dois controles lado a lado:
  *   1. lista de períodos rápidos (Qualquer data, Hoje, Últimos 7 dias…);
  *   2. botão de calendário para datas específicas: abre uma janela compacta com os campos

@@ -40,7 +40,7 @@ const CURL_EXAMPLE = `curl -X POST "${FUNCTION_URL}" \\
   -H "x-api-key: SUA_API_KEY_AQUI" \\
   -d '${EXAMPLE_JSON.replace(/\n/g, "\n  ")}'`;
 
-const AI_PROMPT = `Sempre que eu terminar (ou planejar) um trabalho de desenvolvimento nesta sessão, registre as tarefas no SprintFlow:
+const AI_PROMPT = `Registre no SprintFlow as tarefas de desenvolvimento desta sessão em DOIS momentos: ao COMEÇAR cada tarefa, envie-a com status "in_progress" (o relógio começa a contar); ao TERMINAR, envie a mesma tarefa, com o mesmo título, com status "testing" ou "done" (o relógio para). Como enviar:
 
 1. Monte um JSON com as tarefas criadas/concluídas, seguindo este formato:
 {
@@ -48,7 +48,7 @@ const AI_PROMPT = `Sempre que eu terminar (ou planejar) um trabalho de desenvolv
   "sprint": "<nome da sprint, se houver>",
   "author_email": "<meu e-mail no SprintFlow>",
   "tasks": [
-    { "title": "...", "description": "<opcional, detalhes/contexto da tarefa>", "status": "backlog" | "in_progress" | "testing" | "done", "priority": "low" | "medium" | "high" | "critical", "task_type": "BE" | "FE" | "DB" | "N8N", "actual_minutes": <minutos gastos, inteiro; obrigatório se status="done">, "assignee_email": "<opcional>" }
+    { "title": "...", "description": "<opcional, detalhes/contexto da tarefa>", "status": "backlog" | "in_progress" | "testing" | "done", "priority": "low" | "medium" | "high" | "critical", "task_type": "BE" | "FE" | "DB" | "N8N", "actual_minutes": <minutos gastos, inteiro; só se a tarefa não passou por "in_progress">, "assignee_email": "<opcional>" }
   ]
 }
 
@@ -63,8 +63,9 @@ Se estiver no Windows/Git Bash, NÃO use "-d" com o JSON inline (acentos podem c
 3. Me avise quantas tarefas foram criadas, atualizadas e se alguma falhou (a resposta traz "created", "updated", "failed" e "results" por tarefa).
 
 Regras importantes:
-- status "done" exige "actual_minutes" (minutos gastos, número inteiro, ex: 90 para 1h30) maior que 0, só quando a tarefa está passando a "done" agora (se já estava "done", não precisa reenviar).
-- status "testing" (enviar para o QA) também exige "actual_minutes" e o campo "qa_brief", com 4 respostas de pelo menos 10 letras: { "what": "o que foi feito, em palavras simples", "where": "onde testar: tela, relatório ou link", "steps": "passo a passo e o que deve acontecer", "attention": "o que merece atenção ou pode ter sido afetado" }. Se a tarefa já foi reprovada, troque "attention" por "fixed" (o que foi corrigido). Nunca coloque senhas.
+- O tempo é medido sozinho, dentro do expediente, entre "in_progress" e "testing"/"done": nesse caso NÃO envie "actual_minutes". Se a resposta trouxer erro pedindo os minutos, pergunte-me o tempo real e reenvie com ele. No fim do dia o relógio pausa sozinho: ao retomar a tarefa em outro dia, ou depois de ela voltar do teste, envie "in_progress" de novo.
+- Sem ter passado por "in_progress", status "done" exige "actual_minutes" (minutos gastos, número inteiro, ex: 90 para 1h30) maior que 0, só quando a tarefa está passando a "done" agora (se já estava "done", não precisa reenviar).
+- status "testing" (enviar para o QA) segue a mesma regra do tempo e exige o campo "qa_brief", com 4 respostas de pelo menos 10 letras: { "what": "o que foi feito, em palavras simples", "where": "onde testar: tela, relatório ou link", "steps": "passo a passo e o que deve acontecer", "attention": "o que merece atenção ou pode ter sido afetado" }. Se a tarefa já foi reprovada, troque "attention" por "fixed" (o que foi corrigido). Nunca coloque senhas.
 - O tempo é sempre em MINUTOS. O campo antigo "actual_hours" ainda é aceito, mas prefira "actual_minutes".
 - Se já existir uma tarefa com o mesmo título nesse projeto, ela é ATUALIZADA em vez de duplicada — pode reenviar tarefas de sessões anteriores sem medo de duplicar. Só os campos que você enviar são alterados; o que não enviar permanece como estava.
 - Não invente project/sprint: pergunte se não tiver certeza do nome exato usado no SprintFlow.

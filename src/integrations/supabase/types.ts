@@ -507,12 +507,21 @@ export type Database = {
       }
       roadmap_items: {
         Row: {
+          manager_ask: string | null
           task_number: number | null
           started_at: string | null
           completed_at: string | null
           status_changed_at: string
           carry_over_count: number
           added_after_sprint_start: boolean
+          plan_origin: string | null
+          planning_id: string | null
+          plan_set_by: string | null
+          plan_set_at: string | null
+          is_top: boolean
+          clock_started_at: string | null
+          clock_user_id: string | null
+          time_measured: boolean
           actual_hours: number | null
           actual_minutes: number | null
           assignee_id: string | null
@@ -548,12 +557,21 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          manager_ask?: string | null
           task_number?: number | null
           started_at?: string | null
           completed_at?: string | null
           status_changed_at?: string
           carry_over_count?: number
           added_after_sprint_start?: boolean
+          plan_origin?: string | null
+          planning_id?: string | null
+          plan_set_by?: string | null
+          plan_set_at?: string | null
+          is_top?: boolean
+          clock_started_at?: string | null
+          clock_user_id?: string | null
+          time_measured?: boolean
           actual_hours?: number | null
           actual_minutes?: number | null
           assignee_id?: string | null
@@ -589,12 +607,21 @@ export type Database = {
           user_id: string
         }
         Update: {
+          manager_ask?: string | null
           task_number?: number | null
           started_at?: string | null
           completed_at?: string | null
           status_changed_at?: string
           carry_over_count?: number
           added_after_sprint_start?: boolean
+          plan_origin?: string | null
+          planning_id?: string | null
+          plan_set_by?: string | null
+          plan_set_at?: string | null
+          is_top?: boolean
+          clock_started_at?: string | null
+          clock_user_id?: string | null
+          time_measured?: boolean
           actual_hours?: number | null
           actual_minutes?: number | null
           assignee_id?: string | null
@@ -870,6 +897,7 @@ export type Database = {
           notes: string | null
           previous_planning_id: string | null
           sprint_id: string | null
+          sprint_number: number | null
           status: string
           week_end: string
           week_start: string
@@ -887,6 +915,7 @@ export type Database = {
           notes?: string | null
           previous_planning_id?: string | null
           sprint_id?: string | null
+          sprint_number?: number | null
           status?: string
           week_end: string
           week_start: string
@@ -904,6 +933,7 @@ export type Database = {
           notes?: string | null
           previous_planning_id?: string | null
           sprint_id?: string | null
+          sprint_number?: number | null
           status?: string
           week_end?: string
           week_start?: string
@@ -912,6 +942,7 @@ export type Database = {
       }
       inbox_items: {
         Row: {
+          manager_ask: string | null
           assignee_id: string | null
           created_at: string
           created_by: string | null
@@ -927,6 +958,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          manager_ask?: string | null
           assignee_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -942,6 +974,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          manager_ask?: string | null
           assignee_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -1008,6 +1041,7 @@ export type Database = {
       }
       planning_drafts: {
         Row: {
+          manager_ask: string | null
           ai_evidence: string | null
           ai_job_id: string | null
           ai_note: string | null
@@ -1031,6 +1065,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          manager_ask?: string | null
           ai_evidence?: string | null
           ai_job_id?: string | null
           ai_note?: string | null
@@ -1054,6 +1089,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          manager_ask?: string | null
           ai_evidence?: string | null
           ai_job_id?: string | null
           ai_note?: string | null
@@ -1789,8 +1825,52 @@ export type Database = {
         Args: { _planning_id: string; _week_start: string }
         Returns: undefined
       }
+      my_manager_access: {
+        Args: Record<PropertyKey, never>
+        Returns: string | null
+      }
+      manager_sprints: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      manager_hours: {
+        Args: { _planning_id: string }
+        Returns: Json
+      }
+      manager_sprint: {
+        Args: { _planning_id: string }
+        Returns: Json
+      }
+      manager_create_tasks: {
+        Args: { _items: Json; _when: string }
+        Returns: Json
+      }
+      manager_request_context: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      manager_task: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
+      set_task_plan_origin: {
+        Args: { _item_id: string; _planned: boolean }
+        Returns: undefined
+      }
+      task_clock: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
+      set_task_clock: {
+        Args: { _item_id: string; _run: boolean }
+        Returns: undefined
+      }
+      set_task_top: {
+        Args: { _item_id: string; _top: boolean }
+        Returns: undefined
+      }
       set_planning_dates: {
-        Args: { _planning_id: string; _start: string; _end: string }
+        Args: { _planning_id: string; _start: string; _end: string; _adjust_neighbors?: boolean }
         Returns: Database["public"]["Tables"]["weekly_plannings"]["Row"]
       }
       planning_week_label: {

@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { estimatedMinutes, workedMinutes } from "@/lib/work-time";
+import { weekPlanOf, type PlanTask } from "@/lib/plan-origin";
 import { progressWithTesting } from "@/lib/qa";
 
 /** A semana do planning em andamento, vista pela pessoa logada. */
@@ -42,7 +43,7 @@ export async function adjustClosedTask(taskId: string, change: { status: string 
   if (error) throw error;
 }
 
-type WeekTask = {
+type WeekTask = PlanTask & {
   status: string;
   estimated_minutes?: number | null;
   estimated_hours?: number | null;
@@ -65,7 +66,7 @@ export function weekTotals(tasks: WeekTask[]) {
       worked += workedMinutes(t) ?? 0;
     }
     if (t.status === "testing") testing++;
-    if (t.added_after_sprint_start) unplanned++;
+    if (weekPlanOf(t) === "unplanned") unplanned++;
   }
   return { total: tasks.length, done, testing, percent: progressWithTesting(tasks).percent, estimated, worked, unplanned };
 }

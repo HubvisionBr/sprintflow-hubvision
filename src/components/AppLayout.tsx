@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useManagerAccess } from "@/hooks/useManagerAccess";
 import { profileLabel, useProfileIndex } from "@/hooks/useProfiles";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ProfileDialog } from "@/components/ProfileDialog";
@@ -17,6 +18,7 @@ import {
   ListChecks,
   CalendarCheck,
   Settings,
+  Gauge,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -76,6 +78,13 @@ const reportsItem: NavItem = {
   icon: BarChart3,
   match: (p) => reportSections.some((s) => sectionMatches(s, p)),
 };
+// Só para o gestor (que não vê os outros itens) e para quem dá suporte a ele.
+const managerItem: NavItem = {
+  to: "/gestor",
+  label: "Gestor",
+  icon: Gauge,
+  match: (p) => pathMatches(p, ["/gestor"]),
+};
 const settingsItem = (isAdmin: boolean): NavItem => {
   const sections = settingsSections(isAdmin);
   return {
@@ -125,6 +134,7 @@ export function AppLayout({
 }) {
   const { signOut, user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
+  const { data: managerAccess } = useManagerAccess();
   const location = useLocation();
 
   const urlProject = new URLSearchParams(location.search).get("project");
@@ -135,13 +145,17 @@ export function AppLayout({
     if (urlProject && !isLogRoute) rememberLastProject(urlProject);
   }, [urlProject, isLogRoute]);
 
-  const items: NavItem[] = [
-    projectsItem,
-    myTasksItem,
-    isAdmin ? planningItem : teamSprintsItem,
-    reportsItem,
-    settingsItem(!!isAdmin),
-  ];
+  const items: NavItem[] =
+    managerAccess === "manager"
+      ? [managerItem]
+      : [
+          projectsItem,
+          myTasksItem,
+          isAdmin ? planningItem : teamSprintsItem,
+          reportsItem,
+          ...(managerAccess ? [managerItem] : []),
+          settingsItem(!!isAdmin),
+        ];
   const search = new URLSearchParams(location.search);
   const isActive = (item: NavItem) => item.match(location.pathname, search);
 
@@ -174,10 +188,12 @@ export function AppLayout({
   return (
     <div className="app-root flex h-screen flex-col overflow-hidden">
       {/* A rolagem acontece aqui dentro, não na janela: assim a barra de rolagem fica
-          por cima do fundo da página, sem a faixa lisa que o navegador reserva para ela. */}
+          por cima do fundo da página, sem a faixa lisa que o navegador reserva para ela.
+          "relative" prende aqui o que é absoluto (textos só para leitor de tela): solto, ele
+          esticava a janela e aparecia uma segunda barra de rolagem. */}
       <div
         className={cn(
-          "app-scroll flex min-h-0 flex-1 flex-col",
+          "app-scroll relative flex min-h-0 flex-1 flex-col",
           fullHeight ? "overflow-hidden" : "overflow-y-auto"
         )}
       >
@@ -272,7 +288,7 @@ export function AppLayout({
           <div className="mx-auto w-full max-w-[1600px] animate-fade-in px-4 pb-10 pt-2 sm:px-6 md:pt-4 lg:px-8">{children}</div>
         )}
       </main>
-      {user && (
+      {user && managerAccess !== "manager" && (
         <Suspense fallback={null}>
           <TeamWeekButton />
         </Suspense>
