@@ -1,28 +1,16 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PlanBadge } from "@/components/PlanBadge";
 import { UserAvatar } from "@/components/UserAvatar";
 import { BugBadge } from "@/lib/task-constants";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { taskKey } from "@/lib/task-key";
 import { formatMinutes } from "@/lib/team-week";
-import { bucketOf, type ManagerItem } from "@/lib/manager";
+import { bucketOf, managerPlan, type ManagerItem } from "@/lib/manager";
 import { BUCKET_META } from "@/components/manager/status-meta";
 
 const PAGE = 25;
-
-/** Selo do que não estava no planning, com o motivo ao passar o mouse. */
-export function UnplannedBadge({ item }: { item: Pick<ManagerItem, "planned" | "origin"> }) {
-  if (item.planned) return null;
-  return (
-    <span
-      title={item.origin === "late" ? "Entrou na sprint depois do planning" : "Feita no período da sprint, mas fora do planning"}
-      className="inline-flex shrink-0 items-center rounded-full border border-dashed border-primary/50 bg-primary/5 px-2 py-0.5 text-xs font-medium text-primary"
-    >
-      Não planejada
-    </span>
-  );
-}
 
 /** A lista começa curta; quem usa passa uma `key` por filtro para voltar ao começo e entrar em sequência. */
 export function ManagerTaskList({ items, onOpen }: { items: ManagerItem[]; onOpen: (i: ManagerItem) => void }) {
@@ -47,15 +35,13 @@ export function ManagerTaskList({ items, onOpen }: { items: ManagerItem[]; onOpe
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <span className="line-clamp-2 min-w-0 text-sm font-medium sm:line-clamp-1">{i.title}</span>
-                    {(!i.planned || i.kind === "bug" || i.carried) && (
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        <BugBadge kind={i.kind} compact />
-                        <UnplannedBadge item={i} />
-                        {i.carried && (
-                          <span className="rounded-full border bg-secondary px-2 py-0.5 text-xs text-muted-foreground">Passou para frente</span>
-                        )}
-                      </span>
-                    )}
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      <BugBadge kind={i.kind} compact />
+                      <PlanBadge task={i} origin={managerPlan(i)} createdBy={i.created_by_name} />
+                      {i.carried && (
+                        <span className="rounded-full border bg-secondary px-2 py-0.5 text-xs text-muted-foreground">Passou para frente</span>
+                      )}
+                    </span>
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     {code && <span className="font-mono">{code} · </span>}

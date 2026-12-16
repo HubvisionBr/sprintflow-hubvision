@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { countWorkDays, planningLabel } from "@/lib/planning";
 import { toIsoDate } from "@/lib/dates";
+import type { PlanOrigin } from "@/lib/plan-origin";
 import { fold } from "@/lib/transcript";
 import { taskKey } from "@/lib/task-key";
 import { DEFAULT_CAPACITY, datesBetween, isoWeekdayOf, rangeCapacityMinutes } from "@/lib/work-capacity";
@@ -42,10 +43,15 @@ export type ManagerItem = {
   due_date: string | null;
   qa_reject_count: number;
   planned: boolean;
-  /** sprint = do planning; late = entrou depois; outside = feita no período, fora da sprint. */
-  origin: "sprint" | "late" | "outside";
+  /** sprint = do planning; unplanned = criada depois de finalizar; before = já existia antes. */
+  origin: "sprint" | "unplanned" | "before";
   /** A sprint fechou sem concluir esta atividade. */
   carried: boolean;
+  /** Estes quatro vêm da migration 20270107000000_origem_e_topo; sem ela, undefined. */
+  created_at?: string;
+  created_by_name?: string | null;
+  plan_set_at?: string | null;
+  is_top?: boolean;
 };
 
 export type ManagerPerson = {
@@ -97,8 +103,22 @@ export async function fetchManagerSprints() {
 export async function fetchManagerSprint(id: string) {
   const { data, error } = await supabase.rpc("manager_sprint", { _planning_id: id });
   if (error) throw error;
-  return data as unknown as ManagerSprint;
+  const sprint = data as unknown as ManagerSprint;
+  // Banco sem a migration dos selos: "late" e "outside" eram os dois jeitos de não ser planejada.
+  return {
+    ...sprint,
+    items: sprint.items.map((i) => (["sprint", "unplanned", "before"].includes(i.origin) ? i : { ...i, origin: "unplanned" as const })),
+  };
 }
+
+export const managerPlan = (i: Pick<ManagerItem, "planned" | "origin">): PlanOrigin =>
+  i.planned ? "planned" : i.origin === "before" ? "before" : "unplanned";
+
+export const countPlans = (items: ManagerItem[]) => {
+  const c: Record<PlanOrigin, number> = { planned: 0, unplanned: 0, before: 0 };
+  for (const i of items) c[managerPlan(i)]++;
+  return c;
+};
 
 export async function fetchManagerTask(id: string) {
   const { data, error } = await supabase.rpc("manager_task", { _item_id: id });
@@ -150,17 +170,25 @@ export type SprintDay = {
   work: boolean;
   state: "past" | "today" | "future";
   done: number;
+  /** Não planejadas criadas neste dia. */
+  added: number;
 };
 
 const doneDay = (i: ManagerItem) => (bucketOf(i) === "done" && i.completed_at ? toIsoDate(new Date(i.completed_at)) : null);
 
-/** Os dias úteis da sprint (e os outros em que houve entrega), com quantas foram concluídas. */
+/** O dia em que uma não planejada nasceu. */
+const addedDay = (i: ManagerItem) =>
+  managerPlan(i) === "unplanned" && i.created_at ? toIsoDate(new Date(i.created_at)) : null;
+
+/** Os dias úteis da sprint (e os outros em que algo aconteceu): concluídas e não planejadas novas. */
 export function sprintDays(s: Pick<ManagerSprint, "week_start" | "week_end" | "days_off_dates">, items: ManagerItem[], today: string): SprintDay[] {
   const off = new Set(s.days_off_dates);
   const done = new Map<string, number>();
+  const added = new Map<string, number>();
+  const count = (map: Map<string, number>, d: string | null) => d && map.set(d, (map.get(d) ?? 0) + 1);
   for (const i of items) {
-    const d = doneDay(i);
-    if (d) done.set(d, (done.get(d) ?? 0) + 1);
+    count(done, doneDay(i));
+    count(added, addedDay(i));
   }
   return datesBetween(s.week_start, s.week_end)
     .map((date) => ({
@@ -168,8 +196,9 @@ export function sprintDays(s: Pick<ManagerSprint, "week_start" | "week_end" | "d
       work: isoWeekdayOf(date) <= 5 && !off.has(date),
       state: date < today ? ("past" as const) : date === today ? ("today" as const) : ("future" as const),
       done: done.get(date) ?? 0,
+      added: added.get(date) ?? 0,
     }))
-    .filter((d) => d.work || d.done > 0);
+    .filter((d) => d.work || d.done > 0 || d.added > 0);
 }
 
 /** Em que dia útil a sprint está. `finished` = dias úteis que já acabaram (hoje não conta). */
@@ -218,28 +247,32 @@ export function sprintPace(
 }
 
 // Filtros e grupos ------------------------------------------------------------------------
-export type Scope = "all" | "planned" | "unplanned";
+export type Scope = "all" | PlanOrigin;
 
 export type ManagerFilters = {
   scope: Scope;
   bucket: Bucket | "all";
   projectId: string;
   personId: string;
+  /** Concluídas neste dia. */
   day: string | null;
+  /** Não planejadas criadas neste dia. */
+  added: string | null;
   search: string;
 };
 
-export const NO_FILTERS: ManagerFilters = { scope: "all", bucket: "all", projectId: "all", personId: "all", day: null, search: "" };
+export const NO_FILTERS: ManagerFilters = { scope: "all", bucket: "all", projectId: "all", personId: "all", day: null, added: null, search: "" };
 
 /** Tudo menos a situação: é o que os 6 cards contam. */
 export function filterScope(items: ManagerItem[], f: Omit<ManagerFilters, "bucket">) {
   const q = fold(f.search.trim());
   return items.filter(
     (i) =>
-      (f.scope === "all" || (f.scope === "planned") === i.planned) &&
+      (f.scope === "all" || f.scope === managerPlan(i)) &&
       (f.projectId === "all" || (i.project_id ?? "none") === f.projectId) &&
       (f.personId === "all" || (i.assignee_id ?? "none") === f.personId) &&
       (!f.day || doneDay(i) === f.day) &&
+      (!f.added || addedDay(i) === f.added) &&
       (!q || fold(`${i.title} ${taskKey(i.task_prefix, i.task_number) ?? ""} ${i.project_name} ${i.assignee_name ?? ""}`).includes(q))
   );
 }

@@ -3,6 +3,7 @@ import { endAfterWeeks, fitNeighbors } from "@/lib/planning";
 import {
   BUCKETS,
   NO_FILTERS,
+  countPlans,
   bucketOf,
   byProject,
   countBuckets,
@@ -75,7 +76,7 @@ describe("cards do gestor", () => {
   });
 
   it("extras não enchem a barra das planejadas", () => {
-    const items = [item({ status: "done" }), item({}), item({ status: "done", planned: false, origin: "outside" })];
+    const items = [item({ status: "done" }), item({}), item({ status: "done", planned: false, origin: "unplanned" })];
     expect(plannedProgress(items)).toEqual({ total: 2, done: 1, testing: 0, percent: 50 });
   });
 });
@@ -91,7 +92,7 @@ describe("dias da sprint", () => {
   it("sábado só aparece se houve entrega", () => {
     const days = sprintDays(sprint, [item({ status: "done", completed_at: "2026-12-12T15:00:00Z" })], "2026-12-16");
     expect(days).toHaveLength(11);
-    expect(days[1]).toEqual({ date: "2026-12-12", work: false, state: "past", done: 1 });
+    expect(days[1]).toEqual({ date: "2026-12-12", work: false, state: "past", done: 1, added: 0 });
     expect(days.find((d) => d.state === "today")?.date).toBe("2026-12-16");
   });
 
@@ -108,13 +109,21 @@ describe("dias da sprint", () => {
 describe("filtros, projetos e horas", () => {
   const items = [
     item({ status: "done", completed_at: "2026-12-15T15:00:00Z", actual_minutes: 60 }),
-    item({ project_id: "p2", project_name: "Portal", planned: false, origin: "late", assignee_id: null, title: "Relatório" }),
+    item({ project_id: "p2", project_name: "Portal", planned: false, origin: "unplanned", created_at: "2026-12-14T15:00:00Z", assignee_id: null, title: "Relatório" }),
   ];
 
   it("filtra por origem, pessoa, dia e busca sem acento", () => {
     const f = (p: object) => filterScope(items, { ...NO_FILTERS, ...p }).length;
     expect([f({}), f({ scope: "planned" }), f({ scope: "unplanned" }), f({ personId: "none" })]).toEqual([2, 1, 1, 1]);
     expect([f({ day: "2026-12-15" }), f({ day: "2026-12-16" }), f({ search: "relatorio" }), f({ search: "hpt-1" })]).toEqual([1, 0, 1, 2]);
+  });
+
+  it("separa antes do planning das não planejadas, que aparecem no dia em que nasceram", () => {
+    const list = [...items, item({ planned: false, origin: "before", created_at: "2026-12-15T15:00:00Z" })];
+    expect(countPlans(list)).toEqual({ planned: 1, unplanned: 1, before: 1 });
+    const f = (p: object) => filterScope(list, { ...NO_FILTERS, ...p }).length;
+    expect([f({ scope: "unplanned" }), f({ scope: "before" }), f({ added: "2026-12-14" }), f({ added: "2026-12-15" })]).toEqual([1, 1, 1, 0]);
+    expect(sprintDays(sprint, list, "2026-12-16").filter((d) => d.added).map((d) => [d.date, d.added])).toEqual([["2026-12-14", 1]]);
   });
 
   it("separa por projeto", () => {

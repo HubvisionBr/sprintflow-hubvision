@@ -531,6 +531,7 @@ export default function SprintBoard() {
             }
           : null,
       bug: item.kind === "bug",
+      plan: item,
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,

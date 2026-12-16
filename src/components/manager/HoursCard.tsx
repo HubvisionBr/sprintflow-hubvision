@@ -35,7 +35,7 @@ export function HoursCard({ sprint }: { sprint: ManagerSprint }) {
       minutes: h.spent,
       bar: "bg-primary",
       note: h.spent
-        ? `${formatMinutes(h.spentPlanned)} nas planejadas, ${formatMinutes(h.spent - h.spentPlanned)} nas não planejadas`
+        ? `${formatMinutes(h.spentPlanned)} nas planejadas, ${formatMinutes(h.spent - h.spentPlanned)} fora do planning`
         : "Nenhum tempo lançado ainda",
     },
   ];

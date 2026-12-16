@@ -3,9 +3,9 @@ import { format } from "date-fns";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/UserAvatar";
-import { UnplannedBadge } from "@/components/manager/ManagerTaskList";
+import { PlanBadge } from "@/components/PlanBadge";
 import { BUCKET_META } from "@/components/manager/status-meta";
-import { bucketOf, fetchManagerTask, type ManagerItem } from "@/lib/manager";
+import { bucketOf, fetchManagerTask, managerPlan, type ManagerItem } from "@/lib/manager";
 import { getErrorMessage } from "@/lib/errors";
 import { BugBadge, priorityLabels, statusLabels } from "@/lib/task-constants";
 import { taskKey } from "@/lib/task-key";
@@ -41,7 +41,7 @@ export function ManagerTaskSheet({ item, onClose }: { item: ManagerItem | null; 
           <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold", m.soft)}>
             <m.icon className="h-3.5 w-3.5" aria-hidden /> {m.one}
           </span>
-          <UnplannedBadge item={item} />
+          <PlanBadge task={item} origin={managerPlan(item)} createdBy={item.created_by_name} />
           <BugBadge kind={item.kind} />
         </div>
 
@@ -97,6 +97,7 @@ export function ManagerTaskSheet({ item, onClose }: { item: ManagerItem | null; 
                   ))}
                   <Step title="Criada" dot="bg-muted-foreground/40">
                     {when(data.created_at)}
+                    {item.created_by_name && ` · ${item.created_by_name}`}
                   </Step>
                 </ol>
               </section>

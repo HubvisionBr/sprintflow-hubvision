@@ -21,6 +21,9 @@ export type QaTask = {
   priority: string;
   /** Vêm da migration 20261231000000_qa_ordenacao; sem ela, undefined. */
   difficulty_level?: string | null;
+  /** Vêm da migration 20270107000000_origem_e_topo; sem ela, undefined. */
+  plan_origin?: string | null;
+  is_top?: boolean;
   due_date?: string | null;
   task_type: string | null;
   project_id: string;

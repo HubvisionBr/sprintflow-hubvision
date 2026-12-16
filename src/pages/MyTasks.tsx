@@ -31,6 +31,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MyWeek } from "@/components/MyWeek";
 import { cn } from "@/lib/utils";
 import { PartialDoneBadge } from "@/components/qa/PartialDoneBadge";
+import { PlanBadge } from "@/components/PlanBadge";
+import { planOf } from "@/lib/plan-origin";
 import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays } from "@/lib/task-key";
 import { formatMinutes } from "@/lib/work-time";
@@ -570,7 +572,10 @@ function TaskSection({
                   <span className={cn("truncate text-sm font-medium", done && "text-muted-foreground")}>{t.title}</span>
                   <BugBadge kind={t.kind} compact />
                 </p>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{details.join(" · ")}</p>
+                <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  <PlanBadge task={t} className={planOf(t) === "unplanned" ? "py-0" : undefined} />
+                  <span className="truncate">{details.join(" · ")}</span>
+                </p>
                 {impediment && (
                   <p className="mt-0.5 truncate text-xs text-destructive" title={impediment.justification}>
                     {blockedForLabel(impediment.created_at)} · {impedimentCategoryLabel(impediment.category)}: {impediment.justification}

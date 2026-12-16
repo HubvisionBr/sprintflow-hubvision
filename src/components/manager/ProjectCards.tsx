@@ -34,7 +34,7 @@ export function ProjectCards({
               <span className="shrink-0 text-xl font-bold leading-none tabular-nums">{p.percent}%</span>
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {p.counts.done} de {p.total} concluídas · {p.planned} {p.planned === 1 ? "planejada" : "planejadas"}, {extra} {extra === 1 ? "não planejada" : "não planejadas"}
+              {p.counts.done} de {p.total} concluídas · {p.planned} {p.planned === 1 ? "planejada" : "planejadas"}, {extra} fora do planning
               {p.minutes > 0 && ` · ${formatMinutes(p.minutes)} informadas`}
             </p>
             <StatusBar counts={p.counts} className="mt-3 h-2" />

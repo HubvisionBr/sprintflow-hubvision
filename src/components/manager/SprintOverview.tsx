@@ -10,10 +10,12 @@ import { planningLabel, planningLength } from "@/lib/planning";
 import {
   bucketOf,
   dayProgress,
+  managerPlan,
   plannedProgress,
   sprintDays,
   sprintName,
   sprintPace,
+  type ManagerItem,
   type ManagerSprint,
   type Pace,
   type SprintDay,
@@ -37,19 +39,24 @@ export function SprintOverview({
   today,
   day,
   onDay,
-  onUnplanned,
+  added,
+  onAdded,
+  onScope,
 }: {
   sprint: ManagerSprint;
   today: string;
   day: string | null;
   onDay: (day: string | null) => void;
-  onUnplanned: () => void;
+  added: string | null;
+  onAdded: (day: string | null) => void;
+  onScope: (scope: "unplanned" | "before") => void;
 }) {
   const days = sprintDays(sprint, sprint.items, today);
   const time = dayProgress(sprint, today);
   const work = plannedProgress(sprint.items);
-  const extras = sprint.items.filter((i) => !i.planned);
-  const extrasDone = extras.filter((i) => bucketOf(i) === "done").length;
+  const unplanned = sprint.items.filter((i) => managerPlan(i) === "unplanned");
+  const before = sprint.items.filter((i) => managerPlan(i) === "before");
+  const newest = Math.max(...days.map((d) => d.added));
   const pace = sprintPace(sprint, work, today);
   const { icon: PaceIcon, text: paceText } = PACE[pace.tone];
   const length = planningLength(sprint.week_start, sprint.week_end);
@@ -82,7 +89,7 @@ export function SprintOverview({
           {sprint.goal && <p className="mt-2 max-w-2xl text-sm">{sprint.goal}</p>}
 
           <div className="mt-5 space-y-4 sm:space-y-2">
-            <BarRow title="Dias" value={`${time.current} de ${time.total}`} percent={time.percent}>
+            <BarRow title="Dias" value={`${time.current} de ${time.total}`} side={`${time.percent}%`}>
               <div className="flex gap-1">
                 {days.map((d, i) => (
                   <DayCell
@@ -95,7 +102,7 @@ export function SprintOverview({
                 ))}
               </div>
             </BarRow>
-            <BarRow title="Planejadas" value={`${work.done} de ${work.total}`} percent={work.percent}>
+            <BarRow title="Planejadas" value={`${work.done} de ${work.total}`} side={`${work.percent}%`}>
               <div className="h-3.5 overflow-hidden rounded-sm bg-secondary">
                 <div className="h-full motion-safe:animate-reveal" style={{ animationDuration: "1.1s" }}>
                   <TestingProgressBar
@@ -108,6 +115,22 @@ export function SprintOverview({
                 </div>
               </div>
             </BarRow>
+            {newest > 0 && (
+              <BarRow title="Novas" value="não planejadas" side={String(days.reduce((n, d) => n + d.added, 0))}>
+                <div className="flex gap-1">
+                  {days.map((d, i) => (
+                    <AddedCell
+                      key={d.date}
+                      day={d}
+                      index={i}
+                      max={newest}
+                      selected={added === d.date}
+                      onSelect={() => onAdded(added === d.date ? null : d.date)}
+                    />
+                  ))}
+                </div>
+              </BarRow>
+            )}
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground sm:pl-28">
@@ -117,23 +140,31 @@ export function SprintOverview({
                 <span className="font-semibold text-foreground">{work.testing}</span> em teste
               </span>
             )}
-            {extras.length > 0 && (
-              <button
-                type="button"
-                onClick={onUnplanned}
-                className="group inline-flex items-center gap-1 rounded hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span>
-                  <span className="font-semibold text-foreground group-hover:text-primary">{extras.length}</span>{" "}
-                  {extras.length === 1 ? "não planejada" : "não planejadas"}, {extrasDone} {extrasDone === 1 ? "concluída" : "concluídas"}
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden />
-              </button>
-            )}
+            <ExtraLink items={unplanned} one="não planejada" many="não planejadas" onClick={() => onScope("unplanned")} />
+            <ExtraLink items={before} one="de antes do planning" many="de antes do planning" onClick={() => onScope("before")} />
           </div>
         </div>
       </div>
     </Card>
+  );
+}
+
+/** "17 não planejadas, 3 concluídas": clicar mostra só elas na lista. */
+function ExtraLink({ items, one, many, onClick }: { items: ManagerItem[]; one: string; many: string; onClick: () => void }) {
+  if (!items.length) return null;
+  const done = items.filter((i) => bucketOf(i) === "done").length;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group inline-flex items-center gap-1 rounded text-left hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span>
+        <span className="font-semibold text-foreground group-hover:text-primary">{items.length}</span> {items.length === 1 ? one : many},{" "}
+        {done} {done === 1 ? "concluída" : "concluídas"}
+      </span>
+      <ArrowRight className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden />
+    </button>
   );
 }
 
@@ -174,16 +205,17 @@ function ProgressRing({ percent, done, total }: { percent: number; done: number;
   );
 }
 
-/** Uma linha de barra. As duas usam as mesmas colunas: é isso que as mantém alinhadas. */
+/** Uma linha de barra. Todas usam as mesmas colunas: é isso que as mantém alinhadas. */
 function BarRow({
   title,
   value,
-  percent,
+  side,
   children,
 }: {
   title: string;
   value: string;
-  percent: number;
+  /** O número da direita. */
+  side: string;
   children: React.ReactNode;
 }) {
   return (
@@ -196,7 +228,7 @@ function BarRow({
         <span className="text-xs tabular-nums text-muted-foreground">{value}</span>
       </p>
       <div className="order-last col-span-2 min-w-0 sm:order-none sm:col-span-1">{children}</div>
-      <span className="text-right text-base font-bold tabular-nums">{percent}%</span>
+      <span className="text-right text-base font-bold tabular-nums">{side}</span>
     </section>
   );
 }
@@ -257,6 +289,62 @@ function DayCell({
         {name}
         {day.state === "today" && " (hoje)"}: {text}
         {!day.work && " · fora dos dias úteis"}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Quantas não planejadas nasceram no dia. Fica na mesma coluna do dia, logo acima. */
+function AddedCell({
+  day,
+  index,
+  max,
+  selected,
+  onSelect,
+}: {
+  day: SprintDay;
+  index: number;
+  max: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const name = dayText(day.date, "EEEE, dd/MM");
+  const text =
+    day.added === 0 ? "nenhuma não planejada" : day.added === 1 ? "1 não planejada criada" : `${day.added} não planejadas criadas`;
+  const clickable = day.added > 0 || selected;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-pressed={selected}
+          aria-label={`${name}: ${text}`}
+          aria-disabled={!clickable}
+          onClick={() => clickable && onSelect()}
+          className={cn(
+            "group flex min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-md text-xs leading-4 tabular-nums",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            !clickable && "cursor-default"
+          )}
+        >
+          <span className={cn("h-4 font-semibold", clickable && "group-hover:text-primary", selected && "text-primary")}>
+            {day.added || ""}
+          </span>
+          <span className="flex h-7 w-full items-end border-b">
+            {day.added > 0 && (
+              <span
+                className={cn(
+                  "block w-full rounded-t-sm transition-colors motion-safe:animate-fade-up",
+                  selected ? "bg-primary" : "bg-primary/35 group-hover:bg-primary/60"
+                )}
+                style={{ height: `${Math.max(14, (day.added / max) * 100)}%`, animationDelay: `${300 + index * 60}ms` }}
+              />
+            )}
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {name}: {text}
       </TooltipContent>
     </Tooltip>
   );

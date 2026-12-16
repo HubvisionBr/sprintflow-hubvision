@@ -24,6 +24,7 @@ import { isoToDisplay, toIsoDate } from "@/lib/dates";
 import { getErrorMessage } from "@/lib/errors";
 import {
   NO_FILTERS,
+  countPlans,
   defaultSprint,
   fetchManagerSprint,
   fetchManagerSprints,
@@ -41,6 +42,7 @@ const SCOPES: { value: Scope; label: string }[] = [
   { value: "all", label: "Todas" },
   { value: "planned", label: "Planejadas" },
   { value: "unplanned", label: "Não planejadas" },
+  { value: "before", label: "Antes do planning" },
 ];
 
 type Option = [id: string, label: string];
@@ -86,6 +88,12 @@ export default function ManagerPage() {
 
   const items = useMemo(() => sprint?.items ?? [], [sprint]);
   const scoped = useMemo(() => filterScope(items, filters), [items, filters]);
+  // As contagens dos botões seguem os outros filtros, menos o próprio.
+  const scopeCount = useMemo(() => {
+    const list = filterScope(items, { ...filters, scope: "all" });
+    return { all: list.length, ...countPlans(list) };
+  }, [items, filters]);
+  const hasBefore = useMemo(() => countPlans(items).before > 0, [items]);
   const visible = useMemo(() => filterBucket(scoped, filters.bucket), [scoped, filters.bucket]);
   const projects = useMemo(() => optionsOf(items, (i) => ({ id: i.project_id, label: i.project_name }), "Sem projeto"), [items]);
   const people = useMemo(() => optionsOf(items, (i) => ({ id: i.assignee_id, label: i.assignee_name }), "Sem responsável"), [items]);
@@ -160,8 +168,13 @@ export default function ManagerPage() {
                   setFilters({ ...NO_FILTERS, day });
                   if (day) showList();
                 }}
-                onUnplanned={() => {
-                  setFilters({ ...NO_FILTERS, scope: "unplanned" });
+                added={filters.added}
+                onAdded={(added) => {
+                  setFilters({ ...NO_FILTERS, added });
+                  if (added) showList();
+                }}
+                onScope={(scope) => {
+                  setFilters({ ...NO_FILTERS, scope });
                   showList();
                 }}
               />
@@ -205,8 +218,8 @@ export default function ManagerPage() {
                   </div>
 
                   <div className="flex flex-col gap-2 xl:flex-row xl:items-center">
-                    <div role="group" aria-label="Planejadas ou não" className="flex shrink-0 rounded-lg bg-secondary p-1">
-                      {SCOPES.map((s) => (
+                    <div role="group" aria-label="Planejadas ou não" className={cn("shrink-0 rounded-lg bg-secondary p-1 sm:flex", hasBefore ? "grid grid-cols-2" : "flex")}>
+                      {SCOPES.filter((s) => s.value !== "before" || hasBefore).map((s) => (
                         <button
                           key={s.value}
                           type="button"
@@ -217,7 +230,7 @@ export default function ManagerPage() {
                             filters.scope === s.value ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"
                           )}
                         >
-                          {s.label}
+                          {s.label} <span className="tabular-nums opacity-70">{scopeCount[s.value]}</span>
                         </button>
                       ))}
                     </div>
@@ -256,6 +269,12 @@ export default function ManagerPage() {
                       )}
                       {filters.day && (
                         <Chip label={`Concluídas em ${isoToDisplay(filters.day).slice(0, 5)}`} onClear={() => set({ day: null })} />
+                      )}
+                      {filters.added && (
+                        <Chip
+                          label={`Não planejadas criadas em ${isoToDisplay(filters.added).slice(0, 5)}`}
+                          onClear={() => set({ added: null })}
+                        />
                       )}
                       <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setFilters(NO_FILTERS)}>
                         Limpar filtros

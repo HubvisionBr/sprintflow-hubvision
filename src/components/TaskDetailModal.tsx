@@ -50,6 +50,7 @@ import {
   Link2,
   Tag,
   FolderKanban,
+  CalendarCheck,
   CalendarDays,
   ArrowDown,
   CircleDot,
@@ -89,6 +90,8 @@ import { QaBriefView } from "./qa/QaBriefView";
 import { SendToTestDialog } from "./qa/SendToTestDialog";
 import { qaAnswers, readQaBrief, type QaBrief } from "@/lib/qa-brief";
 import { notifyError } from "@/lib/errors";
+import { PlanBadge } from "@/components/PlanBadge";
+import { planOf, planText, type PlanTask } from "@/lib/plan-origin";
 import { HalfBar, HalfRing } from "@/components/qa/PartialDoneBadge";
 
 interface Task {
@@ -132,6 +135,8 @@ interface TaskMeta {
   qa_brief: QaBrief;
   dependency: RelatedTask | null;
   dependents: RelatedTask[];
+  /** Origem e prioridade no topo; null antes da migration 20270107000000. */
+  plan: PlanTask | null;
 }
 
 /* ---------- helpers ---------- */
@@ -358,24 +363,37 @@ export function TaskDetailModal({
         qa_brief: readQaBrief(row.qa_brief),
         dependency: (depRes?.data as RelatedTask) ?? null,
         dependents: (dependentsRes?.data ?? []) as RelatedTask[],
+        plan: row.plan_origin === undefined ? null : row,
       };
     },
   });
+
+  const saved = () => {
+    qc.invalidateQueries({ queryKey });
+    qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
+    qc.invalidateQueries({ queryKey: ["task-events"] });
+    qc.invalidateQueries({ queryKey: ["done-today"] });
+    qc.invalidateQueries({ queryKey: ["qa-tasks"] });
+    onUpdated?.();
+    toast.success("Salvo", { duration: 1500 });
+  };
 
   const patchMutation = useMutation({
     mutationFn: async (patch: TablesUpdate<"roadmap_items">) => {
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", task!.id);
       if (error) throw error;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey });
-      qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
-      qc.invalidateQueries({ queryKey: ["task-events"] });
-      qc.invalidateQueries({ queryKey: ["done-today"] });
-      qc.invalidateQueries({ queryKey: ["qa-tasks"] });
-      onUpdated?.();
-      toast.success("Salvo", { duration: 1500 });
+    onSuccess: () => saved(),
+    onError: (err) => notifyError(err),
+  });
+
+  // Só o Admin corrige se foi planejada; fica registrado quem corrigiu e quando.
+  const planMutation = useMutation({
+    mutationFn: async (planned: boolean) => {
+      const { error } = await supabase.rpc("set_task_plan_origin", { _item_id: task!.id, _planned: planned });
+      if (error) throw error;
     },
+    onSuccess: () => saved(),
     onError: (err) => notifyError(err),
   });
 
@@ -469,6 +487,7 @@ export function TaskDetailModal({
   const creator = shortName(profileMap.get(task.user_id));
   const createdAgo = relativeTime(meta?.created_at);
   const updatedAgo = relativeTime(meta?.updated_at);
+  const planOrigin = planOf(meta?.plan ?? {}) ?? "before";
   const dependency = meta?.dependency ?? null;
   const dependents = meta?.dependents ?? [];
 
@@ -862,6 +881,33 @@ export function TaskDetailModal({
                 {meta?.project_name && (
                   <DetailRow icon={FolderKanban} label="Projeto">
                     <span className="truncate text-[15px]">{meta.project_name}</span>
+                  </DetailRow>
+                )}
+
+                {meta?.plan && (
+                  <DetailRow icon={CalendarCheck} label="Planning">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                      <PlanBadge task={meta.plan} origin={planOrigin} className="text-[13px]" />
+                      {isAdmin && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs text-muted-foreground"
+                          disabled={planMutation.isPending}
+                          onClick={() => planMutation.mutate(planOrigin !== "planned")}
+                        >
+                          {planOrigin === "planned" ? "Marcar como não planejada" : "Marcar como planejada"}
+                        </Button>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {planText(planOrigin, {
+                        createdAt: meta.plan.created_at,
+                        createdBy: creator,
+                        setAt: meta.plan.plan_set_at,
+                        setBy: meta.plan.plan_set_by ? shortName(profileMap.get(meta.plan.plan_set_by)) : null,
+                      })}
+                    </p>
                   </DetailRow>
                 )}
 

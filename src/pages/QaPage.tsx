@@ -29,6 +29,7 @@ import { notifyError } from "@/lib/errors";
 import { taskLink } from "@/lib/notifications";
 import { withReturnTo } from "@/hooks/useReturnTo";
 import type { PersonFilter } from "@/lib/person-filter";
+import { PlanBadge } from "@/components/PlanBadge";
 import { difficultyLabels, priorityColors, priorityLabels } from "@/lib/task-constants";
 import { cn } from "@/lib/utils";
 import {
@@ -294,6 +295,7 @@ export default function QaPage() {
               {difficultyLabels[t.difficulty_level] ?? t.difficulty_level}
             </span>
           )}
+          <PlanBadge task={t} createdBy={t.creator_name} className="text-[11px]" />
           {t.due_date && <span>prazo {format(parseISO(t.due_date), "dd/MM")}</span>}
         </div>
       )}

@@ -201,7 +201,7 @@ Tudo que está com você, de todos os projetos. No topo, os **contadores** de ca
 
 #### Minha semana (`/minhas-tarefas?aba=semana`)
 
-Em **Minhas tarefas**, a aba **Minha semana** mostra o plano da semana feito no Planning (só leitura): a semana, o objetivo, os dias sem trabalho, quantas tarefas você concluiu, o tempo estimado contra as suas horas disponíveis (barra verde, amarela ou vermelha), o tempo gasto nas concluídas e quantas entraram **sem estar planejadas** (selo *Não planejada*). Clicar numa tarefa abre o quadro. O aviso *Sua semana* do sino leva direto para essa aba. Sem planning em andamento, a aba avisa.
+Em **Minhas tarefas**, a aba **Minha semana** mostra o plano da semana feito no Planning (só leitura): a semana, o objetivo, os dias sem trabalho, quantas tarefas você concluiu, o tempo estimado contra as suas horas disponíveis (barra verde, amarela ou vermelha), o tempo gasto nas concluídas e quantas nasceram **depois do planning** (selo *Não planejada*; a que já existia e só entrou depois leva *Antes do planning* e não conta). Clicar numa tarefa abre o quadro. O aviso *Sua semana* do sino leva direto para essa aba. Sem planning em andamento, a aba avisa.
 
 **Semana fechada.** Quando o planning seguinte é finalizado, a semana anterior fecha: status, tempo gasto, estimativa e sprint das tarefas dela não mudam mais (excluir também não). O detalhe da tarefa mostra *Semana fechada (30/11 a 04/12)*. Só o **Admin** corrige, pelo botão **Ajustar semana fechada** (status, tempo gasto e motivo obrigatório), e o ajuste fica em Movimentações com o motivo. A Automação IA não é barrada.
 
@@ -529,7 +529,7 @@ Ritual de toda semana (por padrão segunda a sexta; as datas podem ser editadas)
 6. **Semana anterior**: as tarefas não concluídas da sprint do planning anterior, por pessoa, com o status de agora. Cada uma vai para **Esta semana** (padrão) ou **Backlog**; dá para mudar todas de uma vez e editar responsável, tempo e prioridade das que ficam.
 7. **Revisão por pessoa**: uma coluna por pessoa com a barra **"18h de 32h"** — verde até 80%, amarela até 100%, vermelha acima. As horas são a jornada de *Usuários* menos os feriados; o botão *Horas* muda só para esta semana (férias, folga). Atividades sem tempo estimado não entram na soma (a coluna avisa). Uma coluna separada junta as atividades sem responsável, e o topo lista as pessoas ativas da plataforma que ficaram sem atividade (clicar cria uma atividade para a pessoa).
 8. **Finalizar planning**: mostra o resumo (novas, puxadas do backlog, pendências que vêm, pendências que voltam ao backlog, total de horas), bloqueia se houver atividade a definir, mostra quem **entra em quais projetos** (*Bia Costa → HoraPoint*), avisa quem passou das horas e quais projetos ainda têm sprint própria aberta na semana (as tarefas delas ficam onde estão). Ao confirmar, de uma vez só: cria a sprint **"Semana 07/12 a 11/12"** (o título usa as datas reais do planning; sprint da equipe com todos os projetos envolvidos), cria as tarefas novas em *A fazer*, puxa as do backlog, **fecha a semana anterior** (as pendências escolhidas vêm para a nova semana e o resto volta para o backlog), registra tudo em Movimentações e manda para cada pessoa o aviso **"Sua semana: N tarefas, ~Xh"** no sino e por e-mail.
-9. **Não planejada**: na sprint de um planning, toda tarefa que entrar depois de finalizar ganha o selo de *entrou depois* (inclusive as que vêm da Automação IA). Pendência puxada da semana anterior não conta.
+9. **Selo da origem** (quadro, Minhas tarefas, Teste, backlog do projeto, detalhe e tela do Gestor): **Planejada** = veio do planning, mesmo as que foram para o *Backlog sem projeto* e só depois ganharam projeto; **Não planejada** = criada depois de finalizar, com o dia em que nasceu (inclusive as da Automação IA); as que já existiam ficam sem selo no quadro e aparecem como **Antes do planning** no Gestor e no detalhe. Passar o mouse mostra data, hora e quem criou. Pendência puxada da semana anterior vira planejada. Só o **Admin** corrige, no detalhe da tarefa (linha *Planning*), e fica registrado quem corrigiu e quando.
 10. **Histórico de plannings**: cada semana finalizada com situação (*Em andamento* / *Fechada*), % concluído e quantas tarefas não planejadas; *Ver sprint* abre o detalhe.
 
 #### 2. Métricas e relatórios automáticos *(local)*
@@ -924,7 +924,7 @@ Os testes ficam em `src/test/`. `sprint-trophies.test.ts` cobre o cálculo dos t
 
 O `vitest.config.ts` aponta os imports `npm:pdf-lib@…` da edge function (Deno) para o `node_modules`, e `src/test/npm-specifiers.d.ts` dá os tipos.
 
-Estado em 15/12/2026 (`npx vitest run`): **328 testes em 44 arquivos passam e nenhum falha.** Em 16/12/2026, com `manager.test.ts` (tela do Gestor e ajuste de datas): **353 em 48**.
+Estado em 15/12/2026 (`npx vitest run`): **328 testes em 44 arquivos passam e nenhum falha.** Em 16/12/2026, com `manager.test.ts` (tela do Gestor e ajuste de datas): **353 em 48**; com `plan-origin.test.ts`: **357 em 49**.
 
 O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), mas não há testes de ponta a ponta escritos. Não há testes SQL para as políticas de RLS.
 
@@ -932,6 +932,12 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
 ### Anexo — em andamento
 
+- **Selos planejada e não planejada** (migration `20270107000000_origem_e_topo.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). **Ainda não aplicada em produção**; sem ela o site segue normal e os selos não aparecem (o Gestor continua com as regras antigas). Testada em banco local com todas as migrations do projeto (55 casos).
+  - **Banco decide.** `roadmap_items.plan_origin` (`planned`, `unplanned` ou NULL = já existia), `planning_id`, `plan_set_by` e `plan_set_at`, escritos pelo gatilho `zz_track_plan_origin_trg`; gravar direto não tem efeito. O Admin corrige por `set_task_plan_origin`. Em `inbox_items`, só as funções do planning marcam `source = 'planning'` (`guard_inbox_origin`).
+  - **`move_inbox_item_to_project`** leva a origem, o planning e a data em que o item nasceu.
+  - **Gestor.** `manager_inbox` passa a contar o Backlog sem projeto: a porcentagem da Sprint 1 cai (em 16/12/2026, de 23 de 38 para 23 de 63). `manager_scope` devolve `sprint`, `unplanned` ou `before`. Na tela: filtro *Antes do planning*, contagem em cada filtro e a linha **Novas**, com quantas não planejadas nasceram em cada dia (clicar filtra).
+  - A mesma migration já traz `is_top`, `set_task_top` e o aviso `task_top` (prioridade no topo).
+  - Código: `src/lib/plan-origin.ts` e `src/components/PlanBadge.tsx`.
 - **Tela do Gestor, etapa 1, e datas do planning mais fáceis** (migration `20270106000000_gestor.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). Migration e `gestor_1_suporte.sql` **aplicados em 16/12/2026**; faltam o site e o `gestor_2_gestor.sql`. Ordem obrigatória: 1) a migration; 2) `supabase/scripts/gestor_1_suporte.sql`; 3) o site; 4) só então `supabase/scripts/gestor_2_gestor.sql`, que tira o Admin da conta do gestor. Sem a migration o site segue normal: a tela não aparece para ninguém e *Editar datas* só não ajusta o planning vizinho.
   - **Acesso.** `manager_access` guarda quem entra: `manager` (o gestor: a conta abre direto em `/gestor`, só tem esse item no menu e políticas restritivas a impedem de criar, editar ou apagar projetos, equipe, sprints, atividades, comentários e anexos) ou `support` (vê a tela e continua com o resto). Os outros Admins não veem. Só se libera por SQL.
   - **Sprints numeradas.** `weekly_plannings.sprint_number`, dado ao finalizar o planning. A em andamento na aplicação vira a Sprint 1; as anteriores ficam sem número.

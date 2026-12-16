@@ -513,6 +513,11 @@ export type Database = {
           status_changed_at: string
           carry_over_count: number
           added_after_sprint_start: boolean
+          plan_origin: string | null
+          planning_id: string | null
+          plan_set_by: string | null
+          plan_set_at: string | null
+          is_top: boolean
           actual_hours: number | null
           actual_minutes: number | null
           assignee_id: string | null
@@ -554,6 +559,11 @@ export type Database = {
           status_changed_at?: string
           carry_over_count?: number
           added_after_sprint_start?: boolean
+          plan_origin?: string | null
+          planning_id?: string | null
+          plan_set_by?: string | null
+          plan_set_at?: string | null
+          is_top?: boolean
           actual_hours?: number | null
           actual_minutes?: number | null
           assignee_id?: string | null
@@ -595,6 +605,11 @@ export type Database = {
           status_changed_at?: string
           carry_over_count?: number
           added_after_sprint_start?: boolean
+          plan_origin?: string | null
+          planning_id?: string | null
+          plan_set_by?: string | null
+          plan_set_at?: string | null
+          is_top?: boolean
           actual_hours?: number | null
           actual_minutes?: number | null
           assignee_id?: string | null
@@ -1807,6 +1822,14 @@ export type Database = {
       manager_task: {
         Args: { _item_id: string }
         Returns: Json
+      }
+      set_task_plan_origin: {
+        Args: { _item_id: string; _planned: boolean }
+        Returns: undefined
+      }
+      set_task_top: {
+        Args: { _item_id: string; _top: boolean }
+        Returns: undefined
       }
       set_planning_dates: {
         Args: { _planning_id: string; _start: string; _end: string; _adjust_neighbors?: boolean }

@@ -1,5 +1,6 @@
 import { isBefore, parseISO, startOfDay } from "date-fns";
 import { staleDays, taskKey } from "@/lib/task-key";
+import type { PlanTask } from "@/lib/plan-origin";
 import { fold } from "@/lib/transcript";
 
 /**
@@ -20,7 +21,7 @@ export type MyTask = {
   completed_at?: string | null;
   actual_minutes?: number | null;
   kind?: string | null;
-};
+} & PlanTask;
 
 export type MyProject = { id: string; name: string; task_prefix?: string | null; project_type?: string | null };
 

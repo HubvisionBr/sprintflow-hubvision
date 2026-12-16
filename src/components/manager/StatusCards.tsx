@@ -95,7 +95,7 @@ export function StatusCards({
                 )}
               </span>
               <span className="mt-2 block min-h-4 text-xs text-muted-foreground">
-                {extra[b] > 0 && `${extra[b]} ${extra[b] === 1 ? "não planejada" : "não planejadas"}`}
+                {extra[b] > 0 && `${extra[b]} fora do planning`}
               </span>
             </button>
           );
