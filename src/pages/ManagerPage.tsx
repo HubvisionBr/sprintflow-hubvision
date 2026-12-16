@@ -34,6 +34,7 @@ import {
   type ManagerItem,
   type Scope,
 } from "@/lib/manager";
+import { topFirst } from "@/lib/urgency";
 import { cn } from "@/lib/utils";
 
 const REFRESH = 60_000;
@@ -94,7 +95,7 @@ export default function ManagerPage() {
     return { all: list.length, ...countPlans(list) };
   }, [items, filters]);
   const hasBefore = useMemo(() => countPlans(items).before > 0, [items]);
-  const visible = useMemo(() => filterBucket(scoped, filters.bucket), [scoped, filters.bucket]);
+  const visible = useMemo(() => [...filterBucket(scoped, filters.bucket)].sort(topFirst), [scoped, filters.bucket]);
   const projects = useMemo(() => optionsOf(items, (i) => ({ id: i.project_id, label: i.project_name }), "Sem projeto"), [items]);
   const people = useMemo(() => optionsOf(items, (i) => ({ id: i.assignee_id, label: i.assignee_name }), "Sem responsável"), [items]);
 

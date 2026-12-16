@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/UserAvatar";
 import { PlanBadge } from "@/components/PlanBadge";
+import { TopBadge } from "@/components/TopBadge";
 import { BUCKET_META } from "@/components/manager/status-meta";
 import { bucketOf, fetchManagerTask, managerPlan, type ManagerItem } from "@/lib/manager";
 import { getErrorMessage } from "@/lib/errors";
@@ -42,6 +43,7 @@ export function ManagerTaskSheet({ item, onClose }: { item: ManagerItem | null; 
             <m.icon className="h-3.5 w-3.5" aria-hidden /> {m.one}
           </span>
           <PlanBadge task={item} origin={managerPlan(item)} createdBy={item.created_by_name} />
+          <TopBadge task={item} />
           <BugBadge kind={item.kind} />
         </div>
 

@@ -1,3 +1,4 @@
+import { byPriority, topFirst } from "@/lib/urgency";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { fold } from "@/lib/transcript";
@@ -166,7 +167,6 @@ const columnStamp = (t: QaTask) =>
         ? (t.qa_started_at ?? t.qa_entered_at)
         : t.qa_entered_at) ?? "";
 
-const priorityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const difficultyRank: Record<string, number> = { hard: 0, medium: 1, easy: 2 };
 
 /**
@@ -180,10 +180,11 @@ export function sortQa(tasks: QaTask[], sort: QaSort): QaTask[] {
     return dir * columnStamp(a).localeCompare(columnStamp(b));
   };
   const compare: Record<QaSort, (a: QaTask, b: QaTask) => number> = {
-    default: () => 0,
+    // Urgente acima de tudo; o resto por chegada ("Mais importantes" é outra opção).
+    default: topFirst,
     newest: (a, b) => columnStamp(b).localeCompare(columnStamp(a)),
     oldest: (a, b) => columnStamp(a).localeCompare(columnStamp(b)),
-    priority: (a, b) => (priorityRank[a.priority] ?? 9) - (priorityRank[b.priority] ?? 9),
+    priority: byPriority,
     hardest: (a, b) => (difficultyRank[a.difficulty_level ?? ""] ?? 9) - (difficultyRank[b.difficulty_level ?? ""] ?? 9),
     easiest: (a, b) => (difficultyRank[b.difficulty_level ?? ""] ?? -1) - (difficultyRank[a.difficulty_level ?? ""] ?? -1),
     due: (a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999"),

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PlanBadge } from "@/components/PlanBadge";
+import { TopBadge } from "@/components/TopBadge";
 import { UserAvatar } from "@/components/UserAvatar";
 import { BugBadge } from "@/lib/task-constants";
 import { cn, formatRelativeTime } from "@/lib/utils";
@@ -36,6 +37,7 @@ export function ManagerTaskList({ items, onOpen }: { items: ManagerItem[]; onOpe
                   <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <span className="line-clamp-2 min-w-0 text-sm font-medium sm:line-clamp-1">{i.title}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
+                      <TopBadge task={i} />
                       <BugBadge kind={i.kind} compact />
                       <PlanBadge task={i} origin={managerPlan(i)} createdBy={i.created_by_name} />
                       {i.carried && (

@@ -2,6 +2,7 @@ import { isBefore, parseISO, startOfDay } from "date-fns";
 import { staleDays, taskKey } from "@/lib/task-key";
 import type { PlanTask } from "@/lib/plan-origin";
 import { fold } from "@/lib/transcript";
+import { byPriority as comparePriority, isTop } from "@/lib/urgency";
 
 /**
  * Minhas tarefas: o que está com a pessoa logada, de todos os projetos, separado por
@@ -21,13 +22,12 @@ export type MyTask = {
   completed_at?: string | null;
   actual_minutes?: number | null;
   kind?: string | null;
+  is_top?: boolean | null;
 } & PlanTask;
 
 export type MyProject = { id: string; name: string; task_prefix?: string | null; project_type?: string | null };
 
-export type MySection = "overdue" | "blocked" | "doing" | "todo" | "inbox" | "planned" | "done";
-
-const priorityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+export type MySection = "top" | "overdue" | "blocked" | "doing" | "todo" | "inbox" | "planned" | "done";
 
 /** Prioridade só aparece quando chama atenção (Alta ou Crítica); Média e Baixa são o normal. */
 export const showsPriority = (priority: string | null | undefined) => priority === "high" || priority === "critical";
@@ -37,13 +37,17 @@ export function isOverdue(t: MyTask, today = startOfDay(new Date())) {
 }
 
 /** Separa as tarefas nas seções da tela, cada uma na ordem em que convém trabalhar. */
-export function groupMyTasks(tasks: MyTask[], now = new Date()) {
+export function groupMyTasks(all: MyTask[], now = new Date()) {
   const today = startOfDay(now);
   const late = (t: MyTask) => isOverdue(t, today);
+  // Em teste a parte da pessoa já foi entregue: fica em andamento, com o selo.
+  const top = all.filter((t) => isTop(t) && t.status !== "testing");
+  const tasks = all.filter((t) => !top.includes(t));
   const byPriority = (a: MyTask, b: MyTask) =>
-    (priorityRank[a.priority] ?? 9) - (priorityRank[b.priority] ?? 9) ||
+    comparePriority(a, b) ||
     (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
   return {
+    top: top.sort(byPriority),
     overdue: tasks.filter(late).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? "")),
     // Impedidas aparecem à parte, mesmo com prazo vencido: o que falta é destravar.
     blocked: tasks

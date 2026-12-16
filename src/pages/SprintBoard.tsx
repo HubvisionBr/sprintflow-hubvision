@@ -10,6 +10,7 @@ type RoadmapItem = Tables<"roadmap_items">;
 type Sprint = Tables<"sprints">;
 import { PersonFilterSelect } from "@/components/PersonFilterSelect";
 import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
+import { isTop, sortByUrgency } from "@/lib/urgency";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -468,7 +469,7 @@ export default function SprintBoard() {
   const blockedToast = (blockerTitle: string) =>
     toast.error(`Esta tarefa depende de "${blockerTitle}" ser concluída antes de iniciar.`);
 
-  const kanbanItems: KanbanItem[] = visibleItems.map((item) => {
+  const kanbanItems: KanbanItem[] = sortByUrgency(visibleItems).map((item) => {
     const canComplete = canCompleteFor(item.user_id, item.assignee_id);
     const blocker = getBlocker(item);
     const impediment = openImpediments.get(item.id) ?? null;
@@ -532,6 +533,7 @@ export default function SprintBoard() {
           : null,
       bug: item.kind === "bug",
       plan: item,
+      top: isTop(item),
       tag: item.task_type
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,

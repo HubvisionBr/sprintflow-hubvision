@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Ban, ClipboardList, Hourglass, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PlanBadge } from "@/components/PlanBadge";
+import { TopBadge } from "@/components/TopBadge";
 import { planOf, type PlanTask } from "@/lib/plan-origin";
 import { BugBadge } from "@/lib/task-constants";
 import { HalfBar, PartialDoneBadge } from "@/components/qa/PartialDoneBadge";
@@ -16,6 +17,8 @@ export interface KanbanItem {
   bug?: boolean;
   /** Selo da origem: planejada ou não. */
   plan?: PlanTask;
+  /** "Urgente": selo e borda em destaque. */
+  top?: boolean;
   /** Quando presente, exibe um cadeado indicando dependência não concluída. */
   blockedBy?: string;
   /** Chave legível da tarefa (ex.: PC-12). */
@@ -168,18 +171,20 @@ export function KanbanBoard({
                       // Tarefa parada "desbota" (como o Card Aging do Trello) até alguém mexer.
                       item.staleDays && "border-dashed bg-card/70 [&_p]:text-muted-foreground",
                       item.impediment && "border-destructive/40 bg-destructive/5",
+                      item.top && "border-destructive/60 shadow-sm",
                       partial && "overflow-hidden pb-4",
                       draggingId === item.id && "opacity-40"
                     )}
                   >
                     <div className="pr-7">
-                      {(partial || (item.plan && planOf(item.plan)) || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
+                      {(partial || item.top || (item.plan && planOf(item.plan)) || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
                         <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                           {item.keyLabel && (
                             <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
                               {item.keyLabel}
                             </span>
                           )}
+                          {item.top && <TopBadge task={{ status: col.key, is_top: true }} />}
                           {partial && <PartialDoneBadge variant="compact" />}
                           {item.bug && <BugBadge kind="bug" />}
                           {item.plan && <PlanBadge task={item.plan} />}

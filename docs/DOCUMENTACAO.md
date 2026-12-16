@@ -924,7 +924,7 @@ Os testes ficam em `src/test/`. `sprint-trophies.test.ts` cobre o cálculo dos t
 
 O `vitest.config.ts` aponta os imports `npm:pdf-lib@…` da edge function (Deno) para o `node_modules`, e `src/test/npm-specifiers.d.ts` dá os tipos.
 
-Estado em 15/12/2026 (`npx vitest run`): **328 testes em 44 arquivos passam e nenhum falha.** Em 16/12/2026, com `manager.test.ts` (tela do Gestor e ajuste de datas): **353 em 48**; com `plan-origin.test.ts`: **357 em 49**.
+Estado em 15/12/2026 (`npx vitest run`): **328 testes em 44 arquivos passam e nenhum falha.** Em 16/12/2026, com `manager.test.ts` (tela do Gestor e ajuste de datas): **353 em 48**; com `plan-origin.test.ts`: **357 em 49**; com `urgency.test.ts`: **360 em 50**.
 
 O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), mas não há testes de ponta a ponta escritos. Não há testes SQL para as políticas de RLS.
 
@@ -936,7 +936,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
   - **Banco decide.** `roadmap_items.plan_origin` (`planned`, `unplanned` ou NULL = já existia), `planning_id`, `plan_set_by` e `plan_set_at`, escritos pelo gatilho `zz_track_plan_origin_trg`; gravar direto não tem efeito. O Admin corrige por `set_task_plan_origin`. Em `inbox_items`, só as funções do planning marcam `source = 'planning'` (`guard_inbox_origin`).
   - **`move_inbox_item_to_project`** leva a origem, o planning e a data em que o item nasceu.
   - **Gestor.** `manager_inbox` passa a contar o Backlog sem projeto: a porcentagem da Sprint 1 cai (em 16/12/2026, de 23 de 38 para 23 de 63). `manager_scope` devolve `sprint`, `unplanned` ou `before`. Na tela: filtro *Antes do planning*, contagem em cada filtro e a linha **Novas**, com quantas não planejadas nasceram em cada dia (clicar filtra).
-  - A mesma migration já traz `is_top`, `set_task_top` e o aviso `task_top` (prioridade no topo).
+  - **Urgente no topo.** `roadmap_items.is_top`, ligado só pelo Admin no detalhe da tarefa (`set_task_top`), com o aviso `task_top` para o responsável. No quadro da sprint: urgentes, depois importância, depois as mais novas; concluídas como antes. Em Minhas tarefas: seção **Urgentes** acima de todas (a que está em teste fica em *Em andamento*, com o selo). No Teste: urgentes no começo da *Ordem da fila*; as outras ordens não mudam. Acima de 3 urgentes abertas no mesmo projeto, a tela avisa. Concluída deixa de contar. Código: `src/lib/urgency.ts` e `src/components/TopBadge.tsx`.
   - Código: `src/lib/plan-origin.ts` e `src/components/PlanBadge.tsx`.
 - **Tela do Gestor, etapa 1, e datas do planning mais fáceis** (migration `20270106000000_gestor.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). Migration e `gestor_1_suporte.sql` **aplicados em 16/12/2026**; faltam o site e o `gestor_2_gestor.sql`. Ordem obrigatória: 1) a migration; 2) `supabase/scripts/gestor_1_suporte.sql`; 3) o site; 4) só então `supabase/scripts/gestor_2_gestor.sql`, que tira o Admin da conta do gestor. Sem a migration o site segue normal: a tela não aparece para ninguém e *Editar datas* só não ajusta o planning vizinho.
   - **Acesso.** `manager_access` guarda quem entra: `manager` (o gestor: a conta abre direto em `/gestor`, só tem esse item no menu e políticas restritivas a impedem de criar, editar ou apagar projetos, equipe, sprints, atividades, comentários e anexos) ou `support` (vê a tela e continua com o resto). Os outros Admins não veem. Só se libera por SQL.

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Inbox, Plus, Clock, CalendarPlus } from "lucide-react";
 import { PlanBadge } from "@/components/PlanBadge";
+import { TopBadge } from "@/components/TopBadge";
 import type { PlanTask } from "@/lib/plan-origin";
 import { cn } from "@/lib/utils";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/lib/task-constants";
 
 type Item = PlanTask & {
+  is_top?: boolean | null;
   id: string;
   title: string;
   description?: string | null;
@@ -66,7 +68,7 @@ export function ProjectBacklog({ items, onCreate, onOpenTask, onPlan, extraActio
         </div>
       ) : (
         <ul className="space-y-2 overflow-y-auto max-h-[50vh]">
-          {items.map((i) => (
+          {[...items].sort((a, b) => Number(!!b.is_top) - Number(!!a.is_top)).map((i) => (
             <li key={i.id} className="group relative">
               {onPlan && (
                 <Button
@@ -88,6 +90,7 @@ export function ProjectBacklog({ items, onCreate, onOpenTask, onPlan, extraActio
               >
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-medium truncate">{i.title}</span>
+                  <TopBadge task={{ status: "backlog", is_top: i.is_top }} />
                   <BugBadge kind={i.kind} />
                   <PlanBadge task={i} />
                   {i.task_type && (

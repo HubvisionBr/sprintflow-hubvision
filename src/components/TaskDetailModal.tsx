@@ -51,6 +51,7 @@ import {
   Tag,
   FolderKanban,
   CalendarCheck,
+  ChevronsUp,
   CalendarDays,
   ArrowDown,
   CircleDot,
@@ -91,7 +92,9 @@ import { SendToTestDialog } from "./qa/SendToTestDialog";
 import { qaAnswers, readQaBrief, type QaBrief } from "@/lib/qa-brief";
 import { notifyError } from "@/lib/errors";
 import { PlanBadge } from "@/components/PlanBadge";
+import { TopBadge } from "@/components/TopBadge";
 import { planOf, planText, type PlanTask } from "@/lib/plan-origin";
+import { MAX_TOP } from "@/lib/urgency";
 import { HalfBar, HalfRing } from "@/components/qa/PartialDoneBadge";
 
 interface Task {
@@ -137,6 +140,7 @@ interface TaskMeta {
   dependents: RelatedTask[];
   /** Origem e prioridade no topo; null antes da migration 20270107000000. */
   plan: PlanTask | null;
+  is_top: boolean;
 }
 
 /* ---------- helpers ---------- */
@@ -364,6 +368,7 @@ export function TaskDetailModal({
         dependency: (depRes?.data as RelatedTask) ?? null,
         dependents: (dependentsRes?.data ?? []) as RelatedTask[],
         plan: row.plan_origin === undefined ? null : row,
+        is_top: !!row.is_top,
       };
     },
   });
@@ -394,6 +399,32 @@ export function TaskDetailModal({
       if (error) throw error;
     },
     onSuccess: () => saved(),
+    onError: (err) => notifyError(err),
+  });
+
+  // "Urgente": acima de tudo nas listas do time. Passar de 3 por projeto tira o sentido, então avisa.
+  const topMutation = useMutation({
+    mutationFn: async (top: boolean) => {
+      const { error } = await supabase.rpc("set_task_top", { _item_id: task!.id, _top: top });
+      if (error) throw error;
+      if (!top || !task!.project_id) return 0;
+      const { count } = await supabase
+        .from("roadmap_items")
+        .select("id", { count: "exact", head: true })
+        .eq("project_id", task!.project_id)
+        .eq("is_top", true)
+        .neq("status", "done");
+      return count ?? 0;
+    },
+    onSuccess: (count) => {
+      qc.invalidateQueries({ queryKey: ["my-tasks"] });
+      saved();
+      if (count > MAX_TOP)
+        toast.warning(`Este projeto já tem ${count} urgentes`, {
+          description: "Com muitas urgentes, o time perde o que vem primeiro. Vale tirar alguma.",
+          duration: 8000,
+        });
+    },
     onError: (err) => notifyError(err),
   });
 
@@ -559,7 +590,8 @@ export function TaskDetailModal({
             </div>
 
             {/* Badges abaixo do título */}
-            <div className="flex flex-wrap items-center gap-2 pr-8">
+            <div className="flex items-start gap-2 pr-8">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               {meta?.task_key && (
                 <div className="inline-flex h-7 items-center overflow-hidden rounded-full border border-border text-xs">
                   <button
@@ -580,6 +612,25 @@ export function TaskDetailModal({
                     <GitBranch className="h-3.5 w-3.5" />
                   </button>
                 </div>
+              )}
+              {meta?.plan && isAdmin && task.status !== "done" ? (
+                <button
+                  type="button"
+                  aria-pressed={meta.is_top}
+                  disabled={topMutation.isPending}
+                  onClick={() => topMutation.mutate(!meta.is_top)}
+                  title={meta.is_top ? "Tirar de Urgente" : "Colocar acima de tudo nas listas do time"}
+                  className={cn(
+                    "inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+                    meta.is_top
+                      ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      : "border border-dashed text-muted-foreground hover:border-destructive/60 hover:text-destructive"
+                  )}
+                >
+                  <ChevronsUp className="h-3.5 w-3.5" aria-hidden /> Urgente
+                </button>
+              ) : (
+                <TopBadge task={{ status: task.status, is_top: meta?.is_top }} className="h-7 px-2.5" />
               )}
               <Select
                 value={task.priority}
@@ -669,7 +720,8 @@ export function TaskDetailModal({
                 </SelectContent>
               </Select>
 
-              <div className="ml-auto">
+              </div>
+              <div className="shrink-0">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Mais ações">
