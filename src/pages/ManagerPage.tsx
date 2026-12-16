@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { LayoutGrid, List, Search, X } from "lucide-react";
+import { LayoutGrid, List, Plus, Search, X } from "lucide-react";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { AttentionStrip } from "@/components/manager/AttentionStrip";
 import { HoursCard } from "@/components/manager/HoursCard";
+import { ManagerRequestDialog } from "@/components/manager/ManagerRequestDialog";
 import { ManagerTaskList } from "@/components/manager/ManagerTaskList";
 import { ManagerTaskSheet } from "@/components/manager/ManagerTaskSheet";
 import { ProjectCards } from "@/components/manager/ProjectCards";
@@ -58,13 +59,14 @@ function optionsOf(items: ManagerItem[], read: (i: ManagerItem) => { id: string 
   return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
 }
 
-/** Tela do Gestor: a sprint em números, só leitura. */
+/** Tela do Gestor: a sprint em números. Ele só lê e cria pedidos; não altera o que existe. */
 export default function ManagerPage() {
   const { data: access, isPending: accessPending } = useManagerAccess();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<"list" | "projects">("list");
   const [filters, setFilters] = useState<ManagerFilters>(NO_FILTERS);
   const [openItem, setOpenItem] = useState<ManagerItem | null>(null);
+  const [requesting, setRequesting] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const today = toIsoDate(new Date());
 
@@ -115,7 +117,15 @@ export default function ManagerPage() {
   return (
     <AppLayout>
       <div className="space-y-5">
-        <PageHeader title="Visão do gestor" description="O andamento da sprint em números. Esta tela só mostra, não altera nada." />
+        <PageHeader
+          title="Visão do gestor"
+          description="O andamento da sprint em números. Para pedir algo ao time, crie um pedido."
+          actions={
+            <Button onClick={() => setRequesting(true)}>
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden /> Novo pedido
+            </Button>
+          }
+        />
 
         {error && !sprint ? (
           <Card className="p-8 text-center text-sm">
@@ -306,6 +316,7 @@ export default function ManagerPage() {
           </>
         )}
       </div>
+      <ManagerRequestDialog open={requesting} onOpenChange={setRequesting} />
       <ManagerTaskSheet item={openItem} onClose={() => setOpenItem(null)} />
     </AppLayout>
   );

@@ -441,6 +441,24 @@ export async function ignoreSimilar(draft: Pick<PlanningDraft, "id" | "similar_i
   if (error) throw error;
 }
 
+/** Pedidos do gestor guardados para o próximo planning: com projeto (tarefas) e sem (inbox). */
+export async function fetchWaitingRequests() {
+  const [tasks, inbox] = await Promise.all([
+    supabase
+      .from("roadmap_items")
+      .select("id, title, description, project_id, assignee_id, estimated_minutes, priority, task_type, task_number, status")
+      .eq("manager_ask", "next")
+      .is("sprint_id", null)
+      .is("plan_origin", null)
+      .neq("status", "done")
+      .order("created_at"),
+    supabase.from("inbox_items").select("id, title").eq("manager_ask", "next").eq("source", "manual").order("created_at"),
+  ]);
+  if (tasks.error) throw tasks.error;
+  if (inbox.error) throw inbox.error;
+  return { tasks: (tasks.data ?? []) as BacklogTask[], inbox: inbox.data ?? [] };
+}
+
 export async function addBacklogTasks(planningId: string, tasks: BacklogTask[]) {
   if (!tasks.length) return;
   const rows = tasks.map((t) => ({

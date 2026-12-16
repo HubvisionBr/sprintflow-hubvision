@@ -100,8 +100,10 @@ export function filterInbox(
   });
 }
 
-/** De onde veio: "Veio do planning 07/12 a 11/12" ou "Anotado por Jean". */
-export function inboxOrigin(item: Pick<InboxItem, "source" | "planning_week" | "created_by">, nameOf: (id: string | null) => string | null) {
+/** De onde veio: "Pedido do gestor", "Veio do planning 07/12 a 11/12" ou "Anotado por Jean". */
+export function inboxOrigin(item: Pick<InboxItem, "source" | "planning_week" | "created_by"> & { manager_ask?: string | null }, nameOf: (id: string | null) => string | null) {
+  if (item.manager_ask === "next" && item.source === "manual") return "Pedido do gestor para o próximo planning";
+  if (item.manager_ask) return "Pedido do gestor";
   if (item.source === "planning" && item.planning_week) return `Veio do planning ${weekLabel(item.planning_week)}`;
   return `Anotado por ${nameOf(item.created_by) ?? "alguém"}`;
 }

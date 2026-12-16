@@ -507,6 +507,7 @@ export type Database = {
       }
       roadmap_items: {
         Row: {
+          manager_ask: string | null
           task_number: number | null
           started_at: string | null
           completed_at: string | null
@@ -553,6 +554,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          manager_ask?: string | null
           task_number?: number | null
           started_at?: string | null
           completed_at?: string | null
@@ -599,6 +601,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          manager_ask?: string | null
           task_number?: number | null
           started_at?: string | null
           completed_at?: string | null
@@ -930,6 +933,7 @@ export type Database = {
       }
       inbox_items: {
         Row: {
+          manager_ask: string | null
           assignee_id: string | null
           created_at: string
           created_by: string | null
@@ -945,6 +949,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          manager_ask?: string | null
           assignee_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -960,6 +965,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          manager_ask?: string | null
           assignee_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -1026,6 +1032,7 @@ export type Database = {
       }
       planning_drafts: {
         Row: {
+          manager_ask: string | null
           ai_evidence: string | null
           ai_job_id: string | null
           ai_note: string | null
@@ -1049,6 +1056,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          manager_ask?: string | null
           ai_evidence?: string | null
           ai_job_id?: string | null
           ai_note?: string | null
@@ -1072,6 +1080,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          manager_ask?: string | null
           ai_evidence?: string | null
           ai_job_id?: string | null
           ai_note?: string | null
@@ -1817,6 +1826,14 @@ export type Database = {
       }
       manager_sprint: {
         Args: { _planning_id: string }
+        Returns: Json
+      }
+      manager_create_tasks: {
+        Args: { _items: Json; _when: string }
+        Returns: Json
+      }
+      manager_request_context: {
+        Args: Record<PropertyKey, never>
         Returns: Json
       }
       manager_task: {

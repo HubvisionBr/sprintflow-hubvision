@@ -13,6 +13,8 @@ export type PlanTask = {
   user_id?: string | null;
   plan_set_by?: string | null;
   plan_set_at?: string | null;
+  /** Pedido do gestor: "now" = para a sprint; "next" = esperando o planning; null = não é. */
+  manager_ask?: string | null;
 };
 
 export const PLAN_LABEL: Record<PlanOrigin, string> = {

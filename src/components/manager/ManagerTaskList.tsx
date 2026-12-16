@@ -36,7 +36,7 @@ export function ManagerTaskList({ items, onOpen }: { items: ManagerItem[]; onOpe
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
                     <span className="line-clamp-2 min-w-0 text-sm font-medium sm:line-clamp-1">{i.title}</span>
-                    <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="flex max-w-full flex-wrap items-center gap-1.5 sm:shrink-0 sm:flex-nowrap">
                       <TopBadge task={i} />
                       <BugBadge kind={i.kind} compact />
                       <PlanBadge task={i} origin={managerPlan(i)} createdBy={i.created_by_name} />

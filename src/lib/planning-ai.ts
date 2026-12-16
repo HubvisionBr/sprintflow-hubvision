@@ -46,20 +46,22 @@ export const DEFAULT_PLAN_MODEL: Record<Exclude<PlanProvider, "same">, string> =
   openai_compatible: "",
 };
 
+type PlanningAiReply = { status: string; job_id?: string; blocks?: number; processed?: number; provider?: string; model?: string };
+
 export async function saveAiPlanKey(key: string) {
   const { data, error } = await supabase.rpc("set_ai_plan_key", { _key: key });
   if (error) throw error;
   return (data as string | null) ?? null;
 }
 
-async function callPlanningAi(body: Record<string, unknown>) {
+export async function callPlanningAi<T = PlanningAiReply>(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke("planning-ai", { body });
   if (error) {
     const ctx = (error as { context?: Response }).context;
     const payload = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
     throw new Error(friendlyAiError(payload?.error ?? error.message));
   }
-  return data as { status: string; job_id?: string; blocks?: number; processed?: number; provider?: string; model?: string };
+  return data as T;
 }
 
 /** A IA lê de novo um projeto da pauta (null = Assuntos gerais). */

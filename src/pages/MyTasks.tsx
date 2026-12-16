@@ -598,7 +598,7 @@ function TaskSection({
                   {t.status === "testing" && <TopBadge task={t} />}
                   <BugBadge kind={t.kind} compact />
                 </p>
-                <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <p className={cn("mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground", t.manager_ask && "flex-wrap gap-y-1")}>
                   <PlanBadge task={t} className={planOf(t) === "unplanned" ? "py-0" : undefined} />
                   <span className="truncate">{details.join(" · ")}</span>
                 </p>

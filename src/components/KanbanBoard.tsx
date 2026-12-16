@@ -177,7 +177,7 @@ export function KanbanBoard({
                     )}
                   >
                     <div className="pr-7">
-                      {(partial || item.top || (item.plan && planOf(item.plan)) || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
+                      {(partial || item.top || (item.plan && (planOf(item.plan) || item.plan.manager_ask)) || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
                         <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                           {item.keyLabel && (
                             <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">

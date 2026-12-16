@@ -52,6 +52,8 @@ export type ManagerItem = {
   created_by_name?: string | null;
   plan_set_at?: string | null;
   is_top?: boolean;
+  /** Pedido do gestor (migration 20270108000000_pedido_do_gestor). */
+  manager_ask?: string | null;
 };
 
 export type ManagerPerson = {
