@@ -870,6 +870,7 @@ export type Database = {
           notes: string | null
           previous_planning_id: string | null
           sprint_id: string | null
+          sprint_number: number | null
           status: string
           week_end: string
           week_start: string
@@ -887,6 +888,7 @@ export type Database = {
           notes?: string | null
           previous_planning_id?: string | null
           sprint_id?: string | null
+          sprint_number?: number | null
           status?: string
           week_end: string
           week_start: string
@@ -904,6 +906,7 @@ export type Database = {
           notes?: string | null
           previous_planning_id?: string | null
           sprint_id?: string | null
+          sprint_number?: number | null
           status?: string
           week_end?: string
           week_start?: string
@@ -1789,8 +1792,24 @@ export type Database = {
         Args: { _planning_id: string; _week_start: string }
         Returns: undefined
       }
+      my_manager_access: {
+        Args: Record<PropertyKey, never>
+        Returns: string | null
+      }
+      manager_sprints: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      manager_sprint: {
+        Args: { _planning_id: string }
+        Returns: Json
+      }
+      manager_task: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
       set_planning_dates: {
-        Args: { _planning_id: string; _start: string; _end: string }
+        Args: { _planning_id: string; _start: string; _end: string; _adjust_neighbors?: boolean }
         Returns: Database["public"]["Tables"]["weekly_plannings"]["Row"]
       }
       planning_week_label: {

@@ -33,6 +33,7 @@ const pageLoaders = {
   BugsPage: () => import("./pages/BugsPage"),
   QaPage: () => import("./pages/QaPage"),
   Dispatches: () => import("./pages/Dispatches"),
+  ManagerPage: () => import("./pages/ManagerPage"),
 };
 
 const ForgotPassword = lazy(pageLoaders.ForgotPassword);
@@ -55,6 +56,7 @@ const InboxPage = lazy(pageLoaders.InboxPage);
 const BugsPage = lazy(pageLoaders.BugsPage);
 const QaPage = lazy(pageLoaders.QaPage);
 const Dispatches = lazy(pageLoaders.Dispatches);
+const ManagerPage = lazy(pageLoaders.ManagerPage);
 
 // Depois que a primeira tela aparece, baixa as demais em segundo plano.
 // Assim, trocar de página não precisa esperar o código dela chegar.
@@ -139,6 +141,7 @@ const App = () => {
                 <Route path="/configuracoes" element={<Navigate to="/admin" replace />} />
                 <Route path="/configuracoes/disparos" element={<ProtectedRoute><Dispatches /></ProtectedRoute>} />
                 <Route path="/planning" element={<ProtectedRoute><Planning /></ProtectedRoute>} />
+                <Route path="/gestor" element={<ProtectedRoute><ManagerPage /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>

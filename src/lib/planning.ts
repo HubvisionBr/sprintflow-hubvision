@@ -119,6 +119,36 @@ export function findOverlap<T extends Pick<Planning, "id" | "week_start" | "week
   return plannings.find((p) => p.id !== exceptId && p.week_start <= end && p.week_end >= start) ?? null;
 }
 
+/** Uma duração rápida a partir do início: n semanas, sem terminar no fim de semana. */
+export function endAfterWeeks(start: string, weeks: number) {
+  let end = addDaysIso(start, weeks * 7 - 1);
+  while (isoWeekdayOf(end) > 5 && end > start) end = addDaysIso(end, -1);
+  return end;
+}
+
+export type NeighborFix<T> = { planning: T; start: string; end: string };
+
+/**
+ * Como cada planning que cruza com start..end fica para abrir espaço: termina na véspera ou
+ * começa no dia seguinte. null = algum ficaria sem nenhum dia (não dá para ajustar sozinho).
+ * Mesma regra de set_planning_dates(_adjust_neighbors).
+ */
+export function fitNeighbors<T extends Pick<Planning, "id" | "week_start" | "week_end">>(
+  plannings: T[],
+  start: string,
+  end: string,
+  exceptId?: string
+): NeighborFix<T>[] | null {
+  const fixes: NeighborFix<T>[] = [];
+  for (const p of plannings) {
+    if (p.id === exceptId || p.week_start > end || p.week_end < start) continue;
+    if (p.week_start < start) fixes.push({ planning: p, start: p.week_start, end: addDaysIso(start, -1) });
+    else if (p.week_end > end) fixes.push({ planning: p, start: addDaysIso(end, 1), end: p.week_end });
+    else return null;
+  }
+  return fixes.sort((a, b) => a.start.localeCompare(b.start));
+}
+
 /** O que a carga precisa saber do planning: o intervalo e os feriados (datas). */
 export type PlanningPeriod = Pick<Planning, "week_start" | "week_end" | "days_off_dates">;
 
@@ -200,10 +230,18 @@ export function friendlyPlanningError<E extends { code?: string; message?: strin
 }
 
 /** Admin: muda o início e o fim de qualquer planning (em preparação, em andamento ou fechado). */
-export async function setPlanningDates(planningId: string, start: string, end: string) {
+export async function setPlanningDates(planningId: string, start: string, end: string, adjustNeighbors = false) {
   if (!start || !end) throw new Error("Informe o início e o fim do planning.");
   if (end < start) throw new Error("O fim do planning não pode ser antes do início.");
-  const { data, error } = await supabase.rpc("set_planning_dates", { _planning_id: planningId, _start: start, _end: end });
+  const { data, error } = await supabase.rpc("set_planning_dates", {
+    _planning_id: planningId,
+    _start: start,
+    _end: end,
+    ...(adjustNeighbors ? { _adjust_neighbors: true } : {}),
+  });
+  if (error && adjustNeighbors && error.code === "PGRST202") {
+    throw new Error("O banco ainda não ajusta o planning vizinho sozinho (migration 20270106000000_gestor).");
+  }
   if (error) throw friendlyPlanningError(error);
   return data as Planning;
 }

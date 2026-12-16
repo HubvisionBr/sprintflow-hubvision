@@ -1,0 +1,316 @@
+import { supabase } from "@/integrations/supabase/client";
+import { countWorkDays, planningLabel } from "@/lib/planning";
+import { toIsoDate } from "@/lib/dates";
+import { fold } from "@/lib/transcript";
+import { taskKey } from "@/lib/task-key";
+import { DEFAULT_CAPACITY, datesBetween, isoWeekdayOf, rangeCapacityMinutes } from "@/lib/work-capacity";
+
+/**
+ * Tela do Gestor: só leitura. O banco (manager_sprints, manager_sprint, manager_task) decide
+ * quem entra e o que faz parte de cada sprint; aqui ficam as contas da tela.
+ */
+export type ManagerAccess = "manager" | "support";
+
+export type ManagerSprintOption = {
+  id: string;
+  number: number | null;
+  week_start: string;
+  week_end: string;
+  status: string;
+  /** Só as planejadas. */
+  total: number;
+  done: number;
+};
+
+export type ManagerItem = {
+  id: string;
+  title: string;
+  status: string;
+  priority: string;
+  kind: string | null;
+  task_number: number | null;
+  task_prefix: string | null;
+  project_id: string | null;
+  project_name: string;
+  assignee_id: string | null;
+  assignee_name: string | null;
+  assignee_avatar_url: string | null;
+  estimated_minutes: number | null;
+  actual_minutes: number | null;
+  completed_at: string | null;
+  status_changed_at: string | null;
+  due_date: string | null;
+  qa_reject_count: number;
+  planned: boolean;
+  /** sprint = do planning; late = entrou depois; outside = feita no período, fora da sprint. */
+  origin: "sprint" | "late" | "outside";
+  /** A sprint fechou sem concluir esta atividade. */
+  carried: boolean;
+};
+
+export type ManagerPerson = {
+  id: string;
+  work_minutes_per_day: number | null;
+  work_days: number[] | null;
+  /** Ajuste feito no planning (férias, meio período); null = jornada normal. */
+  available_minutes: number | null;
+};
+
+export type ManagerSprint = {
+  id: string;
+  number: number | null;
+  week_start: string;
+  week_end: string;
+  status: string;
+  days_off_dates: string[];
+  goal: string | null;
+  items: ManagerItem[];
+  people: ManagerPerson[];
+};
+
+export type ManagerTask = {
+  id: string;
+  description: string | null;
+  created_at: string;
+  started_at: string | null;
+  qa_last_reject_reason: string | null;
+  impediment: string | null;
+  moves: { to: string | null; at: string; by: string | null }[];
+};
+
+/** null = não é da tela do Gestor. Banco sem a migration também conta como "não". */
+export async function fetchManagerAccess(): Promise<ManagerAccess | null> {
+  const { data, error } = await supabase.rpc("my_manager_access");
+  if (error) {
+    if (error.code === "PGRST202") return null;
+    throw error;
+  }
+  return data === "manager" || data === "support" ? data : null;
+}
+
+export async function fetchManagerSprints() {
+  const { data, error } = await supabase.rpc("manager_sprints");
+  if (error) throw error;
+  return (data as unknown as ManagerSprintOption[] | null) ?? [];
+}
+
+export async function fetchManagerSprint(id: string) {
+  const { data, error } = await supabase.rpc("manager_sprint", { _planning_id: id });
+  if (error) throw error;
+  return data as unknown as ManagerSprint;
+}
+
+export async function fetchManagerTask(id: string) {
+  const { data, error } = await supabase.rpc("manager_task", { _item_id: id });
+  if (error) throw error;
+  return data as unknown as ManagerTask | null;
+}
+
+/** "Sprint 1" ou, nos plannings anteriores à numeração, "Semana 07/12 a 10/12". */
+export const sprintName = (s: Pick<ManagerSprintOption, "number" | "week_start" | "week_end">) =>
+  s.number ? `Sprint ${s.number}` : `Semana ${planningLabel(s.week_start, s.week_end)}`;
+
+/** A sprint que abre primeiro: a em andamento ou, sem nenhuma, a mais recente. */
+export const defaultSprint = (list: ManagerSprintOption[]) => list.find((s) => s.status === "active") ?? list[0] ?? null;
+
+// Situação de cada atividade -------------------------------------------------------------
+export const BUCKETS = ["backlog", "in_progress", "testing", "blocked", "rejected", "done"] as const;
+export type Bucket = (typeof BUCKETS)[number];
+
+/**
+ * Cada atividade cai em um card só, para a soma fechar com o total. Reprovada = voltou do teste
+ * e está em Fazendo de novo. A que a sprint fechou sem concluir conta como "a fazer" nela.
+ */
+export function bucketOf(i: Pick<ManagerItem, "status" | "qa_reject_count" | "carried">): Bucket {
+  if (i.carried) return "backlog";
+  if (i.status === "in_progress" && i.qa_reject_count > 0) return "rejected";
+  return (BUCKETS as readonly string[]).includes(i.status) ? (i.status as Bucket) : "backlog";
+}
+
+export type BucketCounts = Record<Bucket, number>;
+
+export function countBuckets(items: ManagerItem[]): BucketCounts {
+  const c: BucketCounts = { backlog: 0, in_progress: 0, testing: 0, blocked: 0, rejected: 0, done: 0 };
+  for (const i of items) c[bucketOf(i)]++;
+  return c;
+}
+
+/** Planejadas e concluídas: as extras não enchem a barra. */
+export function plannedProgress(items: ManagerItem[]) {
+  const planned = items.filter((i) => i.planned);
+  const done = planned.filter((i) => bucketOf(i) === "done").length;
+  const testing = planned.filter((i) => bucketOf(i) === "testing").length;
+  return { total: planned.length, done, testing, percent: planned.length ? Math.round((done / planned.length) * 100) : 0 };
+}
+
+// Dias -----------------------------------------------------------------------------------
+export type SprintDay = {
+  date: string;
+  /** false = fim de semana ou feriado em que algo foi concluído. */
+  work: boolean;
+  state: "past" | "today" | "future";
+  done: number;
+};
+
+const doneDay = (i: ManagerItem) => (bucketOf(i) === "done" && i.completed_at ? toIsoDate(new Date(i.completed_at)) : null);
+
+/** Os dias úteis da sprint (e os outros em que houve entrega), com quantas foram concluídas. */
+export function sprintDays(s: Pick<ManagerSprint, "week_start" | "week_end" | "days_off_dates">, items: ManagerItem[], today: string): SprintDay[] {
+  const off = new Set(s.days_off_dates);
+  const done = new Map<string, number>();
+  for (const i of items) {
+    const d = doneDay(i);
+    if (d) done.set(d, (done.get(d) ?? 0) + 1);
+  }
+  return datesBetween(s.week_start, s.week_end)
+    .map((date) => ({
+      date,
+      work: isoWeekdayOf(date) <= 5 && !off.has(date),
+      state: date < today ? ("past" as const) : date === today ? ("today" as const) : ("future" as const),
+      done: done.get(date) ?? 0,
+    }))
+    .filter((d) => d.work || d.done > 0);
+}
+
+/** Em que dia útil a sprint está. `finished` = dias úteis que já acabaram (hoje não conta). */
+export function dayProgress(s: Pick<ManagerSprint, "week_start" | "week_end" | "days_off_dates">, today: string) {
+  const total = countWorkDays(s.week_start, s.week_end, s.days_off_dates);
+  const current =
+    today < s.week_start ? 0 : today >= s.week_end ? total : countWorkDays(s.week_start, today, s.days_off_dates);
+  const isWorkToday =
+    today >= s.week_start && today <= s.week_end && isoWeekdayOf(today) <= 5 && !s.days_off_dates.includes(today);
+  return {
+    total,
+    current,
+    finished: isWorkToday ? current - 1 : current,
+    left: total - current,
+    percent: total ? Math.round((current / total) * 100) : 0,
+  };
+}
+
+/** `verb` liga o nome da sprint ao `label`: "Sprint 1 está adiantada". */
+export type Pace = { tone: "ahead" | "ok" | "behind" | "none"; verb: string; label: string; detail: string };
+
+/**
+ * Compara o que foi concluído com o que se esperava pelos dias que passaram. Entre o esperado
+ * até ontem e o esperado até o fim de hoje, está no ritmo.
+ */
+export function sprintPace(
+  s: Pick<ManagerSprint, "week_start" | "week_end" | "days_off_dates" | "status">,
+  p: { done: number; total: number },
+  today: string
+): Pace {
+  const days = dayProgress(s, today);
+  if (!p.total) return { tone: "none", verb: "está", label: "Sem atividades planejadas", detail: "" };
+  const open = p.total - p.done;
+  if (!open) return { tone: "ahead", verb: "está com", label: "Tudo entregue", detail: "Todas as planejadas foram concluídas" };
+  if (s.status === "closed" || today > s.week_end)
+    return { tone: "behind", verb: "", label: "Terminou com pendências", detail: `${open} de ${p.total} não foram concluídas` };
+  if (today < s.week_start || !days.total) return { tone: "none", verb: "", label: "Ainda não começou", detail: "" };
+  const low = Math.floor((p.total * days.finished) / days.total);
+  const high = Math.ceil((p.total * days.current) / days.total);
+  const rest = days.total - days.finished;
+  const perDay = Math.ceil(open / Math.max(1, rest));
+  const detail = `Faltam ${open}: cerca de ${perDay} por dia útil até o fim`;
+  if (p.done >= high) return { tone: "ahead", verb: "está", label: "Adiantada", detail };
+  if (p.done >= low) return { tone: "ok", verb: "está", label: "No ritmo", detail };
+  return { tone: "behind", verb: "está", label: "Atrasada", detail };
+}
+
+// Filtros e grupos ------------------------------------------------------------------------
+export type Scope = "all" | "planned" | "unplanned";
+
+export type ManagerFilters = {
+  scope: Scope;
+  bucket: Bucket | "all";
+  projectId: string;
+  personId: string;
+  day: string | null;
+  search: string;
+};
+
+export const NO_FILTERS: ManagerFilters = { scope: "all", bucket: "all", projectId: "all", personId: "all", day: null, search: "" };
+
+/** Tudo menos a situação: é o que os 6 cards contam. */
+export function filterScope(items: ManagerItem[], f: Omit<ManagerFilters, "bucket">) {
+  const q = fold(f.search.trim());
+  return items.filter(
+    (i) =>
+      (f.scope === "all" || (f.scope === "planned") === i.planned) &&
+      (f.projectId === "all" || (i.project_id ?? "none") === f.projectId) &&
+      (f.personId === "all" || (i.assignee_id ?? "none") === f.personId) &&
+      (!f.day || doneDay(i) === f.day) &&
+      (!q || fold(`${i.title} ${taskKey(i.task_prefix, i.task_number) ?? ""} ${i.project_name} ${i.assignee_name ?? ""}`).includes(q))
+  );
+}
+
+export const filterBucket = (items: ManagerItem[], bucket: Bucket | "all") =>
+  bucket === "all" ? items : items.filter((i) => bucketOf(i) === bucket);
+
+export type ProjectSummary = {
+  id: string;
+  name: string;
+  total: number;
+  planned: number;
+  counts: BucketCounts;
+  percent: number;
+  minutes: number;
+};
+
+export function byProject(items: ManagerItem[]): ProjectSummary[] {
+  const groups = new Map<string, ManagerItem[]>();
+  for (const i of items) {
+    const k = i.project_id ?? "none";
+    groups.set(k, [...(groups.get(k) ?? []), i]);
+  }
+  return [...groups.entries()]
+    .map(([id, list]) => {
+      const counts = countBuckets(list);
+      return {
+        id,
+        name: list[0].project_name,
+        total: list.length,
+        planned: list.filter((i) => i.planned).length,
+        counts,
+        percent: Math.round((counts.done / list.length) * 100),
+        minutes: spentMinutes(list),
+      };
+    })
+    .sort((a, b) => b.planned - a.planned || b.total - a.total || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+// Horas -----------------------------------------------------------------------------------
+/** Tempo lançado. O que a sprint não concluiu fica de fora para não contar duas vezes. */
+export const spentMinutes = (items: ManagerItem[]) =>
+  items.reduce((sum, i) => sum + (i.carried ? 0 : i.actual_minutes ?? 0), 0);
+
+export function sprintHours(s: ManagerSprint) {
+  const available = s.people.reduce(
+    (sum, p) =>
+      sum +
+      (p.available_minutes ??
+        rangeCapacityMinutes(
+          {
+            work_minutes_per_day: p.work_minutes_per_day ?? DEFAULT_CAPACITY.work_minutes_per_day,
+            work_days: p.work_days ?? DEFAULT_CAPACITY.work_days,
+          },
+          s.week_start,
+          s.week_end,
+          s.days_off_dates
+        )),
+    0
+  );
+  const planned = s.items.filter((i) => i.planned);
+  const done = s.items.filter((i) => bucketOf(i) === "done");
+  return {
+    available,
+    people: s.people.length,
+    estimated: planned.reduce((sum, i) => sum + (i.estimated_minutes ?? 0), 0),
+    withEstimate: planned.filter((i) => i.estimated_minutes != null).length,
+    planned: planned.length,
+    spent: spentMinutes(s.items),
+    spentPlanned: spentMinutes(planned),
+    doneWithoutTime: done.filter((i) => !i.actual_minutes).length,
+    done: done.length,
+  };
+}
