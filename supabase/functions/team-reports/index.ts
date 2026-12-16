@@ -6,6 +6,7 @@ import {
   dailyWindow,
   daysSince,
   fetchAllPages,
+  fillWeeklyContent,
   fmtClock,
   fmtDate,
   formatDailyText,
@@ -15,6 +16,7 @@ import {
   IMPEDIMENT_LABELS,
   INACTIVE_PERSON,
   isOverdueForReport,
+  isWeeklyDraftTime,
   isoDay,
   local,
   localMidnight,
@@ -28,7 +30,7 @@ import {
   type ReportProfile,
   type WeeklyItemRow,
 } from "./format.ts";
-import { AiError, writePhrases } from "./ai.ts";
+import { AiError, writeWeeklyTexts } from "./ai.ts";
 import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
 
 /**
@@ -39,7 +41,9 @@ import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
  *              impedido, atrasado ou aguardando o QA agora.
  *   * weekly → PDF de acompanhamento do Time Inovação, de sexta 18h a sexta 18h, para o grupo
  *              geral: todo projeto com entrega na semana, o avanço e a previsão de cada um.
- *              Só fica de fora o projeto escondido na tela Disparos.
+ *              Só fica de fora o projeto escondido na tela Disparos. Duas horas antes, a IA
+ *              escreve as frases e as demandas principais que estiverem em branco e os Admins
+ *              recebem um aviso para revisar; o que o Admin salvar sempre vale.
  *   * custom → mensagem personalizada: o texto digitado na tela Métricas, para o grupo
  *              escolhido (padrão: toda sexta).
  *
@@ -52,7 +56,7 @@ import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
  *                                                 o que estiver na hora. Header x-cron-secret.
  *   { "mode": "preview", "type": "daily" }     → só monta e devolve o conteúdo (admin).
  *   { "mode": "weekly_content" }               → projetos da semana e os textos já revisados (admin).
- *   { "mode": "weekly_phrases" }               → o mesmo, com frases novas escritas pela IA (admin).
+ *   { "mode": "weekly_phrases" }               → o mesmo, com frases e demandas novas da IA (admin).
  *                                                 Só devolve: quem grava é a tela, depois da revisão.
  *   { "mode": "send",    "type": "weekly" }    → monta e envia agora (admin).
  *
@@ -297,7 +301,7 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
 
   const startMs = period.start.getTime();
   const done = doneSince.filter((it) => new Date(it.done_at).getTime() >= startMs);
-  const outside = doneSince.length - done.length;
+  const outside = doneSince.filter((it) => new Date(it.done_at).getTime() < startMs);
 
   const projectName = (id: string | null) => (id ? projects.get(id)?.name ?? "Sem projeto" : "Sem projeto");
   // Conta desativada ou aposentada (old_…) não ganha seção própria: vai para o grupo
@@ -326,7 +330,7 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
     periodStart: period.start,
     periodEnd: period.end,
     closed: period.closed,
-    outside: { count: outside, since: period.outsideStart },
+    outside: { tasks: outside.map((it) => toTask(it, creditUserId(it))), since: period.outsideStart },
     // Aprovação do QA conta para o responsável (ou quem criou), nunca para quem aprovou.
     done: done.map((it) => toTask(it, creditUserId(it))),
     open: open.map((it) => toTask(it, owner(it))),
@@ -358,7 +362,7 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
     html: null,
     metrics: {
       done: done.length,
-      done_outside_hours: outside,
+      done_outside_hours: outside.length,
       // Horas das tarefas concluídas no período (o nome do campo não muda para o n8n).
       hours: Math.round(totalHours * 10) / 10,
       open: open.length,
@@ -404,7 +408,7 @@ async function loadWeek(admin: SupabaseClient, settings: Settings, now: Date) {
     await fetchAllPages<WeeklyItemRow>((from, to) =>
       admin
         .from("roadmap_items")
-        .select("id, project_id, title, status")
+        .select("id, project_id, title, status, actual_minutes")
         .not("project_id", "is", null)
         .order("id", { ascending: true })
         .range(from, to)
@@ -415,6 +419,68 @@ async function loadWeek(admin: SupabaseClient, settings: Settings, now: Date) {
   const report = buildWeeklyReport({ projects, items, statusEvents, period });
   for (const p of report.projects) p.phrase = content.phrases[p.id!]?.trim() || null;
   return { period, report, content };
+}
+
+/** Aviso no sininho (e por e-mail, se ligado) dos Admins. Falhar aqui não atrapalha o envio. */
+async function notifyAdmins(admin: SupabaseClient, title: string, body: string) {
+  const { data: roles } = await admin.from("user_roles").select("user_id").eq("role", "admin");
+  const ids = [...new Set((roles ?? []).map((r) => r.user_id as string))];
+  if (!ids.length) return;
+  const { data: people } = await admin.from("profiles").select("*").in("id", ids);
+  const rows = ((people ?? []) as ReportProfile[])
+    .filter((p) => activeProfileLabel(p))
+    .map((p) => ({ user_id: p.id, type: "weekly_ready", title, body }));
+  if (!rows.length) return;
+  const { error } = await admin.from("notifications").insert(rows);
+  if (error) console.error("team-reports: não avisou os Admins", error.message);
+}
+
+/**
+ * A IA preenche o que estiver em branco nos textos da semana e grava. Roda uma vez por semana
+ * (ai_at): depois disso, campo em branco é escolha do Admin. Erro da IA vira aviso e o PDF
+ * sai sem essa parte.
+ */
+async function draftWeeklyTexts(admin: SupabaseClient, settings: Settings, now: Date, lastCall: boolean) {
+  const { period, report, content } = await loadWeek(admin, settings, now);
+  if (content.ai_at) return { status: "already_drafted" as const };
+  if (!report.projects.length) return { status: "empty" as const };
+  const missing = !content.highlights.trim() || report.projects.some((p) => !p.phrase);
+  if (!missing) return { status: "already_written" as const };
+  try {
+    const draft = await writeWeeklyTexts(admin, report.projects);
+    // Lê de novo: o Admin pode ter salvo enquanto a IA escrevia.
+    const { data: fresh, error: readErr } = await admin
+      .from("report_settings")
+      .select("weekly_content")
+      .eq("report_type", "weekly")
+      .single();
+    if (readErr) throw readErr;
+    const next = fillWeeklyContent(weeklyContentFor(fresh.weekly_content, period.key), draft, now);
+    // Uma parte falhou: sem ai_at, a hora do envio tenta de novo o que ficou em branco.
+    if (draft.warning && !lastCall) next.ai_at = null;
+    const { error } = await admin.from("report_settings").update({ weekly_content: next }).eq("report_type", "weekly");
+    if (error) throw error;
+    settings.weekly_content = next;
+    if (!lastCall) {
+      await notifyAdmins(
+        admin,
+        "Relatório semanal pronto para revisar",
+        `${draft.warning ? "A IA escreveu só uma parte dos textos e tenta o resto na hora do envio." : "A IA escreveu as demandas principais."} O PDF vai para o grupo às ${settings.send_hour}h. Para mudar algo, abra Configurações, Disparos, Revisar textos.`
+      );
+    } else if (draft.warning) {
+      await notifyAdmins(admin, "Relatório semanal saiu incompleto", `Parte dos textos da IA ficou de fora. ${draft.warning}`);
+    }
+    return { status: "drafted" as const, warning: draft.warning };
+  } catch (e) {
+    console.error("team-reports: textos da semana", e);
+    const reason = e instanceof AiError ? e.message : "Não foi possível escrever os textos.";
+    await notifyAdmins(
+      admin,
+      lastCall ? "Relatório semanal saiu sem os textos da IA" : "A IA não escreveu os textos do semanal",
+      lastCall ? reason : `${reason} Vou tentar de novo às ${settings.send_hour}h. Você também pode escrever em Configurações, Disparos, Revisar textos.`
+    );
+    return { status: "error" as const, error: reason };
+  }
 }
 
 async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
@@ -449,7 +515,7 @@ async function buildWeekly(admin: SupabaseClient, settings: Settings, now: Date)
       caption: formatWeeklyCaption({ ...labels, weekNumber, projects }),
     },
     metrics: {
-      projects: projects.map(({ titles: _titles, ...p }) => p),
+      projects: projects.map(({ titles: _titles, done: _done, ...p }) => p),
       in_progress: inProgress,
       deliveries: report.deliveries,
       previous_deliveries: report.previousDeliveries,
@@ -636,6 +702,14 @@ Deno.serve(async (req) => {
     const p = local(now);
     const results: Record<string, unknown> = {};
     for (const settings of settingsByType.values()) {
+      if (settings.report_type === "weekly" && isWeeklyDraftTime(settings, now)) {
+        try {
+          results.weekly_draft = await draftWeeklyTexts(admin, settings, now, false);
+        } catch (e) {
+          console.error("team-reports cron rascunho", e);
+          results.weekly_draft = { status: "error" };
+        }
+      }
       const due = settings.enabled && settings.send_hour === p.hour && settings.weekdays.includes(p.weekday);
       if (!due) continue;
       // Mensagem em branco não é "falta configurar": cai no "Pulado" do histórico.
@@ -645,6 +719,10 @@ Deno.serve(async (req) => {
         continue;
       }
       try {
+        // Sem rascunho às 16h (falhou, ou o horário mudou): tenta agora, antes de montar o PDF.
+        if (settings.report_type === "weekly") {
+          await draftWeeklyTexts(admin, settings, now, true).catch((e) => console.error("team-reports rascunho final", e));
+        }
         const report = await build(admin, settings, now);
         const { data: already } = await admin
           .from("report_runs")
@@ -690,16 +768,19 @@ Deno.serve(async (req) => {
   try {
     if (weeklyTexts) {
       const { period, report, content } = await loadWeek(admin, settings, now);
-      const phrases = body.mode === "weekly_phrases" ? await writePhrases(admin, report.projects) : content.phrases;
+      const fromAi = body.mode === "weekly_phrases" && report.projects.length > 0;
+      const texts = fromAi ? await writeWeeklyTexts(admin, report.projects) : { ...content, warning: null };
       return json({
         week: period.key,
         label: `${fmtDate(period.labelStart)} a ${fmtDate(period.labelEnd)}`,
-        highlights: content.highlights,
+        highlights: texts.highlights,
+        ai_at: content.ai_at ?? null,
+        warning: texts.warning,
         projects: report.projects.map((p) => ({
           id: p.id,
           name: p.name,
           deliveries: p.deliveries,
-          phrase: phrases[p.id!] ?? "",
+          phrase: texts.phrases[p.id!] ?? "",
         })),
       });
     }

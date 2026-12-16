@@ -47,7 +47,7 @@ describe("tarefa parada", () => {
     expect(text).toContain("1 parada há 3+ dias sem mudar de status");
     const lines = text.split("\n");
     const i = lines.findIndex((l) => l.includes("Esquecida"));
-    expect(lines[i]).toBe("• Portal — Esquecida (parada há 6 dias)");
+    expect(lines[i]).toBe("• Esquecida (parada há 6 dias)");
     expect(i).toBeLessThan(lines.findIndex((l) => l.includes("Nova")));
   });
 });

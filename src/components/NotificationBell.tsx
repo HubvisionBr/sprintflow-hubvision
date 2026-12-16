@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Bell, CalendarCheck, CheckCheck, CheckCircle2, ChevronsUp, ClipboardList, FlaskConical, Inbox, MessageSquareQuote, Link2, ListTodo, Unlock, XCircle, type LucideIcon } from "lucide-react";
+import { Ban, Bell, CalendarCheck, CheckCheck, CheckCircle2, ChevronsUp, ClipboardList, FileText, FlaskConical, Inbox, MessageSquareQuote, Link2, ListTodo, Unlock, XCircle, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -27,6 +27,7 @@ const typeIcon: Record<string, { icon: LucideIcon; className: string }> = {
   manager_request: { icon: MessageSquareQuote, className: "bg-info/10 text-info" },
   planning_week: { icon: CalendarCheck, className: "bg-info/10 text-info" },
   planning_task: { icon: ListTodo, className: "bg-info/10 text-info" },
+  weekly_ready: { icon: FileText, className: "bg-primary/10 text-primary" },
   inbox_assigned: { icon: Inbox, className: "bg-warning/15 text-warning" },
   qa_testing: { icon: FlaskConical, className: "bg-primary/10 text-primary" },
   qa_approved: { icon: CheckCircle2, className: "bg-success/15 text-success" },
@@ -82,7 +83,9 @@ export function NotificationBell() {
             ? "/backlog-sem-projeto"
             : n.type === "planning_week"
               ? "/minhas-tarefas?aba=semana"
-              : null;
+              : n.type === "weekly_ready"
+                ? "/configuracoes/disparos"
+                : null;
       if (link) navigate(link);
       else if (target.roadmap_item_id) notifyError(new Error("Essa tarefa não existe mais."));
     } catch (e) {

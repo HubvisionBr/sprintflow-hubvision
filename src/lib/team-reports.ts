@@ -26,7 +26,7 @@ export type ReportDocument = { file_name: string; mimetype: string; base64: stri
 export const reportMeta: Record<ReportType, { title: string; description: string }> = {
   daily: {
     title: "Resumo diário",
-    description: "O que cada pessoa concluiu no dia, das 6h às 18h, e o que está em andamento, impedido ou atrasado.",
+    description: "Tudo o que cada pessoa concluiu no dia, com o título, e o que está em andamento, impedido ou atrasado.",
   },
   weekly: {
     title: "Relatório semanal",
@@ -39,11 +39,15 @@ export const reportOrder: ReportType[] = ["daily", "weekly"];
 
 export const weekdayShort = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-/** Textos do PDF semanal: uma frase por projeto e o complemento, só para a semana indicada. */
+/** Textos do PDF semanal: uma frase por projeto e as demandas principais, só para a semana indicada. */
 export type WeeklyTexts = {
   week: string;
   label: string;
   highlights: string;
+  /** Quando a IA preparou o rascunho automático da semana. */
+  ai_at?: string | null;
+  /** Só uma parte dos textos da IA veio: o motivo. */
+  warning?: string | null;
   projects: { id: string; name: string; deliveries: number; phrase: string }[];
 };
 
