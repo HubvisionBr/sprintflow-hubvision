@@ -3,6 +3,7 @@ import { endAfterWeeks, fitNeighbors } from "@/lib/planning";
 import {
   BUCKETS,
   NO_FILTERS,
+  startFilters,
   countPlans,
   bucketOf,
   byProject,
@@ -124,6 +125,11 @@ describe("filtros, projetos e horas", () => {
     const f = (p: object) => filterScope(list, { ...NO_FILTERS, ...p }).length;
     expect([f({ scope: "unplanned" }), f({ scope: "before" }), f({ added: "2026-12-14" }), f({ added: "2026-12-15" })]).toEqual([1, 1, 1, 0]);
     expect(sprintDays(sprint, list, "2026-12-16").filter((d) => d.added).map((d) => [d.date, d.added])).toEqual([["2026-12-14", 1]]);
+  });
+
+  it("abre nas planejadas ou, se não houver nenhuma, em todas", () => {
+    expect(startFilters(items)).toEqual({ ...NO_FILTERS, scope: "planned" });
+    expect(startFilters([items[1]])).toEqual(NO_FILTERS);
   });
 
   it("separa por projeto", () => {

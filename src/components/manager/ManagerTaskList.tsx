@@ -14,7 +14,16 @@ import { BUCKET_META } from "@/components/manager/status-meta";
 const PAGE = 25;
 
 /** A lista começa curta; quem usa passa uma `key` por filtro para voltar ao começo e entrar em sequência. */
-export function ManagerTaskList({ items, onOpen }: { items: ManagerItem[]; onOpen: (i: ManagerItem) => void }) {
+export function ManagerTaskList({
+  items,
+  hidePlanned = false,
+  onOpen,
+}: {
+  items: ManagerItem[];
+  /** Na aba Planejadas, o selo "Planejada" em toda linha não diz nada. */
+  hidePlanned?: boolean;
+  onOpen: (i: ManagerItem) => void;
+}) {
   const [limit, setLimit] = useState(PAGE);
 
   return (
@@ -39,7 +48,7 @@ export function ManagerTaskList({ items, onOpen }: { items: ManagerItem[]; onOpe
                     <span className="flex max-w-full flex-wrap items-center gap-1.5 sm:shrink-0 sm:flex-nowrap">
                       <TopBadge task={i} />
                       <BugBadge kind={i.kind} compact />
-                      <PlanBadge task={i} origin={managerPlan(i)} createdBy={i.created_by_name} />
+                      <PlanBadge task={i} origin={hidePlanned && i.planned ? null : managerPlan(i)} createdBy={i.created_by_name} />
                       {i.carried && (
                         <span className="rounded-full border bg-secondary px-2 py-0.5 text-xs text-muted-foreground">Passou para frente</span>
                       )}

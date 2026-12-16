@@ -1,56 +1,47 @@
-import { useEffect, useRef } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { PLANNING_STATUS_LABEL, planningLabel } from "@/lib/planning";
 import { sprintName, type ManagerSprintOption } from "@/lib/manager";
 
-/** As sprints do planning, da mais nova para a mais antiga. Clicar troca a tela toda. */
+/** O título da tela é a sprint aberta; clicar mostra as outras, da mais nova para a mais antiga. */
 export function SprintSwitcher({
   sprints,
-  selectedId,
+  selected,
   onSelect,
 }: {
   sprints: ManagerSprintOption[];
-  selectedId: string | null;
+  selected: ManagerSprintOption;
   onSelect: (id: string) => void;
 }) {
-  const selected = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [selectedId]);
-
+  if (sprints.length < 2) return <>{sprintName(selected)}</>;
   return (
-    <div role="group" aria-label="Escolher a sprint" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-3 pt-1.5">
-      {sprints.map((s) => {
-        const on = s.id === selectedId;
-        const percent = s.total ? Math.round((s.done / s.total) * 100) : 0;
-        return (
-          <button
-            key={s.id}
-            ref={on ? selected : undefined}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onSelect(s.id)}
-            className={cn(
-              "relative w-60 shrink-0 overflow-hidden rounded-lg border bg-card px-3 pb-3 pt-2 text-left transition-[border-color,box-shadow,transform] duration-200",
-              "hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              on ? "border-primary shadow-sm" : "hover:border-primary/40"
-            )}
-          >
-            <span className="flex items-baseline justify-between gap-2">
-              <span className={cn("truncate text-sm font-semibold", on && "text-primary")}>{sprintName(s)}</span>
-              <span className={cn("text-sm font-semibold tabular-nums", !on && "text-muted-foreground")}>{percent}%</span>
-            </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {s.number ? `${planningLabel(s.week_start, s.week_end)} · ` : ""}
-              {(PLANNING_STATUS_LABEL[s.status] ?? s.status).toLowerCase()}
-            </span>
-            <span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-secondary">
-              <span className="block h-full bg-primary transition-[width] duration-500 motion-safe:animate-reveal" style={{ width: `${percent}%` }} />
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${sprintName(selected)}. Trocar de sprint`}
+        className="group flex max-w-full items-center gap-1.5 rounded-md pr-1 transition-colors hover:text-primary focus-visible:text-primary focus-visible:underline focus-visible:underline-offset-4 focus-visible:outline-none"
+      >
+        <span className="truncate">{sprintName(selected)}</span>
+        <ChevronDown className="h-5 w-5 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        {sprints.map((s) => {
+          const on = s.id === selected.id;
+          return (
+            <DropdownMenuItem key={s.id} onSelect={() => onSelect(s.id)} className="gap-3 py-2">
+              <span className="min-w-0 flex-1">
+                <span className={cn("block truncate font-medium", on && "text-primary")}>{sprintName(s)}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {s.number ? `${planningLabel(s.week_start, s.week_end)} · ` : ""}
+                  {(PLANNING_STATUS_LABEL[s.status] ?? s.status).toLowerCase()}
+                </span>
+              </span>
+              <span className="text-sm tabular-nums text-muted-foreground">{s.total ? Math.round((s.done / s.total) * 100) : 0}%</span>
+              <Check className={cn("h-4 w-4 shrink-0 text-primary", !on && "invisible")} aria-hidden />
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
