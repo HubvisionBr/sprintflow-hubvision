@@ -26,7 +26,7 @@ export interface KanbanItem {
   keyLabel?: string | null;
   /** Dias sem trocar de status (tarefa parada em Fazendo/Testando). */
   staleDays?: number | null;
-  /** Em Fazendo sem o relógio contar (voltou do Teste ou de Impedida). */
+  /** Em Fazendo sem o relógio contar (pausado, fim do dia ou volta do Teste). */
   clockStopped?: boolean;
   /** Tarefa impedida: há quanto tempo ("Impedida há 2 dias"), motivo e justificativa. */
   impediment?: {

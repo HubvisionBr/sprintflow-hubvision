@@ -298,10 +298,10 @@ Deno.serve(async (req) => {
         results.push({ title, result: "error", error: updateErr.message });
         continue;
       }
-      // Avisou de novo que está fazendo (ex.: voltou do teste): o relógio volta a contar.
+      // Avisou de novo que está fazendo (ex.: outro dia, voltou do teste): o relógio volta a contar.
       if (statusNorm === "in_progress" && existing.status === "in_progress") {
-        const { error: clockErr } = await admin.rpc("resume_task_clock", { _item_id: existing.id });
-        if (clockErr) console.error("resume_task_clock", clockErr.message);
+        const { error: clockErr } = await admin.rpc("set_task_clock", { _item_id: existing.id, _run: true });
+        if (clockErr) console.error("set_task_clock", clockErr.message);
       }
       results.push({ title, result: "updated", id: existing.id, key: keyOf(existing.task_number) });
     } else {

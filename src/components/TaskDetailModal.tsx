@@ -64,7 +64,8 @@ import {
 } from "lucide-react";
 import { branchName, taskKey } from "@/lib/task-key";
 import { formatMinutes, workedMinutes } from "@/lib/work-time";
-import { fetchTaskClock, resumeTaskClock } from "@/lib/task-clock";
+import { fetchTaskClock } from "@/lib/task-clock";
+import { ClockToggle } from "@/components/TaskClockHint";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -401,17 +402,6 @@ export function TaskDetailModal({
     enabled: !!task?.id && open && task.status === "in_progress",
     staleTime: 0,
     refetchInterval: 60_000,
-  });
-  const resumeMutation = useMutation({
-    mutationFn: () => resumeTaskClock(task!.id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["task-clock", task?.id] });
-      qc.invalidateQueries({ queryKey: ["my-tasks"] });
-      qc.invalidateQueries({ queryKey });
-      onUpdated?.();
-      toast.success("Relógio contando");
-    },
-    onError: (err) => notifyError(err),
   });
 
   // Só o Admin corrige se foi planejada; fica registrado quem corrigiu e quando.
@@ -1008,10 +998,16 @@ export function TaskDetailModal({
                         {clock.running_since ? "Contando" : "Parado"}
                         {clock.minutes > 0 && ` · ${formatMinutes(clock.minutes)}`}
                       </span>
-                      {clock.can_resume && (
-                        <Button size="sm" variant="outline" disabled={resumeMutation.isPending} onClick={() => resumeMutation.mutate()}>
-                          {clock.minutes > 0 ? "Retomar" : "Começar a contar"}
-                        </Button>
+                      {clock.can_control && (
+                        <ClockToggle
+                          taskId={task.id}
+                          title={task.title}
+                          running={!!clock.running_since}
+                          onChanged={() => {
+                            qc.invalidateQueries({ queryKey });
+                            onUpdated?.();
+                          }}
+                        />
                       )}
                     </div>
                   </DetailRow>

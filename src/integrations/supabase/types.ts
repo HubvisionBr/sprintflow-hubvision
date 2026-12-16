@@ -1857,8 +1857,8 @@ export type Database = {
         Args: { _item_id: string }
         Returns: Json
       }
-      resume_task_clock: {
-        Args: { _item_id: string }
+      set_task_clock: {
+        Args: { _item_id: string; _run: boolean }
         Returns: undefined
       }
       set_task_top: {

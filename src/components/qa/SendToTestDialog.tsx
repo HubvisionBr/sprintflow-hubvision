@@ -75,7 +75,7 @@ export function SendToTestDialog({
     if (!saved) return;
     // "O que foi corrigido" é de cada reprovação: nunca vem da volta anterior.
     setAnswers({ ...saved.brief, fixed: undefined });
-    setMinutes(clockPrefill(saved.clock) || (saved.minutes && !saved.clock?.needs_review ? String(saved.minutes) : ""));
+    setMinutes(clockPrefill(saved.clock) || (saved.minutes ? String(saved.minutes) : ""));
     setTried(false);
   }, [saved]);
 
@@ -151,7 +151,7 @@ export function SendToTestDialog({
             <div className="space-y-1.5 border-t border-border/70 pt-4">
               <Label htmlFor="qa-minutes">Tempo total gasto (minutos)</Label>
               <MinutesInput id="qa-minutes" value={minutes} onChange={setMinutes} />
-              <TaskClockHint clock={saved.clock} onUse={setMinutes} />
+              <TaskClockHint clock={saved.clock} />
               {tried && !(parsed && parsed > 0) && (
                 <p className="text-xs text-destructive">Informe quantos minutos você gastou.</p>
               )}

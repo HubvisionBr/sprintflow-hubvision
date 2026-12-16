@@ -1,21 +1,14 @@
-import { TimerOff } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Pause, Play, TimerOff } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { notifyError } from "@/lib/errors";
+import { setTaskClock, type TaskClock } from "@/lib/task-clock";
 import { formatMinutes } from "@/lib/work-time";
-import type { TaskClock } from "@/lib/task-clock";
 
-/** Embaixo do campo de minutos: de onde veio o número, ou por que ele não veio. */
-export function TaskClockHint({ clock, onUse }: { clock: TaskClock | null | undefined; onUse: (minutes: string) => void }) {
+/** Embaixo do campo de minutos: de onde veio o número. */
+export function TaskClockHint({ clock }: { clock: TaskClock | null | undefined }) {
   if (!clock?.clock) return null;
-  if (clock.needs_review)
-    return (
-      <p className="text-xs text-warning">
-        O relógio marcou {formatMinutes(clock.clock)}, mais que um dia de trabalho. A atividade pode ter ficado esquecida em
-        Fazendo: informe o tempo real ou{" "}
-        <button type="button" className="font-medium underline underline-offset-2" onClick={() => onUse(String(clock.minutes))}>
-          use {formatMinutes(clock.minutes)}
-        </button>
-        .
-      </p>
-    );
   return (
     <p className="text-xs text-muted-foreground">
       Preenchido pelo relógio, só com o tempo dentro do expediente
@@ -34,5 +27,35 @@ export function ClockStoppedBadge() {
       <TimerOff className="h-3 w-3" aria-hidden />
       Relógio parado
     </span>
+  );
+}
+
+/** Pausar ou retomar o relógio de uma atividade da pessoa logada. */
+export function ClockToggle({ taskId, title, running, onChanged }: { taskId: string; title: string; running: boolean; onChanged?: () => void }) {
+  const qc = useQueryClient();
+  const toggle = useMutation({
+    mutationFn: () => setTaskClock(taskId, !running),
+    onSuccess: () => {
+      for (const key of ["task-clock", "my-tasks", "roadmap_items"]) qc.invalidateQueries({ queryKey: [key] });
+      onChanged?.();
+      toast.success(running ? "Relógio pausado" : "Relógio contando", { duration: 1500 });
+    },
+    onError: (err) => notifyError(err),
+  });
+  const Icon = running ? Pause : Play;
+  const label = running ? "Pausar" : "Retomar";
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className={running ? "shrink-0" : "shrink-0 border-warning/40 text-warning hover:text-warning"}
+      disabled={toggle.isPending}
+      onClick={() => toggle.mutate()}
+      aria-label={`${label} o relógio de ${title}`}
+    >
+      <Icon className="h-3.5 w-3.5" aria-hidden />
+      {label}
+    </Button>
   );
 }

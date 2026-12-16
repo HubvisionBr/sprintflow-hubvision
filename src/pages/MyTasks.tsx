@@ -37,8 +37,7 @@ import { TopBadge } from "@/components/TopBadge";
 import { planOf } from "@/lib/plan-origin";
 import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays } from "@/lib/task-key";
-import { isClockStopped } from "@/lib/task-clock";
-import { ClockStoppedBadge } from "@/components/TaskClockHint";
+import { ClockToggle } from "@/components/TaskClockHint";
 import { formatMinutes } from "@/lib/work-time";
 import { planningLabel } from "@/lib/planning";
 import { fetchInbox, inboxOrigin, type InboxItem } from "@/lib/inbox";
@@ -586,11 +585,11 @@ function TaskSection({
           done && t.actual_minutes ? formatMinutes(t.actual_minutes) : null,
         ].filter(Boolean);
         return (
-          <li key={t.id}>
+          <li key={t.id} className="flex items-center">
             <button
               type="button"
               onClick={() => onOpen(t)}
-              className="flex w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
+              className="flex w-full min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-none"
             >
               <div className="min-w-0 flex-1">
                 <p className="flex min-w-0 items-center gap-2">
@@ -610,7 +609,6 @@ function TaskSection({
                   </p>
                 )}
               </div>
-              {isClockStopped(t) && <ClockStoppedBadge />}
               {stale && (
                 <span
                   className="hidden shrink-0 items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground sm:inline-flex"
@@ -631,6 +629,12 @@ function TaskSection({
                 </span>
               )}
             </button>
+            {/* undefined = banco ainda sem o relógio. */}
+            {t.status === "in_progress" && t.clock_started_at !== undefined && (
+              <div className="shrink-0 pr-4">
+                <ClockToggle taskId={t.id} title={t.title} running={!!t.clock_started_at} />
+              </div>
+            )}
           </li>
         );
       }}

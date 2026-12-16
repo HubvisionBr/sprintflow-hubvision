@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { SendToTestDialog } from "@/components/qa/SendToTestDialog";
+import { ClockToggle } from "@/components/TaskClockHint";
 import { clockPrefill, isClockStopped, type TaskClock } from "@/lib/task-clock";
 
 const db = vi.hoisted(() => ({ rpc: vi.fn(), row: {} as Record<string, unknown> }));
@@ -17,8 +18,7 @@ const clock = (c: Partial<TaskClock>): TaskClock => ({
   running_since: "2026-12-16T11:00:00Z",
   clock: 60,
   minutes: 60,
-  needs_review: false,
-  can_resume: false,
+  can_control: true,
   measured: false,
   ...c,
 });
@@ -52,17 +52,6 @@ describe("concluir com o relógio", () => {
     fireEvent.change(field, { target: { value: "25" } });
     fireEvent.click(done);
     expect(onConfirm).toHaveBeenCalledWith(25);
-  });
-
-  it("esquecida em Fazendo não preenche, mas oferece o valor", async () => {
-    db.rpc.mockResolvedValue({ data: clock({ clock: 900, minutes: 900, needs_review: true }), error: null });
-    const { onConfirm, field, done } = complete();
-    const use = await screen.findByRole("button", { name: "use 15h" });
-    expect(field).toHaveValue("");
-    expect(done).toBeDisabled();
-    fireEvent.click(use);
-    fireEvent.click(done);
-    expect(onConfirm).toHaveBeenCalledWith(900);
   });
 
   it("banco sem o relógio continua pedindo os minutos", async () => {
@@ -109,4 +98,16 @@ it("preenchimento e selo de relógio parado", () => {
   expect(isClockStopped({ status: "in_progress", clock_started_at: null })).toBe(true);
   expect(isClockStopped({ status: "in_progress" })).toBe(false);
   expect(isClockStopped({ status: "backlog", clock_started_at: null })).toBe(false);
+});
+
+describe("pausar e retomar", () => {
+  it.each([
+    [true, "Pausar", false],
+    [false, "Retomar", true],
+  ])("contando = %s mostra %s", async (running, label, run) => {
+    db.rpc.mockResolvedValue({ data: null, error: null });
+    wrap(<ClockToggle taskId="t1" title="Tela" running={running} />);
+    fireEvent.click(screen.getByRole("button", { name: `${label} o relógio de Tela` }));
+    await waitFor(() => expect(db.rpc).toHaveBeenCalledWith("set_task_clock", { _item_id: "t1", _run: run }));
+  });
 });

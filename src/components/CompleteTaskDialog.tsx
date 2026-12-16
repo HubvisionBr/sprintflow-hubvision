@@ -79,7 +79,7 @@ export function CompleteTaskDialog({
             onChange={setTyped}
             onEnter={handleConfirm}
           />
-          <TaskClockHint clock={clock} onUse={setTyped} />
+          <TaskClockHint clock={clock} />
         </div>
 
         <DialogFooter>
