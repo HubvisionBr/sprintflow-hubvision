@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { LayoutGrid, List, Plus, Search, SlidersHorizontal, X } from "lucide-react";
@@ -68,6 +68,7 @@ export default function ManagerPage() {
   const [openItem, setOpenItem] = useState<ManagerItem | null>(null);
   const [requesting, setRequesting] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const filterRef = useRef<HTMLElement>(null);
   const today = toIsoDate(new Date());
 
   const sprints = useQuery({
@@ -103,10 +104,11 @@ export default function ManagerPage() {
   if (!accessPending && !access) return <Navigate to="/dashboard" replace />;
 
   const set = (patch: Partial<ManagerFilters>) => setFilters((f) => ({ ...f, ...patch }));
-  const showList = () => {
+  const show = (target: RefObject<HTMLElement>) => {
     setView("list");
-    requestAnimationFrame(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => target.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
+  const showList = () => show(listRef);
   const error = sprints.error ?? detail.error;
   const loading = accessPending || sprints.isPending || (!!selected && !sprint);
   // As abas e os cards já mostram o que está ligado; aqui só o que fica escondido.
@@ -180,124 +182,125 @@ export default function ManagerPage() {
                 today={today}
                 onDay={(day) => {
                   setFilters({ ...NO_FILTERS, day });
-                  showList();
+                  show(filterRef);
                 }}
                 onAdded={(added) => {
                   setFilters({ ...NO_FILTERS, scope: "unplanned", added });
-                  showList();
+                  show(filterRef);
                 }}
                 onUnplanned={() => {
                   setFilters({ ...NO_FILTERS, scope: "unplanned" });
-                  showList();
+                  show(filterRef);
                 }}
               />
 
-              <StatusCards
-                items={scoped}
-                selected={filters.bucket}
-                onSelect={(bucket) => {
-                  set({ bucket });
-                  if (bucket === "all") setView("list");
-                  else showList();
-                }}
-              />
+              {/* O filtro vem antes dos números porque muda todos eles: os cards, a lista e os projetos. */}
+              <section ref={filterRef} aria-label="Atividades por situação" className="scroll-mt-20 space-y-4">
+                <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-center lg:justify-between">
+                  <div className="flex gap-2">
+                    <div className="relative min-w-0 flex-1 sm:w-64">
+                      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                      <Input
+                        className="pl-9"
+                        placeholder="Buscar atividade"
+                        aria-label="Buscar atividade"
+                        value={filters.search}
+                        onChange={(e) => set({ search: e.target.value })}
+                      />
+                    </div>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" className="shrink-0">
+                          <SlidersHorizontal className="mr-1.5 h-4 w-4" aria-hidden /> Filtros
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent align="end" className="space-y-4">
+                        <FilterSelect
+                          label="Projeto"
+                          all="Todos os projetos"
+                          value={filters.projectId}
+                          options={projects}
+                          onChange={(projectId) => set({ projectId })}
+                        />
+                        <FilterSelect
+                          label="Pessoa"
+                          all="Todas as pessoas"
+                          value={filters.personId}
+                          options={people}
+                          onChange={(personId) => set({ personId })}
+                        />
+                        {(scopeCount.before > 0 || filters.scope === "before") && (
+                          <FilterSwitch
+                            id="manager-before"
+                            label={`Só as de antes do planning (${scopeCount.before})`}
+                            checked={filters.scope === "before"}
+                            onChange={(on) => set({ scope: on ? "before" : "all", added: null })}
+                          />
+                        )}
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                  <div role="group" aria-label="Planejadas ou não" className="flex rounded-lg bg-secondary p-1 sm:inline-flex">
+                    {SCOPES.map((s) => (
+                      <button
+                        key={s.value}
+                        type="button"
+                        aria-pressed={filters.scope === s.value}
+                        onClick={() => set({ scope: s.value, added: null })}
+                        className={cn(
+                          "flex-auto whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 sm:text-sm",
+                          filters.scope === s.value ? "bg-card font-semibold text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {s.label} <span className="tabular-nums">{scopeCount[s.value]}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {chips.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {chips.map((c) => (
+                      <Chip key={c.label} label={c.label} onClear={() => set(c.off)} />
+                    ))}
+                    <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setFilters(NO_FILTERS)}>
+                      Limpar filtros
+                    </Button>
+                  </div>
+                )}
+
+                <StatusCards
+                  items={scoped}
+                  selected={filters.bucket}
+                  onSelect={(bucket) => {
+                    set({ bucket });
+                    if (bucket === "all") setView("list");
+                    else showList();
+                  }}
+                />
+              </section>
 
               <HoursCard sprint={sprint} />
 
               <Card ref={listRef} className="scroll-mt-20 overflow-hidden">
-                <div className="space-y-4 border-b p-4 sm:p-6">
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                    <h2 className="flex-1 text-lg font-semibold">Atividades</h2>
-                    <Tabs
-                      value={view}
-                      onValueChange={(v) => {
-                        set({ bucket: "all" });
-                        setView(v as "list" | "projects");
-                      }}
-                    >
-                      <TabsList>
-                        <TabsTrigger value="list">
-                          <List className="mr-1.5 h-4 w-4" aria-hidden /> Lista
-                        </TabsTrigger>
-                        <TabsTrigger value="projects">
-                          <LayoutGrid className="mr-1.5 h-4 w-4" aria-hidden /> Por projeto
-                        </TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                  </div>
-
-                  <div className="flex flex-col gap-3 lg:flex-row-reverse lg:items-center lg:justify-between">
-                    <div className="flex gap-2">
-                      <div className="relative min-w-0 flex-1 sm:w-64">
-                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                        <Input
-                          className="pl-9"
-                          placeholder="Buscar atividade"
-                          aria-label="Buscar atividade"
-                          value={filters.search}
-                          onChange={(e) => set({ search: e.target.value })}
-                        />
-                      </div>
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <Button variant="outline" className="shrink-0">
-                            <SlidersHorizontal className="mr-1.5 h-4 w-4" aria-hidden /> Filtros
-                          </Button>
-                        </PopoverTrigger>
-                        <PopoverContent align="end" className="space-y-4">
-                          <FilterSelect
-                            label="Projeto"
-                            all="Todos os projetos"
-                            value={filters.projectId}
-                            options={projects}
-                            onChange={(projectId) => set({ projectId })}
-                          />
-                          <FilterSelect
-                            label="Pessoa"
-                            all="Todas as pessoas"
-                            value={filters.personId}
-                            options={people}
-                            onChange={(personId) => set({ personId })}
-                          />
-                          {(scopeCount.before > 0 || filters.scope === "before") && (
-                            <FilterSwitch
-                              id="manager-before"
-                              label={`Só as de antes do planning (${scopeCount.before})`}
-                              checked={filters.scope === "before"}
-                              onChange={(on) => set({ scope: on ? "before" : "all", added: null })}
-                            />
-                          )}
-                        </PopoverContent>
-                      </Popover>
-                    </div>
-                    <div role="group" aria-label="Planejadas ou não" className="flex rounded-lg bg-secondary p-1 sm:inline-flex">
-                      {SCOPES.map((s) => (
-                        <button
-                          key={s.value}
-                          type="button"
-                          aria-pressed={filters.scope === s.value}
-                          onClick={() => set({ scope: s.value, added: null })}
-                          className={cn(
-                            "flex-auto whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4 sm:text-sm",
-                            filters.scope === s.value ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground"
-                          )}
-                        >
-                          {s.label} <span className="tabular-nums">{scopeCount[s.value]}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {chips.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {chips.map((c) => (
-                        <Chip key={c.label} label={c.label} onClear={() => set(c.off)} />
-                      ))}
-                      <Button variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setFilters(NO_FILTERS)}>
-                        Limpar filtros
-                      </Button>
-                    </div>
-                  )}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b p-4 sm:px-6">
+                  <h2 className="flex-1 text-lg font-semibold">Atividades</h2>
+                  <Tabs
+                    value={view}
+                    onValueChange={(v) => {
+                      set({ bucket: "all" });
+                      setView(v as "list" | "projects");
+                    }}
+                  >
+                    <TabsList>
+                      <TabsTrigger value="list">
+                        <List className="mr-1.5 h-4 w-4" aria-hidden /> Lista
+                      </TabsTrigger>
+                      <TabsTrigger value="projects">
+                        <LayoutGrid className="mr-1.5 h-4 w-4" aria-hidden /> Por projeto
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
                 </div>
 
                 {shown.length === 0 ? (
