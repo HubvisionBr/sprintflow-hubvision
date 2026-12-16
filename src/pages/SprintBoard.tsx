@@ -86,6 +86,7 @@ import {
 import { useProfileIndex, useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import { staleDays, taskKey } from "@/lib/task-key";
+import { isClockStopped } from "@/lib/task-clock";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { LiveTrophyRace } from "@/components/LiveTrophyRace";
@@ -512,6 +513,7 @@ export default function SprintBoard() {
       blockedBy: blocker?.title,
       keyLabel: taskKey(project?.task_prefix, item.task_number),
       staleDays: staleDays(item.status, item.status_changed_at),
+      clockStopped: isClockStopped(item),
       impediment:
         item.status === "blocked" && impediment
           ? {
@@ -848,6 +850,7 @@ export default function SprintBoard() {
       {/* Exige minutos gastos ao concluir a tarefa */}
       <CompleteTaskDialog
         open={!!pendingComplete}
+        taskId={pendingComplete?.id}
         taskTitle={pendingComplete?.title ?? ""}
         loading={handleStatusChange.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}

@@ -19,6 +19,7 @@ export type MyTask = {
   updated_at: string;
   task_number?: number | null;
   status_changed_at?: string | null;
+  clock_started_at?: string | null;
   completed_at?: string | null;
   actual_minutes?: number | null;
   kind?: string | null;

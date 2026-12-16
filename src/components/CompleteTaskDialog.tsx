@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -10,36 +11,53 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { MinutesInput } from "@/components/MinutesInput";
+import { TaskClockHint } from "@/components/TaskClockHint";
+import { clockPrefill, fetchTaskClock } from "@/lib/task-clock";
 import { parseMinutesInput } from "@/lib/work-time";
 
 interface CompleteTaskDialogProps {
   open: boolean;
+  taskId: string | null | undefined;
   taskTitle: string;
   loading?: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Minutos inteiros gastos na tarefa (> 0). */
-  onConfirm: (actualMinutes: number) => void;
+  /** Minutos inteiros (> 0), ou undefined quando a pessoa aceitou o relógio: aí o banco preenche. */
+  onConfirm: (actualMinutes: number | undefined) => void;
 }
 
 export function CompleteTaskDialog({
   open,
+  taskId,
   taskTitle,
   loading,
   onOpenChange,
   onConfirm,
 }: CompleteTaskDialogProps) {
-  const [minutes, setMinutes] = useState("");
-
-  useEffect(() => {
-    if (open) setMinutes("");
-  }, [open]);
+  // null = a pessoa ainda não mexeu: vale o relógio.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setTyped(null);
+  }
+  // Se o relógio falhar, a pessoa informa os minutos como sempre.
+  const { data: clock } = useQuery({
+    queryKey: ["task-clock", taskId, "complete"],
+    queryFn: () => fetchTaskClock(taskId!),
+    enabled: open && !!taskId,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const prefill = clockPrefill(clock);
+  const minutes = typed ?? prefill;
 
   const parsed = parseMinutesInput(minutes);
   const isValid = parsed != null && parsed > 0;
 
   const handleConfirm = () => {
     if (!isValid) return;
-    onConfirm(parsed);
+    onConfirm(prefill && minutes === prefill ? undefined : parsed);
   };
 
   return (
@@ -48,7 +66,7 @@ export function CompleteTaskDialog({
         <DialogHeader>
           <DialogTitle>Concluir tarefa</DialogTitle>
           <DialogDescription>
-            Informe quantos minutos foram gastos em &quot;{taskTitle}&quot; para movê-la para Concluído.
+            {prefill ? "Confira" : "Informe"} quantos minutos foram gastos em &quot;{taskTitle}&quot; para movê-la para Concluído.
           </DialogDescription>
         </DialogHeader>
 
@@ -58,9 +76,10 @@ export function CompleteTaskDialog({
             id="actual-minutes"
             autoFocus
             value={minutes}
-            onChange={setMinutes}
+            onChange={setTyped}
             onEnter={handleConfirm}
           />
+          <TaskClockHint clock={clock} onUse={setTyped} />
         </div>
 
         <DialogFooter>

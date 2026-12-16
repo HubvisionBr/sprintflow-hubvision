@@ -37,6 +37,8 @@ import { TopBadge } from "@/components/TopBadge";
 import { planOf } from "@/lib/plan-origin";
 import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays } from "@/lib/task-key";
+import { isClockStopped } from "@/lib/task-clock";
+import { ClockStoppedBadge } from "@/components/TaskClockHint";
 import { formatMinutes } from "@/lib/work-time";
 import { planningLabel } from "@/lib/planning";
 import { fetchInbox, inboxOrigin, type InboxItem } from "@/lib/inbox";
@@ -608,6 +610,7 @@ function TaskSection({
                   </p>
                 )}
               </div>
+              {isClockStopped(t) && <ClockStoppedBadge />}
               {stale && (
                 <span
                   className="hidden shrink-0 items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground sm:inline-flex"

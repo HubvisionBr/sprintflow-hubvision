@@ -535,6 +535,7 @@ export default function BugsPage() {
 
       <CompleteTaskDialog
         open={!!pendingComplete}
+        taskId={pendingComplete?.id}
         taskTitle={pendingComplete?.title ?? ""}
         loading={changeStatus.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}

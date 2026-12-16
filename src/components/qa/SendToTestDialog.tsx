@@ -15,9 +15,12 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { QA_ANSWER_MIN, isAnswered, qaQuestions, readQaBrief, type QaBrief } from "@/lib/qa-brief";
+import { TaskClockHint } from "@/components/TaskClockHint";
+import { clockPrefill, fetchTaskClock } from "@/lib/task-clock";
 import { parseMinutesInput } from "@/lib/work-time";
 
-export type TestPatch = { status: "testing"; actual_minutes: number; qa_brief: QaBrief };
+/** Sem actual_minutes, a pessoa aceitou o relógio e o banco preenche. */
+export type TestPatch = { status: "testing"; actual_minutes?: number; qa_brief: QaBrief };
 
 /**
  * Enviar para teste: o dev responde 4 perguntas e confirma o tempo gasto. Se a atividade já
@@ -49,14 +52,21 @@ export function SendToTestDialog({
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     queryFn: async () => {
-      if (!task!.id) return { brief: {}, minutes: task!.minutes ?? null, rejected: false, reason: null };
-      const { data, error } = await supabase.from("roadmap_items").select("*").eq("id", task!.id).single();
+      if (!task!.id) return { brief: {}, minutes: task!.minutes ?? null, rejected: false, reason: null, clock: null };
+      const [{ data, error }, clock] = await Promise.all([
+        supabase.from("roadmap_items").select("*").eq("id", task!.id).single(),
+        // Se o relógio falhar, a pessoa informa os minutos como sempre.
+        fetchTaskClock(task!.id).catch(() => null),
+      ]);
       if (error) throw error;
+      // Tempo digitado na tela anterior e ainda não gravado vale mais que o relógio.
+      const typed = task!.minutes != null && task!.minutes !== data.actual_minutes;
       return {
         brief: readQaBrief(data.qa_brief),
         minutes: task!.minutes ?? data.actual_minutes ?? null,
         rejected: (data.qa_reject_count ?? 0) > 0,
         reason: data.qa_last_reject_reason,
+        clock: typed ? null : clock,
       };
     },
   });
@@ -65,7 +75,7 @@ export function SendToTestDialog({
     if (!saved) return;
     // "O que foi corrigido" é de cada reprovação: nunca vem da volta anterior.
     setAnswers({ ...saved.brief, fixed: undefined });
-    setMinutes(saved.minutes ? String(saved.minutes) : "");
+    setMinutes(clockPrefill(saved.clock) || (saved.minutes && !saved.clock?.needs_review ? String(saved.minutes) : ""));
     setTried(false);
   }, [saved]);
 
@@ -82,7 +92,8 @@ export function SendToTestDialog({
     }
     const qa_brief: QaBrief = {};
     for (const q of questions) qa_brief[q.key] = answers[q.key]!.trim();
-    onConfirm({ status: "testing", actual_minutes: parsed, qa_brief });
+    const fromClock = clockPrefill(saved?.clock);
+    onConfirm({ status: "testing", ...(fromClock && minutes === fromClock ? {} : { actual_minutes: parsed }), qa_brief });
   };
 
   return (
@@ -140,6 +151,7 @@ export function SendToTestDialog({
             <div className="space-y-1.5 border-t border-border/70 pt-4">
               <Label htmlFor="qa-minutes">Tempo total gasto (minutos)</Label>
               <MinutesInput id="qa-minutes" value={minutes} onChange={setMinutes} />
+              <TaskClockHint clock={saved.clock} onUse={setMinutes} />
               {tried && !(parsed && parsed > 0) && (
                 <p className="text-xs text-destructive">Informe quantos minutos você gastou.</p>
               )}

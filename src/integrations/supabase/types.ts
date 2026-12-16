@@ -519,6 +519,9 @@ export type Database = {
           plan_set_by: string | null
           plan_set_at: string | null
           is_top: boolean
+          clock_started_at: string | null
+          clock_user_id: string | null
+          time_measured: boolean
           actual_hours: number | null
           actual_minutes: number | null
           assignee_id: string | null
@@ -566,6 +569,9 @@ export type Database = {
           plan_set_by?: string | null
           plan_set_at?: string | null
           is_top?: boolean
+          clock_started_at?: string | null
+          clock_user_id?: string | null
+          time_measured?: boolean
           actual_hours?: number | null
           actual_minutes?: number | null
           assignee_id?: string | null
@@ -613,6 +619,9 @@ export type Database = {
           plan_set_by?: string | null
           plan_set_at?: string | null
           is_top?: boolean
+          clock_started_at?: string | null
+          clock_user_id?: string | null
+          time_measured?: boolean
           actual_hours?: number | null
           actual_minutes?: number | null
           assignee_id?: string | null
@@ -1842,6 +1851,14 @@ export type Database = {
       }
       set_task_plan_origin: {
         Args: { _item_id: string; _planned: boolean }
+        Returns: undefined
+      }
+      task_clock: {
+        Args: { _item_id: string }
+        Returns: Json
+      }
+      resume_task_clock: {
+        Args: { _item_id: string }
         Returns: undefined
       }
       set_task_top: {

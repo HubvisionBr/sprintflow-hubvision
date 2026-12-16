@@ -525,7 +525,7 @@ export default function ActivityLog() {
   };
 
   const upsertEntry = useMutation({
-    mutationFn: async (data: EntryDraft & { id?: string; qa_brief?: TestPatch["qa_brief"] }) => {
+    mutationFn: async (data: EntryDraft & { id?: string; qa_brief?: TestPatch["qa_brief"]; fromClock?: boolean }) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       if (data.id) {
         const { error } = await supabase
@@ -534,7 +534,8 @@ export default function ActivityLog() {
             title: data.title,
             description: data.description || null,
             status: data.status,
-            actual_minutes: data.actual_minutes,
+            // Aceitou o relógio: quem preenche é o banco.
+            ...(data.fromClock ? {} : { actual_minutes: data.actual_minutes }),
             ...(data.qa_brief ? { qa_brief: data.qa_brief } : {}),
             ...(data.assignee_id ? { assignee_id: data.assignee_id } : {}),
           })
@@ -815,13 +816,14 @@ export default function ActivityLog() {
         onConfirm={(patch) => {
           if (!sendingToTest) return;
           const { id, draft } = sendingToTest;
-          if (draft) upsertEntry.mutate({ id: id ?? undefined, ...draft, ...patch });
+          if (draft) upsertEntry.mutate({ id: id ?? undefined, ...draft, ...patch, actual_minutes: patch.actual_minutes ?? null, fromClock: patch.actual_minutes == null });
           else if (id) changeStatus.mutate({ id, ...patch }, { onSuccess: () => setSendingToTest(null) });
         }}
       />
 
       <CompleteTaskDialog
         open={!!pendingComplete}
+        taskId={pendingComplete?.id}
         taskTitle={pendingComplete?.title ?? ""}
         loading={changeStatus.isPending}
         onOpenChange={(v) => !v && setPendingComplete(null)}

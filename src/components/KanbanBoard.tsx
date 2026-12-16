@@ -3,6 +3,7 @@ import { Ban, ClipboardList, Hourglass, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PlanBadge } from "@/components/PlanBadge";
 import { TopBadge } from "@/components/TopBadge";
+import { ClockStoppedBadge } from "@/components/TaskClockHint";
 import { planOf, type PlanTask } from "@/lib/plan-origin";
 import { BugBadge } from "@/lib/task-constants";
 import { HalfBar, PartialDoneBadge } from "@/components/qa/PartialDoneBadge";
@@ -25,6 +26,8 @@ export interface KanbanItem {
   keyLabel?: string | null;
   /** Dias sem trocar de status (tarefa parada em Fazendo/Testando). */
   staleDays?: number | null;
+  /** Em Fazendo sem o relógio contar (voltou do Teste ou de Impedida). */
+  clockStopped?: boolean;
   /** Tarefa impedida: há quanto tempo ("Impedida há 2 dias"), motivo e justificativa. */
   impediment?: {
     since: string;
@@ -177,7 +180,7 @@ export function KanbanBoard({
                     )}
                   >
                     <div className="pr-7">
-                      {(partial || item.top || (item.plan && (planOf(item.plan) || item.plan.manager_ask)) || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.impediment) && (
+                      {(partial || item.top || (item.plan && (planOf(item.plan) || item.plan.manager_ask)) || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.clockStopped || item.impediment) && (
                         <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                           {item.keyLabel && (
                             <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
@@ -217,6 +220,7 @@ export function KanbanBoard({
                               <span className="truncate">{item.impediment.since}</span>
                             </span>
                           )}
+                          {item.clockStopped && <ClockStoppedBadge />}
                           {item.staleDays && (
                             <span
                               title={`Sem trocar de status há ${item.staleDays} dias`}

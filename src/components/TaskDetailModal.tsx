@@ -59,10 +59,12 @@ import {
   GitBranch,
   RotateCcw,
   Timer,
+  TimerOff,
   ArrowRightLeft,
 } from "lucide-react";
 import { branchName, taskKey } from "@/lib/task-key";
-import { workedMinutes } from "@/lib/work-time";
+import { formatMinutes, workedMinutes } from "@/lib/work-time";
+import { fetchTaskClock, resumeTaskClock } from "@/lib/task-clock";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -389,6 +391,26 @@ export function TaskDetailModal({
       if (error) throw error;
     },
     onSuccess: () => saved(),
+    onError: (err) => notifyError(err),
+  });
+
+  // O relógio do tempo gasto: conta em Fazendo e se atualiza a cada minuto com a janela aberta.
+  const { data: clock } = useQuery({
+    queryKey: ["task-clock", task?.id, task?.status],
+    queryFn: () => fetchTaskClock(task!.id),
+    enabled: !!task?.id && open && task.status === "in_progress",
+    staleTime: 0,
+    refetchInterval: 60_000,
+  });
+  const resumeMutation = useMutation({
+    mutationFn: () => resumeTaskClock(task!.id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["task-clock", task?.id] });
+      qc.invalidateQueries({ queryKey: ["my-tasks"] });
+      qc.invalidateQueries({ queryKey });
+      onUpdated?.();
+      toast.success("Relógio contando");
+    },
     onError: (err) => notifyError(err),
   });
 
@@ -979,6 +1001,22 @@ export function TaskDetailModal({
                   </DetailRow>
                 )}
 
+                {task.status === "in_progress" && clock && (
+                  <DetailRow icon={clock.running_since ? Timer : TimerOff} label="Relógio">
+                    <div className="flex flex-wrap items-center gap-2 text-[15px]">
+                      <span>
+                        {clock.running_since ? "Contando" : "Parado"}
+                        {clock.minutes > 0 && ` · ${formatMinutes(clock.minutes)}`}
+                      </span>
+                      {clock.can_resume && (
+                        <Button size="sm" variant="outline" disabled={resumeMutation.isPending} onClick={() => resumeMutation.mutate()}>
+                          {clock.minutes > 0 ? "Retomar" : "Começar a contar"}
+                        </Button>
+                      )}
+                    </div>
+                  </DetailRow>
+                )}
+
                 {!!meta?.carry_over_count && (
                   <DetailRow icon={RotateCcw} label="Sobrou">
                     <span className="text-[15px]">
@@ -1068,6 +1106,7 @@ export function TaskDetailModal({
 
       <CompleteTaskDialog
         open={completeDialogOpen}
+        taskId={task.id}
         taskTitle={task.title}
         loading={patchMutation.isPending}
         onOpenChange={setCompleteDialogOpen}
