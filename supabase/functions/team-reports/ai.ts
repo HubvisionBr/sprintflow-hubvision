@@ -38,18 +38,30 @@ async function loadConfig(admin: SupabaseClient): Promise<AiConfig> {
   return { provider, model, baseUrl: same ? s.transcribe_base_url : s.plan_base_url, apiKey };
 }
 
+/** Esperas antes de tentar de novo quando a IA está sobrecarregada (erro 5xx ou limite). */
+const RETRY_WAITS_MS = [2_000, 5_000];
+
 async function post(url: string, headers: Record<string, string>, body: unknown) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (res.ok) return await res.json();
-  console.error("team-reports ia", res.status, (await res.text().catch(() => "")).slice(0, 300));
-  if (res.status === 401 || res.status === 403) throw new AiError("A IA recusou a chave. Confira a Configuração da IA.");
-  if (res.status === 429) throw new AiError("A IA pediu para esperar (limite de uso). Tente de novo em alguns minutos.");
-  throw new AiError(`A IA respondeu com erro (${res.status}). Tente de novo.`);
+  // Um prazo só para todas as tentativas.
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+      signal,
+    });
+    if (res.ok) return await res.json();
+    console.error("team-reports ia", res.status, (await res.text().catch(() => "")).slice(0, 300));
+    if (res.status === 401 || res.status === 403) throw new AiError("A IA recusou a chave. Confira a Configuração da IA.");
+    if ((res.status >= 500 || res.status === 429) && attempt < RETRY_WAITS_MS.length) {
+      await new Promise((r) => setTimeout(r, RETRY_WAITS_MS[attempt]));
+      continue;
+    }
+    if (res.status === 429) throw new AiError("A IA pediu para esperar (limite de uso). Tente de novo em alguns minutos.");
+    if (res.status >= 500) throw new AiError("A IA está sobrecarregada agora. Tente de novo em alguns minutos.");
+    throw new AiError(`A IA respondeu com erro (${res.status}). Tente de novo.`);
+  }
 }
 
 async function ask(cfg: AiConfig, prompt: string, schema: unknown, question: string): Promise<string> {
