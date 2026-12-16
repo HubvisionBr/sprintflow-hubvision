@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { countWorkDays, planningLabel } from "@/lib/planning";
 import { toIsoDate } from "@/lib/dates";
-import type { PlanOrigin } from "@/lib/plan-origin";
+import { isMissingFunction, type PlanOrigin } from "@/lib/plan-origin";
 import { fold } from "@/lib/transcript";
 import { taskKey } from "@/lib/task-key";
 import { DEFAULT_CAPACITY, datesBetween, isoWeekdayOf, rangeCapacityMinutes } from "@/lib/work-capacity";
@@ -38,6 +38,8 @@ export type ManagerItem = {
   assignee_avatar_url: string | null;
   estimated_minutes: number | null;
   actual_minutes: number | null;
+  /** true = veio do relógio; false ou ausente = informado. */
+  time_measured?: boolean;
   completed_at: string | null;
   status_changed_at: string | null;
   due_date: string | null;
@@ -348,4 +350,56 @@ export function sprintHours(s: ManagerSprint) {
     doneWithoutTime: done.filter((i) => !i.actual_minutes).length,
     done: done.length,
   };
+}
+
+/** O dia de uma pessoa. Medido (relógio) e informado nunca se somam na tela. */
+export type ManagerHour = {
+  user_id: string;
+  name: string;
+  avatar_url: string | null;
+  date: string;
+  measured: number;
+  informed: number;
+  done: number;
+};
+
+/** null = banco ainda sem as horas por pessoa. */
+export async function fetchManagerHours(id: string): Promise<ManagerHour[] | null> {
+  const { data, error } = await supabase.rpc("manager_hours", { _planning_id: id });
+  if (error) {
+    if (isMissingFunction(error)) return null;
+    throw error;
+  }
+  return (data as unknown as ManagerHour[] | null) ?? [];
+}
+
+export type HourCell = { measured: number; informed: number; done: number; over: boolean };
+export type HourRow = { id: string; name: string; avatar_url: string | null; days: Record<string, HourCell>; total: HourCell };
+
+/** Pessoas nas linhas, dias nas colunas (os úteis até hoje e os outros em que houve algo). */
+export function hoursByPerson(rows: ManagerHour[], s: Pick<ManagerSprint, "week_start" | "week_end" | "days_off_dates" | "people">, today: string) {
+  const worked = new Set(rows.map((r) => r.date));
+  const days = datesBetween(s.week_start, s.week_end).filter(
+    (d) => worked.has(d) || (d <= today && isoWeekdayOf(d) <= 5 && !s.days_off_dates.includes(d))
+  );
+  const empty = (): HourCell => ({ measured: 0, informed: 0, done: 0, over: false });
+  const add = (c: HourCell, r: ManagerHour) => {
+    c.measured += r.measured;
+    c.informed += r.informed;
+    c.done += r.done;
+  };
+  const people = new Map<string, HourRow>();
+  const team: HourRow = { id: "team", name: "Time", avatar_url: null, days: {}, total: empty() };
+  for (const r of rows) {
+    const p = people.get(r.user_id) ?? { id: r.user_id, name: r.name, avatar_url: r.avatar_url, days: {}, total: empty() };
+    people.set(r.user_id, p);
+    const limit = s.people.find((x) => x.id === r.user_id)?.work_minutes_per_day ?? DEFAULT_CAPACITY.work_minutes_per_day;
+    for (const row of [p, team]) {
+      add((row.days[r.date] ??= empty()), r);
+      add(row.total, r);
+    }
+    // Mais que a jornada em um dia: quase sempre é tempo informado errado ou lançado de uma vez.
+    if (r.measured + r.informed > limit) p.days[r.date].over = p.total.over = true;
+  }
+  return { days, team, people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR")) };
 }

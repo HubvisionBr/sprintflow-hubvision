@@ -1833,6 +1833,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      manager_hours: {
+        Args: { _planning_id: string }
+        Returns: Json
+      }
       manager_sprint: {
         Args: { _planning_id: string }
         Returns: Json
