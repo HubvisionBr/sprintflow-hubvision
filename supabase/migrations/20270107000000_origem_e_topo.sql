@@ -89,7 +89,10 @@ BEGIN
      WHERE w.sprint_id = r.sprint_id AND NOT r.added_after_sprint_start AND w.status <> 'preparing';
     UPDATE public.roadmap_items r SET plan_origin = 'planned', planning_id = w.id
       FROM public.weekly_plannings w JOIN public.sprints s ON s.id = w.sprint_id
-     WHERE r.plan_origin IS NULL AND s.start_snapshot -> 'task_ids' ? r.id::text;
+     WHERE r.plan_origin IS NULL AND s.start_snapshot -> 'task_ids' ? r.id::text
+       -- A foto da sprint pode ser posterior ao planning: o que nasceu ou entrou depois não conta.
+       AND r.created_at <= w.finalized_at
+       AND NOT (r.sprint_id IS NOT DISTINCT FROM w.sprint_id AND r.added_after_sprint_start);
     UPDATE public.roadmap_items r SET plan_origin = 'unplanned'
       FROM public.weekly_plannings w
      WHERE r.plan_origin IS NULL AND r.created_at > w.finalized_at

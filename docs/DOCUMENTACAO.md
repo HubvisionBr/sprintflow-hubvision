@@ -932,7 +932,7 @@ O Playwright está configurado (`playwright.config.ts`, no padrão do Lovable), 
 
 ### Anexo — em andamento
 
-- **Selos planejada e não planejada** (migration `20270107000000_origem_e_topo.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). **Ainda não aplicada em produção**; sem ela o site segue normal e os selos não aparecem (o Gestor continua com as regras antigas). Testada em banco local com todas as migrations do projeto (55 casos).
+- **Selos planejada e não planejada** (migration `20270107000000_origem_e_topo.sql`, rollback em `supabase/rollbacks/`; nenhuma função para republicar). **Aplicada em produção em 16/12/2026**, com um acerto no mesmo dia: a foto da Sprint 1 (`start_snapshot`) é de 14/12 e tinha 7 atividades criadas depois do planning, que voltaram a *não planejadas*; a regra no arquivo já está corrigida. Falta o site. Testada em banco local com todas as migrations do projeto (55 casos).
   - **Banco decide.** `roadmap_items.plan_origin` (`planned`, `unplanned` ou NULL = já existia), `planning_id`, `plan_set_by` e `plan_set_at`, escritos pelo gatilho `zz_track_plan_origin_trg`; gravar direto não tem efeito. O Admin corrige por `set_task_plan_origin`. Em `inbox_items`, só as funções do planning marcam `source = 'planning'` (`guard_inbox_origin`).
   - **`move_inbox_item_to_project`** leva a origem, o planning e a data em que o item nasceu.
   - **Gestor.** `manager_inbox` passa a contar o Backlog sem projeto: a porcentagem da Sprint 1 cai (em 16/12/2026, de 23 de 38 para 23 de 63). `manager_scope` devolve `sprint`, `unplanned` ou `before`. Na tela: filtro *Antes do planning*, contagem em cada filtro e a linha **Novas**, com quantas não planejadas nasceram em cada dia (clicar filtra).

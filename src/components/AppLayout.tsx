@@ -188,10 +188,12 @@ export function AppLayout({
   return (
     <div className="app-root flex h-screen flex-col overflow-hidden">
       {/* A rolagem acontece aqui dentro, não na janela: assim a barra de rolagem fica
-          por cima do fundo da página, sem a faixa lisa que o navegador reserva para ela. */}
+          por cima do fundo da página, sem a faixa lisa que o navegador reserva para ela.
+          "relative" prende aqui o que é absoluto (textos só para leitor de tela): solto, ele
+          esticava a janela e aparecia uma segunda barra de rolagem. */}
       <div
         className={cn(
-          "app-scroll flex min-h-0 flex-1 flex-col",
+          "app-scroll relative flex min-h-0 flex-1 flex-col",
           fullHeight ? "overflow-hidden" : "overflow-y-auto"
         )}
       >
