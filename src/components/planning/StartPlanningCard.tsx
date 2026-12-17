@@ -7,6 +7,8 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { DatePicker } from "@/components/DatePicker";
 import { DaysOffPicker } from "@/components/planning/DaysOffPicker";
+import { ParticipantsPicker } from "@/components/planning/ParticipantsPicker";
+import { useProfiles } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import {
   MAX_PLANNING_DAYS,
@@ -15,7 +17,10 @@ import {
   findOverlap,
   planningLabel,
   planningLength,
+  setPlanningParticipants,
   startPlanning,
+  suggestedParticipants,
+  supportsParticipants,
   toggleDate,
   upcomingWeeks,
   type Planning,
@@ -61,8 +66,20 @@ export function StartPlanningCard({ plannings }: { plannings: Planning[] }) {
   const invalid = !week || !end || backwards || tooLong || !!overlap;
   const offInRange = daysOff.filter((d) => d >= week && d <= end);
 
+  // Participantes: já vem com os do planning anterior. Sem a migration, o passo não aparece.
+  const { data: profiles = [] } = useProfiles();
+  const withPeople = supportsParticipants(plannings[0]);
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const suggested = useMemo(() => suggestedParticipants(plannings, profiles, week || undefined), [plannings, profiles, week]);
+  const people = chosen ?? suggested;
+
   const start = useMutation({
-    mutationFn: () => startPlanning(week, end, offInRange),
+    mutationFn: async () => {
+      const id = await startPlanning(week, end, offInRange);
+      if (!withPeople) return;
+      // O planning já existe: se só os participantes falharem, avisa e dá para escolher na tela dele.
+      await setPlanningParticipants(id, people).catch((e) => notifyError(e, "O planning começou, mas os participantes não foram gravados. Escolha de novo."));
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["plannings"] });
       toast.success("Planning iniciado. Agora monte as atividades da semana.");
@@ -156,8 +173,22 @@ export function StartPlanningCard({ plannings }: { plannings: Planning[] }) {
         </div>
       )}
 
+      {withPeople && !invalid && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">
+            Participantes <span className="font-normal text-muted-foreground">(as atividades vão só para eles)</span>
+          </p>
+          <ParticipantsPicker
+            profiles={profiles}
+            period={{ week_start: week, week_end: end, days_off_dates: offInRange }}
+            value={people}
+            onChange={setChosen}
+          />
+        </div>
+      )}
+
       <div className="flex justify-end">
-        <Button onClick={() => start.mutate()} disabled={invalid || start.isPending}>
+        <Button onClick={() => start.mutate()} disabled={invalid || (withPeople && !people.length) || start.isPending}>
           <PlayCircle className="mr-1.5 h-4 w-4" />
           {start.isPending ? "Iniciando..." : "Iniciar planning"}
         </Button>

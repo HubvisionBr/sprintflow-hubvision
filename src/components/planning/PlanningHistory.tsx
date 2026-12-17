@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarRange } from "lucide-react";
+import { CalendarRange, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { History } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,12 +8,14 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SprintDetailDialog } from "@/components/sprints/SprintDetailDialog";
 import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
+import { ParticipantsDialog } from "@/components/planning/ParticipantsDialog";
 import { EditPlanningDatesDialog } from "@/components/planning/EditPlanningDatesDialog";
 import {
   PLANNING_STATUS_CLASS,
   PLANNING_STATUS_LABEL,
   fetchPlanningStats,
   planningLabel,
+  supportsParticipants,
   type Planning,
 } from "@/lib/planning";
 import { fetchTeamSprint, type TeamSprint } from "@/lib/team-sprints";
@@ -25,6 +27,7 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
   const sprintIds = done.map((p) => p.sprint_id).filter(Boolean) as string[];
   const [detail, setDetail] = useState<TeamSprint | null>(null);
   const [editing, setEditing] = useState<Planning | null>(null);
+  const [people, setPeople] = useState<Planning | null>(null);
 
   const { data: stats = new Map() } = useQuery({
     queryKey: ["planning-stats", sprintIds.join(",")],
@@ -92,6 +95,17 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
                       >
                         <CalendarRange className="mr-1 h-3.5 w-3.5" /> Datas
                       </Button>
+                      {p.status === "active" && supportsParticipants(p) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => setPeople(p)}
+                          aria-label={`Participantes do planning ${planningLabel(p.week_start, p.week_end)}`}
+                        >
+                          <Users className="mr-1 h-3.5 w-3.5" /> Participantes{p.participants?.length ? ` (${p.participants.length})` : ""}
+                        </Button>
+                      )}
                       <PlanningPdfButton planning={p} size="sm" variant="ghost" label="Ata" />
                       {p.sprint_id && (
                         <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => openSprint(p.sprint_id!)}>
@@ -108,6 +122,7 @@ export function PlanningHistory({ plannings }: { plannings: Planning[] }) {
       )}
       <SprintDetailDialog sprint={detail} onOpenChange={(v) => !v && setDetail(null)} />
       <EditPlanningDatesDialog planning={editing} plannings={plannings} open={!!editing} onOpenChange={(v) => !v && setEditing(null)} />
+      <ParticipantsDialog planning={people} plannings={plannings} open={!!people} onOpenChange={(v) => !v && setPeople(null)} />
     </Card>
   );
 }

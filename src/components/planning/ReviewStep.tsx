@@ -52,13 +52,11 @@ export function ReviewStep({
   );
   const unassigned = included.filter((d) => !d.assignee_id);
 
-  // Pessoas ativas da plataforma que ficaram sem nada na semana.
+  // Pessoas do planning que ficaram sem nada na semana.
   const idle = useMemo(() => {
     const busy = new Set(loads.map((l) => l.userId));
-    return [...data.profileIndex.values()]
-      .filter((p) => !busy.has(p.id) && (p as { is_active?: boolean }).is_active !== false)
-      .sort((a, b) => profileLabel(a).localeCompare(profileLabel(b), "pt-BR"));
-  }, [loads, data.profileIndex]);
+    return data.people.filter((p) => !busy.has(p.id));
+  }, [loads, data.people]);
 
   if (!included.length) {
     return (

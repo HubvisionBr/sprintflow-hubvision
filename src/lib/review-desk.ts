@@ -31,7 +31,7 @@ export const NO_PROJECT_KEY = "none";
  * Grupos na ordem da pauta da reunião; depois os projetos fora da pauta (por nome); por
  * último "Projeto a definir". Dentro do grupo, o que tem pendência vem primeiro.
  */
-export function groupDrafts<T extends DeskDraft>(drafts: T[], agenda: string[], projectName: Map<string, string>): DeskGroup<T>[] {
+export function groupDrafts<T extends DeskDraft>(drafts: T[], agenda: string[], projectName: Map<string, string>, participants?: Set<string> | null): DeskGroup<T>[] {
   const by = new Map<string, T[]>();
   for (const d of drafts) {
     const key = d.project_id ?? NO_PROJECT_KEY;
@@ -42,7 +42,7 @@ export function groupDrafts<T extends DeskDraft>(drafts: T[], agenda: string[], 
     const projectId = key === NO_PROJECT_KEY ? null : key;
     const at = projectId ? agenda.indexOf(projectId) : -1;
     const sorted = list
-      .map((d, i) => ({ d, i, p: draftIssues(d).length > 0 }))
+      .map((d, i) => ({ d, i, p: draftIssues(d, undefined, participants).length > 0 }))
       .sort((a, b) => Number(b.p) - Number(a.p) || a.i - b.i)
       .map((x) => x.d);
     groups.push({
@@ -53,7 +53,7 @@ export function groupDrafts<T extends DeskDraft>(drafts: T[], agenda: string[], 
       drafts: sorted,
       minutes: sorted.reduce((s, d) => s + (isIncluded(d) ? d.estimated_minutes ?? 0 : 0), 0),
       withoutEstimate: sorted.filter((d) => isIncluded(d) && d.estimated_minutes == null).length,
-      pending: sorted.filter((d) => draftIssues(d).length > 0).length,
+      pending: sorted.filter((d) => draftIssues(d, undefined, participants).length > 0).length,
     });
   }
   const rank = (g: DeskGroup<T>) => (g.projectId == null ? 2 : g.position != null ? 0 : 1);

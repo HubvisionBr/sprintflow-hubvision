@@ -17,7 +17,7 @@ export type LoadInfo = { minutes: number; available: number; tone: LoadTone };
 const hours = (m: number) => (m ? formatMinutes(m) : "0h");
 
 /**
- * Escolher o responsável: qualquer pessoa ativa, com a carga da semana ao lado do nome.
+ * Escolher o responsável: só quem participa do planning, com a carga da semana ao lado do nome.
  * Com um projeto só em jogo, quem é do projeto aparece primeiro.
  */
 export function PersonPicker({
@@ -42,11 +42,9 @@ export function PersonPicker({
   const [open, setOpen] = useState(false);
   const { members, others } = useMemo(() => {
     const inProject = projectId ? data.membersByProject.get(projectId) ?? new Set<string>() : new Set<string>();
-    const people = [...data.profileIndex.values()]
-      .filter((p) => (p as { is_active?: boolean }).is_active !== false)
-      .sort((a, b) => profileLabel(a).localeCompare(profileLabel(b), "pt-BR"));
+    const people = data.people;
     return { members: people.filter((p) => inProject.has(p.id)), others: people.filter((p) => !inProject.has(p.id)) };
-  }, [projectId, data.membersByProject, data.profileIndex]);
+  }, [projectId, data.membersByProject, data.people]);
 
   const pick = (id: string | null) => {
     setOpen(false);

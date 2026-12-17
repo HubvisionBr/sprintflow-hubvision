@@ -326,6 +326,11 @@ export function matchProject(name: string, projects: Project[]) {
 }
 
 /** Pessoa pelo nome falado: nome completo, apelido do e-mail ou primeiro nome (se único). */
+/** Quem a IA pode sugerir: pessoas ativas e, se houver escolha, só os participantes do planning. */
+export function planningPeople<T extends { id: string; is_active?: boolean | null }>(profiles: T[], participants?: string[] | null) {
+  return profiles.filter((p) => p.is_active !== false && (!participants?.length || participants.includes(p.id)));
+}
+
 export function matchPerson(name: string, people: Person[]) {
   const q = fold(name);
   if (!q) return null;

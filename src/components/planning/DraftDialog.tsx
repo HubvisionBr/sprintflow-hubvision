@@ -64,17 +64,17 @@ export function DraftDialog({
     setTaskType(draft?.task_type ?? NONE);
   }, [open, draft, defaultAssignee]);
 
-  // Responsável: qualquer pessoa ativa da plataforma. Quem é do projeto aparece primeiro;
+  // Responsável: só quem participa do planning. Quem é do projeto aparece primeiro;
   // quem não é entra na equipe do projeto ao finalizar o planning.
   const { members, others } = useMemo(() => {
     const inProject = projectId !== NONE ? data.membersByProject.get(projectId) ?? new Set<string>() : new Set<string>();
-    const people = [...data.profileIndex.values()]
-      .filter((p) => (p as { is_active?: boolean }).is_active !== false)
-      .sort((a, b) => profileLabel(a).localeCompare(profileLabel(b), "pt-BR"));
+    const people = data.people;
     return { members: people.filter((p) => inProject.has(p.id)), others: people.filter((p) => !inProject.has(p.id)) };
-  }, [projectId, data.membersByProject, data.profileIndex]);
+  }, [projectId, data.membersByProject, data.people]);
 
-  const assigneeOutside = assigneeId !== NONE && projectId !== NONE && !members.some((m) => m.id === assigneeId);
+  // Responsável que saiu do planning: aparece para dar para trocar.
+  const notParticipant = assigneeId !== NONE && !data.people.some((p) => p.id === assigneeId);
+  const assigneeOutside = !notParticipant && assigneeId !== NONE && projectId !== NONE && !members.some((m) => m.id === assigneeId);
   const minutes = estimate.trim() ? parseMinutesInput(estimate) : null;
   const estimateInvalid = estimate.trim() !== "" && minutes == null;
   const canSave = title.trim().length >= 2 && !estimateInvalid;
@@ -196,6 +196,11 @@ export function DraftDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={NONE}>A definir</SelectItem>
+                  {notParticipant && (
+                    <SelectItem value={assigneeId} disabled>
+                      {profileLabel(data.profileIndex.get(assigneeId))}
+                    </SelectItem>
+                  )}
                   {members.length > 0 && (
                     <SelectGroup>
                       <SelectLabel className="text-xs text-muted-foreground">Do projeto</SelectLabel>
@@ -220,6 +225,7 @@ export function DraftDialog({
                   )}
                 </SelectContent>
               </Select>
+              {notParticipant && <p className="text-xs text-warning">Não participa deste planning. Escolha outra pessoa ou inclua nos participantes.</p>}
               {assigneeOutside && (
                 <p className="text-xs text-info">
                   {profileLabel(data.profileIndex.get(assigneeId))} não participa de {projectLabel}: entra no projeto ao finalizar o planning.

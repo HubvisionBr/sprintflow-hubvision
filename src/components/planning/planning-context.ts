@@ -14,6 +14,10 @@ export type PlanningData = {
   plannableProjects: PlanningProject[];
   membersByProject: Map<string, Set<string>>;
   profileIndex: Map<string, Profile>;
+  /** Quem participa do planning; null = ninguém escolheu ainda e vale o time todo. */
+  participants: Set<string> | null;
+  /** Quem pode receber atividade: os participantes (ou todas as pessoas ativas), por nome. */
+  people: Profile[];
   capacities: Map<string, WorkCapacity>;
   adjustments: CapacityAdjustment[];
 };

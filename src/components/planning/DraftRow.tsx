@@ -26,7 +26,7 @@ export function DraftRow({
   /** Confirmar sugestão da IA (aparece só nas que estão a revisar). */
   onConfirm?: (d: PlanningDraft) => void;
 }) {
-  const issues = draftIssues(draft);
+  const issues = draftIssues(draft, undefined, data.participants);
   const joins = joinsProject(draft, data.membersByProject);
   const person = draft.assignee_id ? data.profileIndex.get(draft.assignee_id) : null;
   const project = draft.project_id ? data.projectName.get(draft.project_id) : null;
