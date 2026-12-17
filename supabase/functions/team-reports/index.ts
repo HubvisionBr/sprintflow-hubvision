@@ -387,7 +387,7 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
   });
   const owner = (it: Item) => it.assignee_id ?? it.user_id;
 
-  // Em teste a tarefa está com o QA: não é "parada" de quem fez; vai para "Aguardando QA".
+  // Em teste a tarefa está com o QA: não é "parada" de quem fez; vai para "Em teste (QA)".
   const doing = openAll
     .filter((it) => it.status === "in_progress")
     .map((it) => ({ it, confirm: confirmReason(it, it.sprint_id ? sprintEnds.get(it.sprint_id) : null, now) }));
@@ -414,7 +414,7 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
     })),
     awaitingQa: awaitingQa.map((it) => ({
       ...toTask(it, owner(it)),
-      qa_days: daysSince(it.qa_entered_at ?? it.status_changed_at, now),
+      qa_since: it.qa_entered_at ?? it.status_changed_at,
     })),
   });
 

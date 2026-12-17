@@ -221,6 +221,15 @@ export function daysSince(iso: string | null | undefined, now: Date) {
   return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / DAY_MS));
 }
 
+/** Há quanto tempo: "agora", "45 min", "3 h", "1 dia", "29 dias" (igual à tela Teste). */
+export function elapsed(iso: string, now: Date) {
+  const min = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000));
+  if (min < 1) return "agora";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `${h} h` : plural(Math.floor(h / 24), "dia", "dias");
+}
+
 // ------------------------------------------------------------
 // Formatação
 // ------------------------------------------------------------
@@ -257,8 +266,8 @@ export type DailyTask = {
   /** Tarefa impedida: há quantos dias e o motivo ("Dependo de outra pessoa"). */
   blocked_days?: number | null;
   blocked_reason?: string | null;
-  /** Em "Testando": há quantos dias está na fila do QA (desde qa_entered_at). */
-  qa_days?: number | null;
+  /** Em "Testando": desde quando está em teste (qa_entered_at). */
+  qa_since?: string | null;
 };
 
 /** A partir de quantos dias sem trocar de status uma tarefa em andamento é "parada". */
@@ -294,8 +303,8 @@ export type DailyPlanning = { label: string; total: number; done: number; inProg
 
 export type DailyPerson = { name: string; done: number; hours: number; open: number; overdue: number };
 
-/** Quantas tarefas aparecem antes de virar "+N tarefas". Concluídas e em andamento saem todas. */
-export const DAILY_LIMITS = { overdue: 4, blocked: 4, qa: 6 };
+/** Quantas tarefas aparecem antes de virar "+N tarefas". Concluídas, em andamento e em teste saem todas. */
+export const DAILY_LIMITS = { overdue: 4, blocked: 4 };
 
 /** Motivos de impedimento (iguais aos de src/lib/impediments.ts). */
 export const IMPEDIMENT_LABELS: Record<string, string> = {
@@ -334,7 +343,7 @@ export const shortTime = (hours: number) => {
  * Resumo para o WhatsApp (*negrito*, _itálico_): visão geral no topo e, por pessoa, tudo o
  * que concluiu no período e o que está em andamento agora, por projeto e com o título de cada
  * atividade (as "a confirmar" só na contagem), mais o que está impedido ou atrasado (listas cortadas em DAILY_LIMITS). As
- * tarefas em "Testando" estão com o QA: vão numa seção à parte ("Aguardando QA"), não como
+ * tarefas em "Testando" estão com o QA: vão numa seção à parte ("Em teste (QA)"), com o tempo de cada uma, não como
  * paradas de quem fez. Sem emojis.
  */
 export function formatDailyText(input: {
@@ -443,7 +452,7 @@ export function formatDailyText(input: {
     lines.push(`${plural(blocked.length, "impedida", "impedidas")}`);
   }
   if (awaitingQa.length) {
-    lines.push(`${awaitingQa.length} aguardando QA`);
+    lines.push(`${awaitingQa.length} em teste (QA)`);
   }
 
   const list = (title: string, items: DailyTask[], max: number, tail: (t: DailyTask) => string = () => "") => {
@@ -503,13 +512,12 @@ export function formatDailyText(input: {
   }
 
   if (awaitingQa.length) {
-    // As mais antigas na fila primeiro.
-    const qa = [...awaitingQa].sort((a, b) => (b.qa_days ?? 0) - (a.qa_days ?? 0));
-    lines.push("", `*Aguardando QA* · ${awaitingQa.length}`);
-    list("", qa, DAILY_LIMITS.qa, (t) => {
-      const age =
-        t.qa_days == null ? "" : t.qa_days === 0 ? "entrou hoje" : `há ${plural(t.qa_days, "dia", "dias")}`;
-      return [t.person, age].filter(Boolean).join(", ");
+    // As que esperam há mais tempo primeiro.
+    const qa = [...awaitingQa].sort((a, b) => (a.qa_since ?? "9").localeCompare(b.qa_since ?? "9"));
+    lines.push("", `*Em teste (QA)* · ${awaitingQa.length}`);
+    byProject("", qa, (t) => {
+      const time = t.qa_since ? elapsed(t.qa_since, input.now) : "";
+      return [t.person, time && (time === "agora" ? "entrou agora" : `em teste há ${time}`)].filter(Boolean).join(", ");
     });
   }
 

@@ -246,22 +246,24 @@ describe("resumo diário: QA e responsável inativo", () => {
   const p = dailyPeriod(now, [1, 2, 3, 4, 5]);
   const base = { now, periodStart: p.start, periodEnd: p.end };
 
-  it("em teste vai para 'Aguardando QA' (com a idade na fila), não como parada de quem fez", () => {
+  it("em teste vai para 'Em teste (QA)', com todas e o tempo de cada uma, não como parada de quem fez", () => {
     const { text, people } = formatDailyText({
       ...base,
       done: [],
       open: [task({ title: "Fazendo" })],
       overdue: [],
       awaitingQa: [
-        task({ title: "Nova no QA", status: "testing", qa_days: 0 }),
-        task({ title: "Antiga no QA", person: "Dev Dois", status: "testing", qa_days: 5 }),
+        task({ title: "Nova no QA", status: "testing", qa_since: new Date(now.getTime() - 3 * 3600_000).toISOString() }),
+        ...Array.from({ length: 8 }, (_, i) => task({ title: `Fila ${i}`, project: "Portal", status: "testing", qa_since: now.toISOString() })),
+        task({ title: "Antiga no QA", person: "Dev Dois", status: "testing", qa_since: new Date(now.getTime() - 5 * 86400_000).toISOString() }),
       ],
     });
     expect(text).toContain("1 em andamento");
-    expect(text).toContain("2 aguardando QA");
+    expect(text).toContain("10 em teste (QA)");
     expect(text).toContain(
-      "*Aguardando QA* · 2\n• Hora Point — Antiga no QA (Dev Dois, há 5 dias)\n• Hora Point — Nova no QA (Dev Um, entrou hoje)"
+      "*Em teste (QA)* · 10\n_Hora Point_\n• Antiga no QA (Dev Dois, em teste há 5 dias)\n• Nova no QA (Dev Um, em teste há 3 h)\n_Portal_\n• Fila 0 (Dev Um, entrou agora)"
     );
+    expect(text).toContain("Fila 7");
     expect(text).not.toContain("parada");
     // Quem só tem tarefa no QA não ganha seção própria.
     expect(people.map((x) => x.name)).toEqual(["Dev Um"]);
