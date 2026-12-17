@@ -221,6 +221,15 @@ export function daysSince(iso: string | null | undefined, now: Date) {
   return Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / DAY_MS));
 }
 
+/** Há quanto tempo: "agora", "45 min", "3 h", "1 dia", "29 dias" (igual à tela Teste). */
+export function elapsed(iso: string, now: Date) {
+  const min = Math.max(0, Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000));
+  if (min < 1) return "agora";
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `${h} h` : plural(Math.floor(h / 24), "dia", "dias");
+}
+
 // ------------------------------------------------------------
 // Formatação
 // ------------------------------------------------------------
@@ -252,13 +261,13 @@ export type DailyTask = {
   hours?: number | null;
   status?: string;
   due_date?: string | null;
-  /** Dias sem trocar de status (só Fazendo/Testando, a partir de STALE_AFTER_DAYS). */
-  stale_days?: number | null;
+  /** Só nas "a confirmar": sprint vencida ou parada há STALE_AFTER_DAYS dias ou mais. */
+  confirm?: "expired" | "stale";
   /** Tarefa impedida: há quantos dias e o motivo ("Dependo de outra pessoa"). */
   blocked_days?: number | null;
   blocked_reason?: string | null;
-  /** Em "Testando": há quantos dias está na fila do QA (desde qa_entered_at). */
-  qa_days?: number | null;
+  /** Em "Testando": desde quando está em teste (qa_entered_at). */
+  qa_since?: string | null;
 };
 
 /** A partir de quantos dias sem trocar de status uma tarefa em andamento é "parada". */
@@ -271,10 +280,31 @@ export function staleDays(status: string, statusChangedAt: string | null | undef
   return days >= STALE_AFTER_DAYS ? days : null;
 }
 
+/** Projeto no ar: sem status conta como ativo; concluído e suspenso saem do resumo diário. */
+export const isActiveProject = (p: { status?: string | null } | undefined | null) => (p?.status ?? "active") === "active";
+
+/**
+ * Está em Fazendo, mas pode não estar mais sendo feita: a sprint já venceu ("expired") ou a
+ * atividade não muda de situação há STALE_AFTER_DAYS dias ("stale"). Sai de "Em andamento" e
+ * vira só uma contagem por pessoa. `sprintEnd` é o último dia da sprint (AAAA-MM-DD).
+ */
+export function confirmReason(
+  it: { status: string; status_changed_at?: string | null },
+  sprintEnd: string | null | undefined,
+  now: Date
+): "expired" | "stale" | null {
+  if (it.status !== "in_progress") return null;
+  if (sprintEnd && sprintEnd.slice(0, 10) < isoDay(now)) return "expired";
+  return staleDays(it.status, it.status_changed_at, now) ? "stale" : null;
+}
+
+/** Andamento do planning atual: só as planejadas, com a mesma conta da tela do Gestor. */
+export type DailyPlanning = { label: string; total: number; done: number; inProgress: number; testing: number; blocked: number };
+
 export type DailyPerson = { name: string; done: number; hours: number; open: number; overdue: number };
 
-/** Quantas tarefas aparecem antes de virar "+N tarefas". Concluídas e em andamento saem todas. */
-export const DAILY_LIMITS = { overdue: 4, blocked: 4, qa: 6 };
+/** Quantas tarefas aparecem antes de virar "+N tarefas". Concluídas, em andamento e em teste saem todas. */
+export const DAILY_LIMITS = { overdue: 4, blocked: 4 };
 
 /** Motivos de impedimento (iguais aos de src/lib/impediments.ts). */
 export const IMPEDIMENT_LABELS: Record<string, string> = {
@@ -312,8 +342,8 @@ export const shortTime = (hours: number) => {
 /**
  * Resumo para o WhatsApp (*negrito*, _itálico_): visão geral no topo e, por pessoa, tudo o
  * que concluiu no período e o que está em andamento agora, por projeto e com o título de cada
- * atividade, mais o que está impedido ou atrasado (listas cortadas em DAILY_LIMITS). As
- * tarefas em "Testando" estão com o QA: vão numa seção à parte ("Aguardando QA"), não como
+ * atividade (as "a confirmar" só na contagem), mais o que está impedido ou atrasado (listas cortadas em DAILY_LIMITS). As
+ * tarefas em "Testando" estão com o QA: vão numa seção à parte ("Em teste (QA)"), com o tempo de cada uma, não como
  * paradas de quem fez. Sem emojis.
  */
 export function formatDailyText(input: {
@@ -325,8 +355,12 @@ export function formatDailyText(input: {
   /** Concluídas fora do expediente desde o resumo anterior: citadas à parte, sem somar. */
   outside?: { tasks: DailyTask[]; since: Date };
   done: DailyTask[];
-  /** Em andamento (Fazendo). */
+  /** Planning atual; null quando não há nenhum em andamento. */
+  planning?: DailyPlanning | null;
+  /** Em andamento (Fazendo), sem as "a confirmar". */
   open: DailyTask[];
+  /** Em Fazendo, mas de sprint vencida ou paradas: só a quantidade por pessoa. */
+  toConfirm?: DailyTask[];
   overdue: DailyTask[];
   /** Tarefas na coluna Impedida (só entram no texto; não mudam os números enviados). */
   blocked?: DailyTask[];
@@ -334,17 +368,25 @@ export function formatDailyText(input: {
   awaitingQa?: DailyTask[];
 }) {
   const { done, open, overdue } = input;
+  const toConfirm = input.toConfirm ?? [];
   const blocked = input.blocked ?? [];
   const awaitingQa = input.awaitingQa ?? [];
   const totalHours = done.reduce((s, t) => s + Number(t.hours ?? 0), 0);
 
   const people = new Map<
     string,
-    DailyPerson & { lists: { done: DailyTask[]; open: DailyTask[]; overdue: DailyTask[]; blocked: DailyTask[] } }
+    DailyPerson & { lists: Record<"done" | "open" | "toConfirm" | "overdue" | "blocked", DailyTask[]> }
   >();
   const row = (name: string) => {
     if (!people.has(name)) {
-      people.set(name, { name, done: 0, hours: 0, open: 0, overdue: 0, lists: { done: [], open: [], overdue: [], blocked: [] } });
+      people.set(name, {
+        name,
+        done: 0,
+        hours: 0,
+        open: 0,
+        overdue: 0,
+        lists: { done: [], open: [], toConfirm: [], overdue: [], blocked: [] },
+      });
     }
     return people.get(name)!;
   };
@@ -359,6 +401,7 @@ export function formatDailyText(input: {
     r.open++;
     r.lists.open.push(t);
   }
+  for (const t of toConfirm) row(t.person).lists.toConfirm.push(t);
   for (const t of overdue) {
     const r = row(t.person);
     r.overdue++;
@@ -371,6 +414,7 @@ export function formatDailyText(input: {
       b.done - a.done ||
       b.open - a.open ||
       b.overdue - a.overdue ||
+      b.lists.toConfirm.length - a.lists.toConfirm.length ||
       a.name.localeCompare(b.name)
   );
 
@@ -378,6 +422,17 @@ export function formatDailyText(input: {
   const day = input.periodStart;
   lines.push(`*RESUMO DIÁRIO · ${fmtDate(day)} (${WEEKDAYS_FULL[local(day).weekday]})*`);
   lines.push(`Concluídas das ${fmtClock(day)} às ${fmtClock(input.periodEnd)}${input.closed === false ? " (parcial)" : ""}`);
+  const plan = input.planning;
+  if (plan?.total) {
+    const todo = plan.total - plan.done - plan.inProgress - plan.testing - plan.blocked;
+    const parts = [`${plan.inProgress} em andamento`];
+    if (plan.testing) parts.push(`${plan.testing} em teste`);
+    if (plan.blocked) parts.push(plural(plan.blocked, "impedida", "impedidas"));
+    parts.push(`${todo} a fazer`);
+    lines.push("", `*Planning · ${plan.label}*`);
+    lines.push(`${plan.done} de ${plural(plan.total, "concluída", "concluídas")} (${Math.round((plan.done / plan.total) * 100)}%)`);
+    lines.push(parts.join(" · "));
+  }
   lines.push("");
   lines.push("*Visão geral*");
   lines.push(
@@ -390,15 +445,14 @@ export function formatDailyText(input: {
       `Fora do horário, desde ${fmtDate(input.outside.since)} às ${fmtClock(input.outside.since)}: ${plural(outside.length, "concluída", "concluídas")} (à parte, não somadas)`
     );
   }
-  const stale = open.filter((t) => t.stale_days);
-  if (stale.length) {
-    lines.push(`${plural(stale.length, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias sem mudar de status`);
+  if (toConfirm.length) {
+    lines.push(`${toConfirm.length} a confirmar (sprint vencida ou ${STALE_AFTER_DAYS}+ dias sem mudar de situação)`);
   }
   if (blocked.length) {
     lines.push(`${plural(blocked.length, "impedida", "impedidas")}`);
   }
   if (awaitingQa.length) {
-    lines.push(`${awaitingQa.length} aguardando QA`);
+    lines.push(`${awaitingQa.length} em teste (QA)`);
   }
 
   const list = (title: string, items: DailyTask[], max: number, tail: (t: DailyTask) => string = () => "") => {
@@ -413,7 +467,7 @@ export function formatDailyText(input: {
   };
 
   /** Lista completa, com o nome do projeto uma vez só. */
-  const byProject = (title: string, items: DailyTask[], tail: (t: DailyTask) => string) => {
+  const byProject = (title: string, items: DailyTask[], tail: (t: DailyTask) => string = () => "") => {
     if (!items.length) return;
     if (title) lines.push(title);
     for (const [project, tasks] of groupBy(items, (t) => t.project)) {
@@ -436,9 +490,17 @@ export function formatDailyText(input: {
       const since = t.blocked_days ? `há ${plural(t.blocked_days, "dia", "dias")}` : "desde hoje";
       return t.blocked_reason ? `${since}: ${t.blocked_reason}` : since;
     });
-    // Paradas primeiro.
-    const openSorted = [...p.lists.open].sort((a, b) => (b.stale_days ?? 0) - (a.stale_days ?? 0));
-    byProject("Em andamento:", openSorted, (t) => (t.stale_days ? `parada há ${t.stale_days} dias` : ""));
+    byProject("Em andamento:", p.lists.open);
+    const confirm = p.lists.toConfirm;
+    if (confirm.length) {
+      const expired = confirm.filter((t) => t.confirm === "expired").length;
+      const stale = confirm.length - expired;
+      const why = [
+        expired ? `${expired} de sprint vencida` : "",
+        stale ? `${plural(stale, "parada", "paradas")} há ${STALE_AFTER_DAYS}+ dias` : "",
+      ].filter(Boolean);
+      lines.push(`A confirmar: ${plural(confirm.length, "atividade", "atividades")} (${why.join(", ")})`);
+    }
     list(p.lists.overdue.length > 1 ? "Atrasadas:" : "Atrasada:", p.lists.overdue, DAILY_LIMITS.overdue, (t) =>
       t.due_date ? `venceu ${fmtDate(new Date(t.due_date))}` : ""
     );
@@ -450,13 +512,12 @@ export function formatDailyText(input: {
   }
 
   if (awaitingQa.length) {
-    // As mais antigas na fila primeiro.
-    const qa = [...awaitingQa].sort((a, b) => (b.qa_days ?? 0) - (a.qa_days ?? 0));
-    lines.push("", `*Aguardando QA* · ${awaitingQa.length}`);
-    list("", qa, DAILY_LIMITS.qa, (t) => {
-      const age =
-        t.qa_days == null ? "" : t.qa_days === 0 ? "entrou hoje" : `há ${plural(t.qa_days, "dia", "dias")}`;
-      return [t.person, age].filter(Boolean).join(", ");
+    // As que esperam há mais tempo primeiro.
+    const qa = [...awaitingQa].sort((a, b) => (a.qa_since ?? "9").localeCompare(b.qa_since ?? "9"));
+    lines.push("", `*Em teste (QA)* · ${awaitingQa.length}`);
+    byProject("", qa, (t) => {
+      const time = t.qa_since ? elapsed(t.qa_since, input.now) : "";
+      return [t.person, time && (time === "agora" ? "entrou agora" : `em teste há ${time}`)].filter(Boolean).join(", ");
     });
   }
 

@@ -3,12 +3,14 @@ import {
   DAILY_LIMITS,
   INACTIVE_PERSON,
   activeProfileLabel,
+  confirmReason,
   creditUserId,
   dailyPeriod,
   dailyWindow,
   fetchAllPages,
   fmtRange,
   formatDailyText,
+  isActiveProject,
   isOverdueForReport,
   normalizeWhatsapp,
   type DailyTask,
@@ -244,22 +246,24 @@ describe("resumo diário: QA e responsável inativo", () => {
   const p = dailyPeriod(now, [1, 2, 3, 4, 5]);
   const base = { now, periodStart: p.start, periodEnd: p.end };
 
-  it("em teste vai para 'Aguardando QA' (com a idade na fila), não como parada de quem fez", () => {
+  it("em teste vai para 'Em teste (QA)', com todas e o tempo de cada uma, não como parada de quem fez", () => {
     const { text, people } = formatDailyText({
       ...base,
       done: [],
       open: [task({ title: "Fazendo" })],
       overdue: [],
       awaitingQa: [
-        task({ title: "Nova no QA", status: "testing", qa_days: 0 }),
-        task({ title: "Antiga no QA", person: "Dev Dois", status: "testing", qa_days: 5 }),
+        task({ title: "Nova no QA", status: "testing", qa_since: new Date(now.getTime() - 3 * 3600_000).toISOString() }),
+        ...Array.from({ length: 8 }, (_, i) => task({ title: `Fila ${i}`, project: "Portal", status: "testing", qa_since: now.toISOString() })),
+        task({ title: "Antiga no QA", person: "Dev Dois", status: "testing", qa_since: new Date(now.getTime() - 5 * 86400_000).toISOString() }),
       ],
     });
     expect(text).toContain("1 em andamento");
-    expect(text).toContain("2 aguardando QA");
+    expect(text).toContain("10 em teste (QA)");
     expect(text).toContain(
-      "*Aguardando QA* · 2\n• Hora Point — Antiga no QA (Dev Dois, há 5 dias)\n• Hora Point — Nova no QA (Dev Um, entrou hoje)"
+      "*Em teste (QA)* · 10\n_Hora Point_\n• Antiga no QA (Dev Dois, em teste há 5 dias)\n• Nova no QA (Dev Um, em teste há 3 h)\n_Portal_\n• Fila 0 (Dev Um, entrou agora)"
     );
+    expect(text).toContain("Fila 7");
     expect(text).not.toContain("parada");
     // Quem só tem tarefa no QA não ganha seção própria.
     expect(people.map((x) => x.name)).toEqual(["Dev Um"]);
@@ -275,6 +279,48 @@ describe("resumo diário: QA e responsável inativo", () => {
     expect(text).toContain("2 concluídas · 1 em andamento");
     expect(text).toContain("Horas das tarefas concluídas: 2h");
     expect(people.map((x) => x.name)).toEqual(["Dev Um", INACTIVE_PERSON]);
+  });
+});
+
+describe("resumo diário: só o que é correto", () => {
+  const p = dailyPeriod(now, [1, 2, 3, 4, 5]);
+  const base = { now, periodStart: p.start, periodEnd: p.end, done: [], overdue: [] };
+  const doing = { status: "in_progress", status_changed_at: "2026-11-03T12:00:00.000Z" };
+
+  it("projeto concluído ou suspenso não é ativo; sem status, é", () => {
+    expect(["active", null, "completed", "suspended"].map((status) => isActiveProject({ status }))).toEqual([true, true, false, false]);
+  });
+
+  it("a confirmar: sprint vencida ou 3 dias sem mudar; o último dia da sprint ainda vale", () => {
+    expect(confirmReason(doing, "2026-11-03", now)).toBe("expired");
+    expect(confirmReason(doing, "2026-11-04", now)).toBeNull();
+    expect(confirmReason(doing, null, now)).toBeNull();
+    expect(confirmReason({ ...doing, status_changed_at: "2026-11-01T11:00:00.000Z" }, "2026-11-30", now)).toBe("stale");
+    expect(confirmReason({ ...doing, status: "testing" }, "2026-11-03", now)).toBeNull();
+  });
+
+  it("a confirmar sai como contagem, mesmo para quem não tem mais nada", () => {
+    const { text, people } = formatDailyText({
+      ...base,
+      open: [task({ title: "De hoje" })],
+      toConfirm: [
+        task({ title: "Velha 1", person: "Dev Dois", confirm: "expired" }),
+        task({ title: "Velha 2", person: "Dev Dois", confirm: "expired" }),
+        task({ title: "Velha 3", person: "Dev Dois", confirm: "stale" }),
+      ],
+    });
+    expect(text).toContain("0 concluídas · 1 em andamento · 0 atrasadas");
+    expect(text).toContain("3 a confirmar (sprint vencida ou 3+ dias sem mudar de situação)");
+    expect(text).toContain("*Dev Dois* · 0 concluídas\nA confirmar: 3 atividades (2 de sprint vencida, 1 parada há 3+ dias)");
+    expect(text).not.toContain("Velha");
+    expect(people.map((x) => [x.name, x.open])).toEqual([["Dev Um", 1], ["Dev Dois", 0]]);
+  });
+
+  it("andamento do planning no topo; sem planning, nada muda", () => {
+    const planning = { label: "Sprint 1 (02/11 a 13/11)", total: 63, done: 29, inProgress: 3, testing: 0, blocked: 1 };
+    const { text } = formatDailyText({ ...base, open: [], planning });
+    expect(text).toContain("*Planning · Sprint 1 (02/11 a 13/11)*\n29 de 63 concluídas (46%)\n3 em andamento · 1 impedida · 30 a fazer\n\n*Visão geral*");
+    expect(formatDailyText({ ...base, open: [], planning: null }).text).not.toContain("Planning");
   });
 });
 

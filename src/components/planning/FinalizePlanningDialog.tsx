@@ -41,7 +41,7 @@ export function FinalizePlanningDialog({
 
   const summary = useMemo(() => {
     const inc = drafts.filter(isIncluded);
-    const pending = inc.filter((d) => draftIssues(d, data.membersByProject).length > 0);
+    const pending = inc.filter((d) => draftIssues(d, data.membersByProject, data.participants).length > 0);
     const projects = new Set(inc.map((d) => d.project_id).filter(Boolean) as string[]);
     const adjustments = new Map(data.adjustments.map((a) => [a.user_id, a.available_minutes]));
     const loads = computeLoads(inc, data.capacities, planning, adjustments);

@@ -36,6 +36,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useGoBack } from "@/hooks/useGoBack";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useClockById } from "@/hooks/useLiveClocks";
 import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { useProfileMap } from "@/hooks/useProfiles";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
@@ -85,6 +86,7 @@ export default function BugsPage() {
   const [person, setPerson] = useState<PersonFilter>("all");
   const { user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
+  const clocks = useClockById();
   const { data: isQa } = useIsQa();
   const [donePeriod, setDonePeriod] = useState<BugPeriod>(DEFAULT_PERIOD);
   const [doneLimit, setDoneLimit] = useState(PAGE);
@@ -226,6 +228,7 @@ export default function BugsPage() {
     return {
       id: b.id,
       title: b.title,
+      clock: b.status === "in_progress" ? clocks.get(b.id) : undefined,
       keyLabel: bugKey(b),
       tag: {
         label: b.project_name,

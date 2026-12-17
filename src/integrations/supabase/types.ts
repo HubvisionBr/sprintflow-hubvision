@@ -895,6 +895,8 @@ export type Database = {
           finalized_by: string | null
           id: string
           notes: string | null
+          /** Ausente enquanto o banco não tem a migration 20270113000000. */
+          participants?: string[] | null
           previous_planning_id: string | null
           sprint_id: string | null
           sprint_number: number | null
@@ -913,6 +915,7 @@ export type Database = {
           finalized_by?: string | null
           id?: string
           notes?: string | null
+          participants?: string[] | null
           previous_planning_id?: string | null
           sprint_id?: string | null
           sprint_number?: number | null
@@ -931,6 +934,7 @@ export type Database = {
           finalized_by?: string | null
           id?: string
           notes?: string | null
+          participants?: string[] | null
           previous_planning_id?: string | null
           sprint_id?: string | null
           sprint_number?: number | null
@@ -1857,6 +1861,10 @@ export type Database = {
         Args: { _item_id: string; _planned: boolean }
         Returns: undefined
       }
+      live_clocks: {
+        Args: { _everyone?: boolean }
+        Returns: Json
+      }
       task_clock: {
         Args: { _item_id: string }
         Returns: Json
@@ -1871,6 +1879,14 @@ export type Database = {
       }
       set_planning_dates: {
         Args: { _planning_id: string; _start: string; _end: string; _adjust_neighbors?: boolean }
+        Returns: Database["public"]["Tables"]["weekly_plannings"]["Row"]
+      }
+      planning_open_work: {
+        Args: { _planning_id: string }
+        Returns: { user_id: string | null; items: number }[]
+      }
+      set_planning_participants: {
+        Args: { _planning_id: string; _user_ids: string[]; _reassign?: Json }
         Returns: Database["public"]["Tables"]["weekly_plannings"]["Row"]
       }
       planning_week_label: {

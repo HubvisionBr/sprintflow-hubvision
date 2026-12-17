@@ -259,6 +259,60 @@ export async function sendDraftsToInbox(draftIds: string[]) {
   return (data as number) ?? 0;
 }
 
+// ------------------------------------------------------------
+// Participantes
+// ------------------------------------------------------------
+
+/** O banco já guarda os participantes? (migration 20270113000000_participantes_do_planning) */
+export const supportsParticipants = (p: Planning | null | undefined) => p?.participants !== undefined;
+
+/** Quem participa do planning; null = ninguém escolheu ainda e vale o time todo. */
+export const participantsOf = (p: Pick<Planning, "participants">) => (p.participants?.length ? new Set(p.participants) : null);
+
+/** Pessoas que podem receber atividade do planning: ativas e, se houver escolha, só os participantes. */
+export function planningPeople<T extends { id: string; is_active?: boolean }>(profiles: Iterable<T>, participants: Set<string> | null) {
+  return [...profiles].filter((p) => p.is_active !== false && (!participants || participants.has(p.id)));
+}
+
+/** Sugestão para um planning novo: os do anterior que têm participantes; sem nenhum, todo mundo ativo. */
+export function suggestedParticipants(plannings: Planning[], profiles: { id: string; is_active?: boolean }[], before?: string) {
+  const active = planningPeople(profiles, null).map((p) => p.id);
+  const last = plannings
+    .filter((p) => p.participants?.length && (!before || p.week_start < before))
+    .sort((a, b) => b.week_start.localeCompare(a.week_start))[0];
+  const ids = active.filter((id) => last?.participants?.includes(id));
+  return ids.length ? ids : active;
+}
+
+/** Horas do planning: a soma das horas de cada participante (jornada x dias úteis, menos folgas). */
+export function participantsMinutes(
+  ids: Iterable<string>,
+  capacities: Map<string, WorkCapacity>,
+  period: PlanningPeriod,
+  adjustments: Map<string, number>
+) {
+  let total = 0;
+  for (const id of ids) total += availableMinutes(id, capacities, period, adjustments).minutes;
+  return total;
+}
+
+/** Atividades em aberto do planning, por pessoa. */
+export async function fetchOpenWork(planningId: string) {
+  const { data, error } = await supabase.rpc("planning_open_work", { _planning_id: planningId });
+  if (error) throw error;
+  return new Map((data ?? []).filter((r) => r.user_id).map((r) => [r.user_id as string, r.items]));
+}
+
+/** Grava quem participa e passa as atividades em aberto de quem saiu (null = deixar a definir). */
+export async function setPlanningParticipants(planningId: string, userIds: string[], reassign: Record<string, string | null> = {}) {
+  const { error } = await supabase.rpc("set_planning_participants", {
+    _planning_id: planningId,
+    _user_ids: userIds,
+    _reassign: reassign,
+  });
+  if (error) throw error;
+}
+
 export async function updatePlanning(id: string, patch: { days_off_dates?: string[]; notes?: string | null; agenda?: string[] }) {
   const { error } = await supabase.from("weekly_plannings").update(patch).eq("id", id);
   if (error) throw error;
@@ -513,6 +567,9 @@ export async function fetchPlanningStats(sprintIds: string[]) {
 // Regras da tela (sem banco: testáveis)
 // ------------------------------------------------------------
 
+/** Responsável que não está entre os participantes do planning. */
+export const OUTSIDE_PLANNING = "Responsável fora do planning";
+
 /** O rascunho entra na semana? (pendência mandada para o backlog não entra) */
 export const isIncluded = (d: Pick<PlanningDraft, "decision">) => d.decision !== "backlog";
 
@@ -522,7 +579,9 @@ export const isIncluded = (d: Pick<PlanningDraft, "decision">) => d.decision !==
  */
 export function draftIssues(
   d: Pick<PlanningDraft, "title" | "project_id" | "assignee_id" | "decision"> & Partial<Pick<PlanningDraft, "source" | "review_status">>,
-  _membersByProject?: Map<string, Set<string>>
+  _membersByProject?: Map<string, Set<string>>,
+  /** Participantes do planning (null = vale o time todo). */
+  participants?: Set<string> | null
 ) {
   if (!isIncluded(d)) return [];
   const issues: string[] = [];
@@ -530,6 +589,7 @@ export function draftIssues(
   if (d.title.trim().length < 2) issues.push("Sem título");
   if (!d.project_id) issues.push("Sem projeto");
   if (!d.assignee_id) issues.push("Sem responsável");
+  else if (participants && !participants.has(d.assignee_id)) issues.push(OUTSIDE_PLANNING);
   return issues;
 }
 
@@ -649,4 +709,4 @@ export const LOAD_TEXT_CLASS: Record<LoadTone, string> = {
 };
 
 /** Chaves de cache do planning. */
-export const PLANNING_QUERY_KEYS = [["plannings"], ["planning-drafts"], ["planning-capacity"], ["planning-stats"]];
+export const PLANNING_QUERY_KEYS = [["plannings"], ["planning-drafts"], ["planning-capacity"], ["planning-open-work"], ["planning-stats"]];

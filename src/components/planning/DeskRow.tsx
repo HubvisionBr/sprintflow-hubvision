@@ -51,7 +51,7 @@ export function DeskRow({
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState(draft.title);
   const [showEvidence, setShowEvidence] = useState(false);
-  const issues = draftIssues(draft).filter((i) => i !== "Sem responsável" && i !== "Sem projeto");
+  const issues = draftIssues(draft, undefined, data.participants).filter((i) => i !== "Sem responsável" && i !== "Sem projeto");
   const joins = joinsProject(draft, data.membersByProject);
   const person = draft.assignee_id ? data.profileIndex.get(draft.assignee_id) : null;
   const project = draft.project_id ? data.projectName.get(draft.project_id) : null;

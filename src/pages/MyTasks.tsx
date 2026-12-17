@@ -37,7 +37,8 @@ import { TopBadge } from "@/components/TopBadge";
 import { planOf } from "@/lib/plan-origin";
 import { BugBadge, priorityColors, priorityLabels, statusBadgeColors, statusLabels } from "@/lib/task-constants";
 import { staleDays } from "@/lib/task-key";
-import { ClockToggle } from "@/components/TaskClockHint";
+import { useClockById } from "@/hooks/useLiveClocks";
+import { ClockBadge, ClockToggle } from "@/components/TaskClockHint";
 import { formatMinutes } from "@/lib/work-time";
 import { planningLabel } from "@/lib/planning";
 import { fetchInbox, inboxOrigin, type InboxItem } from "@/lib/inbox";
@@ -110,7 +111,13 @@ export default function MyTasks() {
       const weekAgo = subDays(new Date(), 7).toISOString();
       // "*": funciona antes e depois das migrations (chave, datas do fluxo e tipo).
       const [openRes, doneRes] = await Promise.all([
-        supabase.from("roadmap_items").select("*").eq("assignee_id", user!.id).neq("status", "done").limit(500),
+        supabase
+          .from("roadmap_items")
+          .select("*")
+          // Sem responsável, o relógio conta para quem criou: em Fazendo, ela aparece aqui também.
+          .or(`assignee_id.eq.${user!.id},and(assignee_id.is.null,user_id.eq.${user!.id},status.eq.in_progress)`)
+          .neq("status", "done")
+          .limit(500),
         supabase
           .from("roadmap_items")
           .select("*")
@@ -561,6 +568,7 @@ function TaskSection({
   collapsible?: boolean;
   done?: boolean;
 }) {
+  const clocks = useClockById();
   return (
     <SectionCard
       title={title}
@@ -631,7 +639,10 @@ function TaskSection({
             </button>
             {/* undefined = banco ainda sem o relógio. */}
             {t.status === "in_progress" && t.clock_started_at !== undefined && (
-              <div className="shrink-0 pr-4">
+              <div className="flex shrink-0 items-center gap-2 pr-4">
+                {clocks.has(t.id) && (
+                  <ClockBadge running={!!t.clock_started_at} minutes={clocks.get(t.id)!.minutes} />
+                )}
                 <ClockToggle taskId={t.id} title={t.title} running={!!t.clock_started_at} />
               </div>
             )}

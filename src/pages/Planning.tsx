@@ -33,6 +33,8 @@ import { PlanningHistory } from "@/components/planning/PlanningHistory";
 import { TranscriptStep } from "@/components/planning/TranscriptStep";
 import { PlanningPdfButton } from "@/components/planning/PlanningPdfButton";
 import { ChangeWeekDialog } from "@/components/planning/ChangeWeekDialog";
+import { ParticipantsDialog } from "@/components/planning/ParticipantsDialog";
+import { UserAvatar } from "@/components/UserAvatar";
 import { EditPlanningDatesDialog } from "@/components/planning/EditPlanningDatesDialog";
 import { DaysOffPicker } from "@/components/planning/DaysOffPicker";
 import { AiSettingsDialog } from "@/components/planning/AiSettingsDialog";
@@ -41,7 +43,7 @@ import { GENERAL_LABEL } from "@/lib/meeting";
 import type { PlanningData, PlanningProject } from "@/components/planning/planning-context";
 import { supabase } from "@/integrations/supabase/client";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
-import { useProfiles, type Profile } from "@/hooks/useProfiles";
+import { profileLabel, useProfiles, type Profile } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import {
   PLANNING_STATUS_CLASS,
@@ -53,6 +55,10 @@ import {
   fetchDrafts,
   fetchPlannings,
   isIncluded,
+  participantsMinutes,
+  participantsOf,
+  planningPeople,
+  supportsParticipants,
   toggleDate,
   updatePlanning,
   planningLabel,
@@ -62,6 +68,7 @@ import {
 } from "@/lib/planning";
 import { DEFAULT_CAPACITY, type WorkCapacity } from "@/lib/work-capacity";
 import { cn } from "@/lib/utils";
+import { formatMinutes } from "@/lib/work-time";
 
 /**
  * Planning semanal (só Admin): monta as atividades da semana, decide as pendências da
@@ -127,6 +134,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
   const [aiOpen, setAiOpen] = useState(false);
   const [changeWeek, setChangeWeek] = useState(false);
   const [editDates, setEditDates] = useState(false);
+  const [editPeople, setEditPeople] = useState(false);
   // Planning que já está acabando (termina antes da próxima semana que dá para planejar).
   const lateWeek = planning.week_end < upcomingWeeks()[0].start;
 
@@ -167,8 +175,11 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
         work_days: p.work_days ?? DEFAULT_CAPACITY.work_days,
       });
     }
+    const participants = participantsOf(planning);
     return {
       planning,
+      participants,
+      people: planningPeople(profiles, participants).sort((a, b) => profileLabel(a).localeCompare(profileLabel(b), "pt-BR")),
       drafts,
       projects,
       projectName: new Map(projects.map((p) => [p.id, p.name])),
@@ -184,10 +195,23 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
   const own = drafts.filter((d) => d.kind !== "carryover");
   const carry = drafts.filter((d) => d.kind === "carryover");
   const included = drafts.filter(isIncluded);
-  const pending = included.filter((d) => draftIssues(d, data.membersByProject).length > 0).length;
+  const pending = included.filter((d) => draftIssues(d, data.membersByProject, data.participants).length > 0).length;
   const people = useMemo(
     () => computeLoads(included, data.capacities, planning, new Map()).length,
     [included, data.capacities, planning]
+  );
+
+  const totalMinutes = useMemo(
+    () =>
+      data.participants
+        ? participantsMinutes(
+            data.people.map((p) => p.id),
+            data.capacities,
+            planning,
+            new Map(adjustments.map((a) => [a.user_id, a.available_minutes]))
+          )
+        : 0,
+    [data, planning, adjustments]
   );
 
   // Ordem da gravação: os projetos da pauta e, no fim, os Assuntos gerais.
@@ -266,6 +290,29 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
           </div>
         </div>
 
+        {supportsParticipants(planning) && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-4">
+            <span className="text-sm font-medium">Participantes</span>
+            {data.participants ? (
+              <>
+                <span className="flex flex-wrap gap-1.5">
+                  {data.people.map((p) => (
+                    <span key={p.id} className="inline-flex items-center gap-1.5 rounded-full border bg-card py-0.5 pl-0.5 pr-2 text-xs">
+                      <UserAvatar profile={p} className="h-5 w-5 text-[9px]" /> {profileLabel(p)}
+                    </span>
+                  ))}
+                </span>
+                <span className="text-sm tabular-nums text-muted-foreground">{formatMinutes(totalMinutes)} disponíveis</span>
+              </>
+            ) : (
+              <span className="text-sm text-muted-foreground">Ninguém escolhido ainda: vale o time todo.</span>
+            )}
+            <Button variant="outline" size="sm" className="ml-auto" onClick={() => setEditPeople(true)}>
+              <Users className="mr-1.5 h-4 w-4" /> {data.participants ? "Editar participantes" : "Escolher participantes"}
+            </Button>
+          </div>
+        )}
+
         <div className="grid gap-4 border-t pt-4 lg:grid-cols-[1fr_auto]">
           <div className="space-y-1.5">
             <Label htmlFor="planning-notes">Objetivo da semana</Label>
@@ -335,6 +382,7 @@ function PlanningWorkspace({ planning, plannings }: { planning: PlanningRow; pla
       <AiSettingsDialog open={aiOpen} onOpenChange={setAiOpen} />
       <ChangeWeekDialog planning={planning} plannings={plannings} open={changeWeek} onOpenChange={setChangeWeek} />
       <EditPlanningDatesDialog planning={planning} plannings={plannings} open={editDates} onOpenChange={setEditDates} />
+      <ParticipantsDialog planning={planning} plannings={plannings} open={editPeople} onOpenChange={setEditPeople} />
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent>
           <AlertDialogHeader>

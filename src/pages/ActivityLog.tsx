@@ -11,6 +11,7 @@ import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { useProject } from "@/hooks/useProject";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useClockById } from "@/hooks/useLiveClocks";
 import { PullFromInboxButton } from "@/components/inbox/PullFromInbox";
 import { useGoBack } from "@/hooks/useGoBack";
 import { Button } from "@/components/ui/button";
@@ -417,6 +418,7 @@ export default function ActivityLog() {
 
   const { data: project } = useProject(projectId);
   const { data: isAdmin = false } = useIsAdmin();
+  const clocks = useClockById();
   const { data: isQa = false } = useIsQa();
   const canApprove = isAdmin || isQa;
   // Espaço do time: todos veem tudo, mas cada um altera só o que é seu (o banco também confere).
@@ -604,6 +606,7 @@ export default function ActivityLog() {
   const kanbanItems: KanbanItem[] = visibleEntries.map((e) => ({
     id: e.id,
     title: e.title,
+    clock: e.status === "in_progress" ? clocks.get(e.id) : undefined,
     subtitle: profileMap.get(ownerOf(e) ?? "") ?? (shared ? "A definir" : undefined),
     badge: (() => {
       const mins = workedMinutes(e);

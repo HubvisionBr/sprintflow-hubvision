@@ -76,6 +76,8 @@ export type ManagerSprint = {
   goal: string | null;
   items: ManagerItem[];
   people: ManagerPerson[];
+  /** true = people são os participantes escolhidos no planning; sem isso, é o time todo. */
+  has_participants?: boolean;
 };
 
 export type ManagerTask = {
@@ -342,6 +344,7 @@ export function sprintHours(s: ManagerSprint) {
   return {
     available,
     people: s.people.length,
+    chosen: s.has_participants === true,
     estimated: planned.reduce((sum, i) => sum + (i.estimated_minutes ?? 0), 0),
     withEstimate: planned.filter((i) => i.estimated_minutes != null).length,
     planned: planned.length,

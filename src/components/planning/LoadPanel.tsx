@@ -37,6 +37,10 @@ export function LoadPanel({
   const [open, setOpen] = useState(false);
   const [showIdle, setShowIdle] = useState(false);
   const over = loads.filter((l) => l.tone === "over").length;
+  // Com participantes escolhidos, as horas do planning são a soma das horas deles.
+  const all = data.participants ? [...loads, ...idle] : [];
+  const available = all.reduce((s, l) => s + (data.participants?.has(l.userId) ? l.available : 0), 0);
+  const planned = all.reduce((s, l) => s + l.minutes, 0);
   const toggle = (f: PersonFilter) => onFilter(filter === f ? null : f);
 
   return (
@@ -57,6 +61,16 @@ export function LoadPanel({
       </button>
 
       <div className={cn(open ? "block" : "hidden", "lg:block")}>
+        {data.participants && (
+          <p className="flex items-center justify-between gap-2 border-b px-3 py-2 text-xs text-muted-foreground">
+            <span>
+              Total de {data.participants.size} {data.participants.size === 1 ? "participante" : "participantes"}
+            </span>
+            <span className="font-medium tabular-nums text-foreground">
+              {hours(planned)} <span className="font-normal text-muted-foreground">de {hours(available)}</span>
+            </span>
+          </p>
+        )}
         <div className="max-h-[60vh] overflow-y-auto p-1.5">
           {unassigned > 0 && (
             <button
@@ -127,6 +141,7 @@ function PersonLine({ load, data, active, onClick }: { load: PersonLoad; data: P
         <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-muted">
           <span className={cn("block h-full rounded-full transition-all", LOAD_BAR_CLASS[load.tone])} style={{ width: `${width}%` }} />
         </span>
+        {data.participants && !data.participants.has(load.userId) && <span className="mt-0.5 block text-[11px] text-warning">Fora do planning</span>}
         {load.withoutEstimate > 0 && (
           <span className="mt-0.5 block text-[11px] text-muted-foreground">{load.withoutEstimate} sem tempo</span>
         )}

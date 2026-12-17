@@ -72,7 +72,7 @@ export function HoursCard({ sprint }: { sprint: ManagerSprint }) {
   const rows = [
     { label: "Medidas", minutes: measured, bar: "bg-primary", note: measured ? "Pelo relógio, sem contar em dobro o que foi feito junto" : "O relógio ainda não mediu nada" },
     { label: "Informadas", minutes: informed, bar: "bg-primary/40", note: "Digitadas por alguém ou vindas da integração" },
-    { label: "Disponíveis", minutes: h.available, bar: "bg-muted-foreground/40", note: `Jornada de ${h.people} ${h.people === 1 ? "pessoa" : "pessoas"} nos dias úteis` },
+    { label: "Disponíveis", minutes: h.available, bar: "bg-muted-foreground/40", note: `Jornada de ${h.people} ${h.chosen ? (h.people === 1 ? "participante" : "participantes") : h.people === 1 ? "pessoa" : "pessoas"} nos dias úteis` },
     {
       label: "Estimadas",
       minutes: h.estimated,

@@ -86,9 +86,9 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
   );
   const idle = useMemo(() => {
     const busy = new Set(loads.map((l) => l.userId));
-    const ids = [...data.profileIndex.values()].filter((p) => !busy.has(p.id) && (p as { is_active?: boolean }).is_active !== false).map((p) => p.id);
+    const ids = data.people.filter((p) => !busy.has(p.id)).map((p) => p.id);
     return computeLoads([], data.capacities, data.planning, adjustments, ids).sort(byName);
-  }, [loads, data.profileIndex, data.capacities, data.planning, adjustments, byName]);
+  }, [loads, data.people, data.capacities, data.planning, adjustments, byName]);
   const loadOf = useCallback(
     (userId: string): LoadInfo => {
       const l = loads.find((x) => x.userId === userId);
@@ -140,12 +140,12 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
     return own.filter(
       (d) =>
         (!q || d.title.toLowerCase().includes(q) || (d.ai_evidence ?? "").toLowerCase().includes(q)) &&
-        (!onlyPending || draftIssues(d).length > 0) &&
+        (!onlyPending || draftIssues(d, undefined, data.participants).length > 0) &&
         (!onlyAi || d.source === "ai") &&
         (person == null || (person === "none" ? !d.assignee_id : d.assignee_id === person))
     );
-  }, [own, search, onlyPending, onlyAi, person]);
-  const groups = useMemo(() => groupDrafts(visible, data.planning.agenda ?? [], data.projectName), [visible, data.planning.agenda, data.projectName]);
+  }, [own, search, onlyPending, onlyAi, person, data.participants]);
+  const groups = useMemo(() => groupDrafts(visible, data.planning.agenda ?? [], data.projectName, data.participants), [visible, data.planning.agenda, data.projectName, data.participants]);
   const order = useMemo(() => groups.flatMap((g) => (collapsed.has(g.key) ? [] : g.drafts.map((d) => d.id))), [groups, collapsed]);
 
   // Seleção só do que ainda existe.
@@ -267,7 +267,7 @@ export function DraftsStep({ data, onEdit, onNew }: { data: PlanningData; onEdit
 
   const aiPending = data.drafts.filter(isPendingAi);
   const aiCount = own.filter((d) => d.source === "ai").length;
-  const pendingCount = own.filter((d) => draftIssues(d).length > 0).length;
+  const pendingCount = own.filter((d) => draftIssues(d, undefined, data.participants).length > 0).length;
   const totalMinutes = own.reduce((s, d) => s + (isIncluded(d) ? d.estimated_minutes ?? 0 : 0), 0);
   const filtering = !!search.trim() || onlyPending || onlyAi || person != null;
 
