@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Pause, Play, TimerOff } from "lucide-react";
+import { Pause, Play, Timer, TimerOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { notifyError } from "@/lib/errors";
 import { setTaskClock, type TaskClock } from "@/lib/task-clock";
+import { cn } from "@/lib/utils";
 import { formatMinutes } from "@/lib/work-time";
 
 /** Embaixo do campo de minutos: de onde veio o número. */
@@ -15,6 +16,25 @@ export function TaskClockHint({ clock }: { clock: TaskClock | null | undefined }
       {clock.minutes > clock.clock && ` e somado aos ${formatMinutes(clock.minutes - clock.clock)} que já havia`}. Corrija se
       não foi isso.
     </p>
+  );
+}
+
+/** Nos cartões: o tempo da atividade pelo relógio, contando ou parado. */
+export function ClockBadge({ running, minutes }: { running: boolean; minutes: number }) {
+  if (!running && !minutes) return <ClockStoppedBadge />;
+  const Icon = running ? Timer : TimerOff;
+  return (
+    <span
+      title={running ? "Relógio contando" : "Relógio parado. Abra a atividade para retomar."}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium tabular-nums",
+        running ? "border-success/30 bg-success/10 text-success" : "border-warning/30 bg-warning/10 text-warning"
+      )}
+    >
+      <Icon className="h-3 w-3" aria-hidden />
+      {minutes ? formatMinutes(minutes) : "0 min"}
+      {!running && " · parado"}
+    </span>
   );
 }
 

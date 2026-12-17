@@ -1857,6 +1857,10 @@ export type Database = {
         Args: { _item_id: string; _planned: boolean }
         Returns: undefined
       }
+      live_clocks: {
+        Args: { _everyone?: boolean }
+        Returns: Json
+      }
       task_clock: {
         Args: { _item_id: string }
         Returns: Json

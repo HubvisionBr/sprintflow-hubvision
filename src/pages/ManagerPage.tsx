@@ -5,6 +5,7 @@ import { LayoutGrid, List, Plus, Search, SlidersHorizontal, X } from "lucide-rea
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
 import { HoursCard } from "@/components/manager/HoursCard";
+import { LiveCard } from "@/components/manager/LiveCard";
 import { ManagerRequestDialog } from "@/components/manager/ManagerRequestDialog";
 import { ManagerTaskList } from "@/components/manager/ManagerTaskList";
 import { ManagerTaskSheet } from "@/components/manager/ManagerTaskSheet";
@@ -192,6 +193,11 @@ export default function ManagerPage() {
                   setFilters({ ...NO_FILTERS, scope: "unplanned" });
                   show(filterRef);
                 }}
+              />
+
+              <LiveCard
+                canOpen={(id) => items.some((i) => i.id === id)}
+                onOpen={(id) => setOpenItem(items.find((i) => i.id === id) ?? null)}
               />
 
               {/* O filtro vem antes dos números porque muda todos eles: os cards, a lista e os projetos. */}

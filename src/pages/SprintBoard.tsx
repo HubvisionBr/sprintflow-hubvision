@@ -97,6 +97,7 @@ import { useProfileIndex, useProfileMap } from "@/hooks/useProfiles";
 import { notifyError } from "@/lib/errors";
 import { staleDays, taskKey } from "@/lib/task-key";
 import { isClockStopped } from "@/lib/task-clock";
+import { useClockById } from "@/hooks/useLiveClocks";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { LiveTrophyRace } from "@/components/LiveTrophyRace";
@@ -127,6 +128,7 @@ export default function SprintBoard() {
   const { user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
   const { data: isQa } = useIsQa();
+  const clocks = useClockById();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const returnTo = useReturnTo();
@@ -607,6 +609,7 @@ export default function SprintBoard() {
       blockedBy: blocker?.title,
       keyLabel: taskKey(prefixOf(item), item.task_number),
       staleDays: staleDays(item.status, item.status_changed_at),
+      clock: item.status === "in_progress" ? clocks.get(item.id) : undefined,
       clockStopped: isClockStopped(item),
       impediment:
         item.status === "blocked" && impediment
