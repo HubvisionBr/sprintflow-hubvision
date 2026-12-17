@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supa
 import {
   activeProfileLabel,
   buildWeeklyReport,
+  confirmReason,
   creditUserId,
   dailyWindow,
   daysSince,
@@ -15,18 +16,19 @@ import {
   historyStart,
   IMPEDIMENT_LABELS,
   INACTIVE_PERSON,
+  isActiveProject,
   isOverdueForReport,
   isWeeklyDraftTime,
   isoDay,
   local,
   localMidnight,
   personName,
-  staleDays,
   weekNumberFromKey,
   weeklyContentFor,
   weeklyPdfFileName,
   weeklyWindow,
   type ChangeEvent,
+  type DailyPlanning,
   type ReportProfile,
   type WeeklyItemRow,
 } from "./format.ts";
@@ -38,7 +40,8 @@ import { renderWeeklyPdf, toBase64 } from "./weekly-pdf.ts";
  *
  *   * daily  → resumo da equipe toda, no WhatsApp privado de cada gestor: o que foi
  *              concluído das 06h às 18h do próprio dia (Brasília) e o que está em andamento,
- *              impedido, atrasado ou aguardando o QA agora.
+ *              impedido, atrasado ou aguardando o QA agora, só de projetos ativos. O que está
+ *              em Fazendo com a sprint vencida ou parado há dias vira "a confirmar".
  *   * weekly → PDF de acompanhamento do Time Inovação, de sexta 18h a sexta 18h, para o grupo
  *              geral: todo projeto com entrega na semana, o avanço e a previsão de cada um.
  *              Só fica de fora o projeto escondido na tela Disparos. Duas horas antes, a IA
@@ -86,7 +89,7 @@ type Settings = {
   webhook_secret: string | null;
 };
 
-type Project = { id: string; name: string; project_type: string; hide_from_weekly?: boolean };
+type Project = { id: string; name: string; project_type: string; status?: string | null; hide_from_weekly?: boolean };
 
 type Item = {
   id: string;
@@ -284,20 +287,84 @@ async function fetchProfiles(admin: SupabaseClient) {
   return new Map(profiles.map((p) => [p.id, p]));
 }
 
+/** Último dia (AAAA-MM-DD) das sprints pedidas. */
+async function fetchSprintEnds(admin: SupabaseClient, ids: string[]) {
+  const ends = new Map<string, string>();
+  for (const part of chunks([...new Set(ids)])) {
+    const { data, error } = await admin.from("sprints").select("id, end_date").in("id", part);
+    if (error) throw error;
+    for (const s of data ?? []) ends.set(s.id, s.end_date);
+  }
+  return ends;
+}
+
+/**
+ * Andamento do planning atual, pelas mesmas funções da tela do Gestor (inclui as atividades do
+ * planning que ainda estão no Backlog sem projeto). Se falhar, o resumo sai sem esta parte.
+ */
+async function fetchPlanning(admin: SupabaseClient): Promise<DailyPlanning | null> {
+  try {
+    const { data: plan, error } = await admin
+      .from("weekly_plannings")
+      .select("id, sprint_number, week_start, week_end")
+      .eq("status", "active")
+      .order("week_start", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    if (!plan) return null;
+    type Scope = { item_id: string; planned: boolean };
+    const read = (fn: "manager_scope" | "manager_inbox") =>
+      fetchAllPages<Scope>((from, to) =>
+        admin.rpc(fn, { _planning_id: plan.id }).order("item_id", { ascending: true }).range(from, to)
+      );
+    const [tasks, inbox] = await Promise.all([read("manager_scope"), read("manager_inbox")]);
+    const ids = tasks.filter((t) => t.planned).map((t) => t.item_id);
+    const count: Record<string, number> = {};
+    for (const part of chunks(ids)) {
+      const { data, error: itemsErr } = await admin.from("roadmap_items").select("id, status").in("id", part);
+      if (itemsErr) throw itemsErr;
+      for (const r of data ?? []) count[r.status] = (count[r.status] ?? 0) + 1;
+    }
+    const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+    const dates = `${day(plan.week_start)} a ${day(plan.week_end)}`;
+    return {
+      label: plan.sprint_number ? `Sprint ${plan.sprint_number} (${dates})` : dates,
+      total: ids.length + inbox.filter((i) => i.planned).length,
+      done: count.done ?? 0,
+      inProgress: count.in_progress ?? 0,
+      testing: count.testing ?? 0,
+      blocked: count.blocked ?? 0,
+    };
+  } catch (e) {
+    console.error("team-reports: andamento do planning", e);
+    return null;
+  }
+}
+
 // ------------------------------------------------------------
 // Relatório diário (WhatsApp, no privado de cada gestor)
 // ------------------------------------------------------------
 
 async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date): Promise<Report> {
   const period = dailyWindow(now, settings.weekdays);
-  const [doneSince, openAll, overdue, blocked, projects, profiles] = await Promise.all([
+  const [doneSince, openRows, overdueRows, blockedRows, projects, profiles, planning] = await Promise.all([
     fetchDone(admin, period.outsideStart, period.end),
     fetchOpen(admin),
     fetchOverdue(admin, now),
     fetchBlocked(admin),
     fetchProjects(admin),
     fetchProfiles(admin),
+    fetchPlanning(admin),
   ]);
+
+  // Projeto concluído ou suspenso: o que ficou aberto nele não é trabalho de agora. As
+  // concluídas do dia continuam valendo, seja qual for o projeto.
+  const live = (it: Item) => !it.project_id || isActiveProject(projects.get(it.project_id));
+  const openAll = openRows.filter(live);
+  const overdue = overdueRows.filter(live);
+  const blocked = blockedRows.filter(live);
+  const sprintEnds = await fetchSprintEnds(admin, openAll.flatMap((it) => it.sprint_id ?? []));
 
   const startMs = period.start.getTime();
   const done = doneSince.filter((it) => new Date(it.done_at).getTime() >= startMs);
@@ -317,12 +384,15 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
     hours: it.actual_hours,
     status: it.status,
     due_date: it.due_date,
-    stale_days: staleDays(it.status, it.status_changed_at, now),
   });
   const owner = (it: Item) => it.assignee_id ?? it.user_id;
 
   // Em teste a tarefa está com o QA: não é "parada" de quem fez; vai para "Aguardando QA".
-  const open = openAll.filter((it) => it.status === "in_progress");
+  const doing = openAll
+    .filter((it) => it.status === "in_progress")
+    .map((it) => ({ it, confirm: confirmReason(it, it.sprint_id ? sprintEnds.get(it.sprint_id) : null, now) }));
+  const open = doing.filter((d) => !d.confirm).map((d) => d.it);
+  const toConfirm = doing.flatMap((d) => (d.confirm ? [{ ...toTask(d.it, owner(d.it)), confirm: d.confirm }] : []));
   const awaitingQa = openAll.filter((it) => it.status === "testing");
 
   const { text, totalHours, people } = formatDailyText({
@@ -333,17 +403,17 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
     outside: { tasks: outside.map((it) => toTask(it, creditUserId(it))), since: period.outsideStart },
     // Aprovação do QA conta para o responsável (ou quem criou), nunca para quem aprovou.
     done: done.map((it) => toTask(it, creditUserId(it))),
+    planning,
     open: open.map((it) => toTask(it, owner(it))),
+    toConfirm,
     overdue: overdue.map((it) => toTask(it, owner(it))),
     blocked: blocked.map((it) => ({
       ...toTask(it, owner(it)),
-      stale_days: null,
       blocked_days: daysSince(it.blocked_at, now),
       blocked_reason: it.blocked_category ? IMPEDIMENT_LABELS[it.blocked_category] ?? null : null,
     })),
     awaitingQa: awaitingQa.map((it) => ({
       ...toTask(it, owner(it)),
-      stale_days: null,
       qa_days: daysSince(it.qa_entered_at ?? it.status_changed_at, now),
     })),
   });
@@ -366,6 +436,8 @@ async function buildDaily(admin: SupabaseClient, settings: Settings, now: Date):
       // Horas das tarefas concluídas no período (o nome do campo não muda para o n8n).
       hours: Math.round(totalHours * 10) / 10,
       open: open.length,
+      to_confirm: toConfirm.length,
+      planning,
       overdue: overdue.length,
       awaiting_qa: awaitingQa.length,
       blocked: blocked.length,

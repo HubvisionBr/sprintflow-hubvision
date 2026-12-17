@@ -32,23 +32,21 @@ describe("tarefa parada", () => {
     expect(staleDays("in_progress", null, now)).toBeNull();
   });
 
-  it("aparece no resumo diário, primeiro na lista da pessoa", () => {
+  it("no resumo diário vira só uma contagem, fora do que está em andamento", () => {
     const { text } = formatDailyText({
       now,
       periodStart: new Date("2026-11-25T03:00:00Z"),
       periodEnd: now,
       done: [],
       open: [
-        { title: "Nova", project: "Portal", person: "Ana", status: "in_progress", stale_days: null },
-        { title: "Esquecida", project: "Portal", person: "Ana", status: "in_progress", stale_days: 6 },
+        { title: "Nova", project: "Portal", person: "Ana", status: "in_progress" },
       ],
+      toConfirm: [{ title: "Esquecida", project: "Portal", person: "Ana", status: "in_progress", confirm: "stale" }],
       overdue: [],
     });
-    expect(text).toContain("1 parada há 3+ dias sem mudar de status");
-    const lines = text.split("\n");
-    const i = lines.findIndex((l) => l.includes("Esquecida"));
-    expect(lines[i]).toBe("• Esquecida (parada há 6 dias)");
-    expect(i).toBeLessThan(lines.findIndex((l) => l.includes("Nova")));
+    expect(text).toContain("1 em andamento");
+    expect(text).toContain("• Nova\nA confirmar: 1 atividade (1 parada há 3+ dias)");
+    expect(text).not.toContain("Esquecida");
   });
 });
 
