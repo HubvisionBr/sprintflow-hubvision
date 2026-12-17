@@ -1,15 +1,33 @@
 import { describe, expect, it } from "vitest";
 import { groupMyTasks, type MyTask } from "@/lib/my-tasks";
 import { sortQa, type QaTask } from "@/lib/qa";
-import { sortByUrgency } from "@/lib/urgency";
+import { columnSince, sortBoard } from "@/lib/urgency";
 
 const ids = (list: { id: string }[]) => list.map((t) => t.id).join("");
 
 describe("urgentes no topo", () => {
-  it("quadro: urgente, importância, ordem recebida; concluídas não mudam", () => {
-    const t = (id: string, priority: string, is_top?: boolean, status = "backlog") => ({ id, priority, is_top, status });
-    expect(ids(sortByUrgency([t("a", "medium"), t("b", "low", true), t("c", "high"), t("d", "medium")]))).toBe("bcad");
-    expect(ids(sortByUrgency([t("a", "low", false, "done"), t("b", "critical", true, "done")]))).toBe("ab");
+  it("quadro: urgente em cima e, depois, quem entrou na coluna por último", () => {
+    const t = (id: string, day: number, priority = "medium", is_top = false, status = "in_progress") => {
+      const at = `2026-12-${String(day).padStart(2, "0")}T12:00:00+00:00`;
+      return { id, priority, is_top, status, created_at: "2026-11-01T12:00:00+00:00", updated_at: "2026-12-30T12:00:00+00:00", status_changed_at: at, completed_at: status === "done" ? at : null };
+    };
+    const open = [t("a", 2), t("b", 1, "low", true), t("c", 3, "low"), t("d", 1, "high")];
+    expect(ids(sortBoard(open))).toBe("bcad");
+    expect(ids(sortBoard(open, "oldest"))).toBe("bdac");
+    expect(ids(sortBoard(open, "priority"))).toBe("bdac");
+    // Concluída não vale como urgente e, por importância, segue da mais recente para a mais antiga.
+    const done = [t("a", 1, "critical", true, "done"), t("b", 2, "low", false, "done")];
+    expect(ids(sortBoard(done))).toBe("ba");
+    expect(ids(sortBoard(done, "priority"))).toBe("ba");
+    expect(ids(sortBoard(done, "oldest"))).toBe("ab");
+  });
+
+  it("data da coluna: sem registro de mudança vale a criação; concluída, a conclusão", () => {
+    const base = { status: "backlog", created_at: "c", updated_at: "u", status_changed_at: null, completed_at: null };
+    expect(columnSince(base)).toBe("c");
+    expect(columnSince({ ...base, status_changed_at: "s" })).toBe("s");
+    expect(columnSince({ ...base, status: "done", status_changed_at: "s", completed_at: "d" })).toBe("d");
+    expect(columnSince({ ...base, status: "done" })).toBe("u");
   });
 
   it("minhas tarefas: seção própria, sem repetir embaixo", () => {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { format, isSameYear } from "date-fns";
 import { isRetiredAccount } from "@/lib/accounts";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useReturnTo } from "@/hooks/useReturnTo";
@@ -10,7 +11,15 @@ type RoadmapItem = Tables<"roadmap_items">;
 type Sprint = Tables<"sprints">;
 import { PersonFilterSelect } from "@/components/PersonFilterSelect";
 import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
-import { isTop, sortByUrgency } from "@/lib/urgency";
+import {
+  boardSortOptions,
+  columnSince,
+  isTop,
+  loadBoardSort,
+  saveBoardSort,
+  sortBoard,
+  type BoardSort,
+} from "@/lib/urgency";
 import { useAuth } from "@/contexts/AuthContext";
 import { AppLayout } from "@/components/AppLayout";
 import { PageHeader } from "@/components/PageHeader";
@@ -70,6 +79,7 @@ import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import {
   blockedForLabel,
   fetchLinkedTasks,
+  fetchOpenImpedimentsByItems,
   fetchOpenImpedimentsByProject,
   impedimentCategoryLabel,
   impedimentReasonLabel,
@@ -99,6 +109,20 @@ const kanbanColumns = [
   { key: "done", label: "Concluído", colorClass: "bg-success" },
 ];
 
+/** Desde quando a atividade está na coluna, no rodapé do cartão. */
+function ColumnDate({ task }: { task: RoadmapItem }) {
+  const at = new Date(columnSince(task));
+  const day = format(at, isSameYear(at, new Date()) ? "dd/MM" : "dd/MM/yy");
+  const done = task.status === "done";
+  const column = done ? "Concluída em" : `Em "${statusLabels[task.status] ?? task.status}" desde`;
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap" title={`${column} ${format(at, "dd/MM/yyyy 'às' HH:mm")}`}>
+      <Clock className="h-3 w-3" aria-hidden />
+      {done ? "Concluída" : "Desde"} {day}
+    </span>
+  );
+}
+
 export default function SprintBoard() {
   const { user } = useAuth();
   const { data: isAdmin } = useIsAdmin();
@@ -120,6 +144,10 @@ export default function SprintBoard() {
   const [onlyBugs, setOnlyBugs] = useState(false);
   const [doneLimit, setDoneLimit] = useState(15);
   const [personFilter, setPersonFilter] = useState<PersonFilter>("all");
+  /** Sprint da equipe: as minhas atividades de todos os projetos dela, num quadro só. */
+  const [mineOnly, setMineOnly] = useState(false);
+  const [boardSort, setBoardSort] = useState<BoardSort>("newest");
+  useEffect(() => setBoardSort(loadBoardSort(user?.id)), [user?.id]);
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
   const [sendingToTest, setSendingToTest] = useState<{ id: string; title: string } | null>(null);
 
@@ -203,17 +231,44 @@ export default function SprintBoard() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("sprint_projects")
-        .select("project_id, projects(id, name)")
+        .select("project_id, projects(id, name, task_prefix)")
         .eq("sprint_id", sprintId!);
       if (error) throw error;
-      return ((data ?? []) as unknown as { project_id: string; projects: { id: string; name: string } | null }[])
-        .map((r) => ({ id: r.project_id, name: r.projects?.name ?? "Outro projeto" }))
+      return ((data ?? []) as unknown as { project_id: string; projects: { id: string; name: string; task_prefix: string | null } | null }[])
+        .map((r) => ({ id: r.project_id, name: r.projects?.name ?? "Outro projeto", prefix: r.projects?.task_prefix ?? null }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
     enabled: !!sprintId,
     retry: false,
     meta: { silent: true },
   });
+
+  const showMine = mineOnly && sprintProjects.length > 1 && !!user;
+  const mineQuery = useQuery({
+    queryKey: ["roadmap_items", sprintId, "mine", user?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("roadmap_items")
+        .select("*")
+        .eq("sprint_id", sprintId!)
+        .eq("assignee_id", user!.id)
+        .not("project_id", "is", null)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      const tasks = data ?? [];
+      // Impedimentos e dependências vêm junto: os do projeto aberto não bastam aqui.
+      const [impediments, blockers] = await Promise.all([
+        fetchOpenImpedimentsByItems(tasks.filter((t) => t.status === "blocked").map((t) => t.id)),
+        fetchLinkedTasks(tasks.map((t) => t.depends_on_task_id ?? "")),
+      ]);
+      return { tasks, impediments, blockers };
+    },
+    enabled: showMine,
+  });
+  /** O que o quadro mostra: o projeto aberto ou as minhas de todos os projetos. */
+  const boardItems = showMine ? (mineQuery.data?.tasks ?? []) : items;
+  const boardLoading = showMine ? mineQuery.isLoading : isLoading;
+  const boardError = showMine && mineQuery.isError;
 
   // Link direto para uma tarefa (?task=<id>, usado por "Minhas tarefas"): abre o detalhe
   // uma vez e tira o parâmetro, para fechar o modal não reabrir.
@@ -247,11 +302,12 @@ export default function SprintBoard() {
   });
 
   // Impedimentos abertos das tarefas do projeto (motivo e há quanto tempo, no cartão).
-  const { data: openImpediments = new Map() } = useQuery({
+  const { data: projectImpediments = new Map() } = useQuery({
     queryKey: ["impediments-open", projectId],
     queryFn: () => fetchOpenImpedimentsByProject(projectId!),
     enabled: !!projectId,
   });
+  const openImpediments = showMine ? (mineQuery.data?.impediments ?? new Map()) : projectImpediments;
   // Demandas ligadas aos impedimentos abertos (para o link no cartão).
   const demandIds = [...openImpediments.values()].map((i) => i.demand_task_id).filter(Boolean) as string[];
   const { data: demandTasks = new Map() } = useQuery({
@@ -296,7 +352,9 @@ export default function SprintBoard() {
   const taskById = new Map(projectTasks.map((t) => [t.id, t]));
   const getBlocker = (item: { depends_on_task_id?: string | null }) => {
     if (!item?.depends_on_task_id) return null;
-    const dep = taskById.get(item.depends_on_task_id);
+    const dep = showMine
+      ? mineQuery.data?.blockers.get(item.depends_on_task_id)
+      : taskById.get(item.depends_on_task_id);
     if (!dep || dep.status === "done") return null;
     return dep;
   };
@@ -358,19 +416,29 @@ export default function SprintBoard() {
       if (error) throw error;
     },
     onSuccess: (_data, variables) => {
-      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) =>
-        items?.map((item) => item.id === variables.id ? { ...item, status: variables.status } : item) ?? []
+      // O banco grava as datas da mudança; até a lista voltar, vale a hora de agora.
+      const at = new Date().toISOString();
+      const moved = (list: RoadmapItem[]) =>
+        list.map((item) =>
+          item.id === variables.id
+            ? { ...item, status: variables.status, status_changed_at: at, completed_at: variables.status === "done" ? at : null }
+            : item
+        );
+      queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) => (items ? moved(items) : items));
+      queryClient.setQueryData<NonNullable<typeof mineQuery.data>>(
+        ["roadmap_items", sprintId, "mine", user?.id],
+        (mine) => (mine ? { ...mine, tasks: moved(mine.tasks) } : mine)
       );
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
-      queryClient.invalidateQueries({ queryKey: ["project_tasks", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary"] });
+      queryClient.invalidateQueries({ queryKey: ["project_tasks"] });
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
       queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
 
       // Última tarefa foi para "Concluído": a sprint zerou.
       if (variables.status === "done") {
         const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId]) ?? [];
-        if (list.length > 0 && list.every((item) => item.status === "done")) {
+        if (list.some((item) => item.id === variables.id) && list.every((item) => item.status === "done")) {
           fireConfetti();
           toast.success("Sprint zerada! Todas as tarefas concluídas.");
         }
@@ -389,8 +457,8 @@ export default function SprintBoard() {
       queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) =>
         items?.filter((item) => item.id !== id) ?? items ?? []
       );
-      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId, projectId] });
-      queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["roadmap_items", sprintId] });
+      queryClient.invalidateQueries({ queryKey: ["sprint_tasks_summary"] });
       toast.success("Tarefa excluída!");
     },
     onError: (err) => notifyError(err),
@@ -436,16 +504,20 @@ export default function SprintBoard() {
       ? now - 7 * 24 * 60 * 60 * 1000
       : 0;
 
-  const personItems = items.filter((i) => matchesPerson(i.assignee_id, personFilter, user?.id));
+  const personItems = showMine
+    ? boardItems
+    : boardItems.filter((i) => matchesPerson(i.assignee_id, personFilter, user?.id));
 
-  const doneItemsAll = personItems
-    .filter((i) => i.status === "done")
-    .filter((i) => periodCutoff === 0 || new Date(i.updated_at).getTime() >= periodCutoff)
-    .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+  const doneItemsAll = sortBoard(
+    personItems
+      .filter((i) => i.status === "done")
+      .filter((i) => periodCutoff === 0 || new Date(columnSince(i)).getTime() >= periodCutoff),
+    boardSort
+  );
   const doneVisible = doneItemsAll.slice(0, doneLimit);
   const doneVisibleIds = new Set(doneVisible.map((i) => i.id));
 
-  const bugCount = items.filter((i) => i.kind === "bug").length;
+  const bugCount = boardItems.filter((i) => i.kind === "bug").length;
   const visibleItems = personItems
     .filter((i) => i.status !== "done" || doneVisibleIds.has(i.id))
     .filter((i) => !onlyBugs || i.kind === "bug");
@@ -470,13 +542,31 @@ export default function SprintBoard() {
   const blockedToast = (blockerTitle: string) =>
     toast.error(`Esta tarefa depende de "${blockerTitle}" ser concluída antes de iniciar.`);
 
-  const kanbanItems: KanbanItem[] = sortByUrgency(visibleItems).map((item) => {
+  const projectById = new Map(sprintProjects.map((p) => [p.id, p]));
+  const prefixOf = (item: RoadmapItem) =>
+    showMine ? projectById.get(item.project_id ?? "")?.prefix : project?.task_prefix;
+  // Em "Minhas", o projeto aberto passa a ser o da atividade (equipe, donos e dependências são
+  // dele), sem sair da visão.
+  const focusProject = (item: RoadmapItem, taskId?: string) =>
+    navigate(`/sprint-board?project=${item.project_id}&sprint=${sprintId}${taskId ? `&task=${taskId}` : ""}`, { replace: true });
+  const isOtherProject = (item: RoadmapItem) => !!item.project_id && item.project_id !== projectId;
+  const openTask = (item: RoadmapItem) => (isOtherProject(item) ? focusProject(item, item.id) : setSelectedTask(item));
+  const startBlock = (item: RoadmapItem) => {
+    if (isOtherProject(item)) focusProject(item);
+    impediments.startBlock(item);
+  };
+  const startDemand = (item: RoadmapItem) => {
+    if (isOtherProject(item)) focusProject(item);
+    impediments.startDemand(item);
+  };
+
+  const kanbanItems: KanbanItem[] = sortBoard(visibleItems, boardSort).map((item) => {
     const canComplete = canCompleteFor(item.user_id, item.assignee_id);
     const blocker = getBlocker(item);
     const impediment = openImpediments.get(item.id) ?? null;
     const moveTo = (status: string) => {
       if (status === "blocked") {
-        impediments.startBlock(item);
+        startBlock(item);
         return;
       }
       if (item.status === "blocked") {
@@ -505,13 +595,17 @@ export default function SprintBoard() {
     return {
       id: item.id,
       title: item.title,
-      subtitle: item.assignee_id ? profileMap.get(item.assignee_id) : "Sem responsável",
+      subtitle: showMine
+        ? (projectById.get(item.project_id ?? "")?.name ?? "Outro projeto")
+        : item.assignee_id
+          ? profileMap.get(item.assignee_id)
+          : "Sem responsável",
       badge: {
         label: priorityLabels[item.priority],
         className: priorityColors[item.priority],
       },
       blockedBy: blocker?.title,
-      keyLabel: taskKey(project?.task_prefix, item.task_number),
+      keyLabel: taskKey(prefixOf(item), item.task_number),
       staleDays: staleDays(item.status, item.status_changed_at),
       clockStopped: isClockStopped(item),
       impediment:
@@ -524,7 +618,7 @@ export default function SprintBoard() {
                 const d = impediment.demand_task_id ? demandTasks.get(impediment.demand_task_id) : null;
                 if (!d) return null;
                 const who = d.assignee_id ? profileMap.get(d.assignee_id)?.split("@")[0] : null;
-                const key = taskKey(project?.task_prefix, d.task_number);
+                const key = taskKey(prefixOf(item), d.task_number);
                 return {
                   label: ["Demanda", key, who && `· ${who}`].filter(Boolean).join(" "),
                   done: d.status === "done",
@@ -540,20 +634,19 @@ export default function SprintBoard() {
         ? { label: item.task_type, className: taskTypeColors[item.task_type] }
         : undefined,
 
-      meta:
-        item.difficulty_level ? (
-          <>
-
-            {item.difficulty_level && (
-              <span className="inline-flex items-center gap-1">
-                <Gauge className="h-3 w-3" />
-                {difficultyLabels[item.difficulty_level]}
-              </span>
-            )}
-          </>
-        ) : undefined,
+      meta: (
+        <>
+          <ColumnDate task={item} />
+          {item.difficulty_level && (
+            <span className="inline-flex items-center gap-1">
+              <Gauge className="h-3 w-3" />
+              {difficultyLabels[item.difficulty_level]}
+            </span>
+          )}
+        </>
+      ),
       userId: item.user_id,
-      onClick: () => setSelectedTask(item),
+      onClick: () => openTask(item),
       actions: (
         <div onClick={(e) => e.stopPropagation()}>
           <DropdownMenu>
@@ -580,7 +673,7 @@ export default function SprintBoard() {
                 </DropdownMenuItem>
               )}
               {item.status === "blocked" && impediment && !impediment.demand_task_id && impediments.canCreateDemand && (
-                <DropdownMenuItem onClick={() => impediments.startDemand(item)}>
+                <DropdownMenuItem onClick={() => startDemand(item)}>
                   <ClipboardList className="mr-2 h-4 w-4" /> Criar demanda
                 </DropdownMenuItem>
               )}
@@ -615,7 +708,7 @@ export default function SprintBoard() {
                   <ArrowRightLeft className="mr-2 h-4 w-4" /> Mover para outra sprint
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => setSelectedTask(item)}>
+              <DropdownMenuItem onClick={() => openTask(item)}>
                 <Pencil className="mr-2 h-4 w-4" /> Abrir e editar
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -672,40 +765,71 @@ export default function SprintBoard() {
                 </Button>
               )}
               <Button onClick={() => setDialogOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> Nova tarefa
+                <Plus className="mr-2 h-4 w-4" />
+                {showMine && project ? `Nova tarefa em ${project.name}` : "Nova tarefa"}
               </Button>
             </>
           }
         />
 
         {/* Uma linha só: projetos da sprint à esquerda e filtros à direita. */}
-        {(sprintProjects.length > 1 || (!isLoading && items.length > 0)) && (
+        {(sprintProjects.length > 1 || (!boardLoading && boardItems.length > 0)) && (
         <div className="-mt-1 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         {sprintProjects.length > 1 && (
           <nav aria-label="Projetos desta sprint" className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs font-medium text-muted-foreground">Sprint da equipe ·</span>
-            {sprintProjects.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => navigate(`/sprint-board?project=${p.id}&sprint=${sprintId}`)}
-                aria-current={p.id === projectId ? "page" : undefined}
-                className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                  p.id === projectId
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                )}
-              >
-                {p.name}
-              </button>
-            ))}
+            {[{ id: "mine", name: "Minhas" }, ...sprintProjects].map((p) => {
+              const mine = p.id === "mine";
+              const current = mine ? showMine : !showMine && p.id === projectId;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setMineOnly(mine);
+                    setDoneLimit(15);
+                    if (!mine && p.id !== projectId) navigate(`/sprint-board?project=${p.id}&sprint=${sprintId}`);
+                  }}
+                  aria-current={current ? "page" : undefined}
+                  title={mine ? "As suas atividades em todos os projetos desta sprint" : undefined}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    current
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                  )}
+                >
+                  {p.name}
+                </button>
+              );
+            })}
           </nav>
         )}
 
-        {!isLoading && items.length > 0 && (
+        {!boardLoading && boardItems.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 md:ml-auto md:justify-end">
-            <PersonFilterSelect value={personFilter} onChange={setPersonFilter} members={personOptions} />
+            <Select
+              value={boardSort}
+              onValueChange={(v: BoardSort) => {
+                setBoardSort(v);
+                saveBoardSort(user?.id, v);
+              }}
+            >
+              <SelectTrigger className="h-9 w-auto min-w-[10rem] gap-2 text-sm" aria-label="Ordem das atividades">
+                <span className="text-muted-foreground">Ordem:</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {boardSortOptions.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {!showMine && (
+              <PersonFilterSelect value={personFilter} onChange={setPersonFilter} members={personOptions} />
+            )}
             <Select
               value={donePeriod}
               onValueChange={(v: "all" | "today" | "week") => {
@@ -729,17 +853,17 @@ export default function SprintBoard() {
         )}
 
         <div className="flex-1 min-h-0">
-          {!isLoading && items.length > 0 ? (
+          {!boardLoading && boardItems.length > 0 ? (
             <KanbanBoard
               columns={kanbanColumns}
               items={kanbanItems}
-              getItemStatus={(item) => items.find((i) => i.id === item.id)?.status ?? "backlog"}
+              getItemStatus={(item) => boardItems.find((i) => i.id === item.id)?.status ?? "backlog"}
               onStatusChange={(id, status) => {
-                const item = items.find((i) => i.id === id);
+                const item = boardItems.find((i) => i.id === id);
                 if (!item) return;
                 // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
                 if (status === "blocked") {
-                  impediments.startBlock(item);
+                  startBlock(item);
                   return;
                 }
                 if (item.status === "blocked") {
@@ -757,7 +881,7 @@ export default function SprintBoard() {
                 handleStatusChange.mutate({ id, status });
               }}
               canDrop={(item, colKey) => {
-                const orig = items.find((i) => i.id === item.id);
+                const orig = boardItems.find((i) => i.id === item.id);
                 if (!orig) return false;
                 // Impedir é livre; começar (sair de A fazer) ainda exige a dependência concluída.
                 if (orig.status === "backlog" && colKey !== "backlog" && colKey !== "blocked" && getBlocker(orig)) return false;
@@ -766,7 +890,7 @@ export default function SprintBoard() {
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
               onDropDenied={(item) => {
-                const orig = items.find((i) => i.id === item.id);
+                const orig = boardItems.find((i) => i.id === item.id);
                 const blocker = orig ? getBlocker(orig) : null;
                 if (blocker) {
                   blockedToast(blocker.title);
@@ -798,11 +922,17 @@ export default function SprintBoard() {
                 );
               }}
             />
-          ) : isLoading ? (
+          ) : boardLoading ? (
             <div className="p-8 text-center text-sm text-muted-foreground">Carregando...</div>
           ) : (
             <div className="flex h-full items-center justify-center border-dashed border-2 rounded-xl">
-              <p className="text-sm text-muted-foreground">Esta sprint ainda não tem tarefas.</p>
+              <p className="text-sm text-muted-foreground">
+                {boardError
+                  ? "Não foi possível carregar as suas atividades. Atualize a página."
+                  : showMine
+                    ? "Você não tem atividades nesta sprint."
+                    : "Esta sprint ainda não tem tarefas."}
+              </p>
             </div>
           )}
         </div>
@@ -833,6 +963,7 @@ export default function SprintBoard() {
         canComplete={selectedCanComplete}
         queryKey={["roadmap_items", sprintId, projectId]}
         onUpdated={() => {
+          if (showMine) void mineQuery.refetch();
           // Re-sync selectedTask from cache after mutations
           const list = queryClient.getQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId]);
           const fresh = list?.find((i) => i.id === selectedTask?.id);
@@ -841,7 +972,10 @@ export default function SprintBoard() {
           else if (selectedTask) void openTaskById(selectedTask.id);
         }}
         onOpenTask={openTaskById}
-        onDeleted={() => setSelectedTask(null)}
+        onDeleted={() => {
+          setSelectedTask(null);
+          if (showMine) void mineQuery.refetch();
+        }}
       />
 
       {impediments.dialogs}
