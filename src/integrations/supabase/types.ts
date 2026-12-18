@@ -552,6 +552,7 @@ export type Database = {
           qa_approved_at: string | null
           qa_approved_by: string | null
           qa_brief: Json | null
+          test_mode: string
           title: string
           updated_at: string
           user_id: string
@@ -602,6 +603,7 @@ export type Database = {
           qa_approved_at?: string | null
           qa_approved_by?: string | null
           qa_brief?: Json | null
+          test_mode?: string
           title: string
           updated_at?: string
           user_id: string
@@ -652,6 +654,7 @@ export type Database = {
           qa_approved_at?: string | null
           qa_approved_by?: string | null
           qa_brief?: Json | null
+          test_mode?: string
           title?: string
           updated_at?: string
           user_id?: string

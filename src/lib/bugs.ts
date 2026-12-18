@@ -19,6 +19,8 @@ export type BugRow = {
   task_prefix: string | null;
   title: string;
   status: string;
+  /** Quem testa em Testando ("qa" ou "self"); vem da migration 20270117000000. */
+  test_mode?: string;
   priority: string;
   task_type: string | null;
   project_id: string;

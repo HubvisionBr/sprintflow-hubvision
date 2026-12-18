@@ -25,6 +25,15 @@ export type NewsItem = {
 
 export const NEWS: NewsItem[] = [
   {
+    id: "2026-12-18-teste-proprio",
+    date: "2026-12-18",
+    title: "Teste próprio: você mesmo testa e conclui",
+    body: "Ao mandar para Testando, diga quem vai testar. Se você consegue testar sozinho, não precisa das perguntas e você mesmo conclui. Se não consegue, responde as 4 perguntas e vai para o QA. Dá para passar para o QA depois.",
+    audience: ["member", "admin"],
+    to: "/minhas-tarefas",
+    cta: "Ver minhas atividades",
+  },
+  {
     id: "2026-12-18-loja-de-skins",
     date: "2026-12-18",
     title: "Moedas e skins na Corrida da Inovação",

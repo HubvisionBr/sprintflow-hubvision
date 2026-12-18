@@ -68,12 +68,14 @@ import {
   ClipboardList,
   ArrowRightLeft,
   Bug,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { TaskDetailModal } from "@/components/TaskDetailModal";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { SendToTestDialog, type TestPatch } from "@/components/qa/SendToTestDialog";
+import { isSelfTest, sentToTestMessage, waitsForQa } from "@/lib/qa";
 import { useImpedimentActions } from "@/hooks/useImpedimentActions";
 import { useMoveToSprint } from "@/hooks/useMoveToSprint";
 import {
@@ -151,7 +153,7 @@ export default function SprintBoard() {
   const [boardSort, setBoardSort] = useState<BoardSort>("newest");
   useEffect(() => setBoardSort(loadBoardSort(user?.id)), [user?.id]);
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
-  const [sendingToTest, setSendingToTest] = useState<{ id: string; title: string } | null>(null);
+  const [sendingToTest, setSendingToTest] = useState<{ id: string; title: string; handoff?: boolean } | null>(null);
 
 
   const { data: sprint } = useQuery({
@@ -423,7 +425,13 @@ export default function SprintBoard() {
       const moved = (list: RoadmapItem[]) =>
         list.map((item) =>
           item.id === variables.id
-            ? { ...item, status: variables.status, status_changed_at: at, completed_at: variables.status === "done" ? at : null }
+            ? {
+                ...item,
+                ...("test_mode" in variables ? { test_mode: variables.test_mode } : {}),
+                status: variables.status,
+                status_changed_at: at,
+                completed_at: variables.status === "done" ? at : null,
+              }
             : item
         );
       queryClient.setQueryData<RoadmapItem[]>(["roadmap_items", sprintId, projectId], (items) => (items ? moved(items) : items));
@@ -579,7 +587,7 @@ export default function SprintBoard() {
         blockedToast(blocker.title);
         return;
       }
-      if (status === "done" && item.status === "testing" && !isAdmin && !isQa) {
+      if (status === "done" && waitsForQa(item, isAdmin, isQa)) {
         toast.error(QA_ONLY_MESSAGE);
         return;
       }
@@ -631,6 +639,7 @@ export default function SprintBoard() {
             }
           : null,
       bug: item.kind === "bug",
+      selfTest: isSelfTest(item),
       plan: item,
       top: isTop(item),
       tag: item.task_type
@@ -673,6 +682,11 @@ export default function SprintBoard() {
               {item.status !== "testing" && (
                 <DropdownMenuItem onClick={() => moveTo("testing")}>
                   Testando
+                </DropdownMenuItem>
+              )}
+              {isSelfTest(item) && (
+                <DropdownMenuItem onClick={() => setSendingToTest({ id: item.id, title: item.title, handoff: true })}>
+                  <Users className="mr-2 h-4 w-4" /> Passar para o QA
                 </DropdownMenuItem>
               )}
               {item.status === "blocked" && impediment && !impediment.demand_task_id && impediments.canCreateDemand && (
@@ -889,7 +903,7 @@ export default function SprintBoard() {
                 // Impedir é livre; começar (sair de A fazer) ainda exige a dependência concluída.
                 if (orig.status === "backlog" && colKey !== "backlog" && colKey !== "blocked" && getBlocker(orig)) return false;
                 if (colKey !== "done") return true;
-                if (orig.status === "testing" && !isAdmin && !isQa) return false;
+                if (waitsForQa(orig, isAdmin, isQa)) return false;
                 return canCompleteFor(orig.user_id, orig.assignee_id);
               }}
               onDropDenied={(item) => {
@@ -899,7 +913,7 @@ export default function SprintBoard() {
                   blockedToast(blocker.title);
                   return;
                 }
-                if (orig?.status === "testing" && !isAdmin && !isQa) {
+                if (orig && waitsForQa(orig, isAdmin, isQa)) {
                   toast.error(QA_ONLY_MESSAGE);
                   return;
                 }
@@ -1002,11 +1016,20 @@ export default function SprintBoard() {
 
       <SendToTestDialog
         task={sendingToTest}
+        handoff={!!sendingToTest?.handoff}
         loading={handleStatusChange.isPending}
         onClose={() => setSendingToTest(null)}
         onConfirm={(patch) =>
           sendingToTest &&
-          handleStatusChange.mutate({ id: sendingToTest.id, ...patch }, { onSuccess: () => setSendingToTest(null) })
+          handleStatusChange.mutate(
+            { id: sendingToTest.id, ...patch },
+            {
+              onSuccess: () => {
+                setSendingToTest(null);
+                toast.success(sentToTestMessage(patch.test_mode));
+              },
+            }
+          )
         }
       />
 
