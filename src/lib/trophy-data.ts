@@ -88,7 +88,7 @@ async function fetchVisibleHallData(since: Date): Promise<HallData> {
 /** Temporada atual (mês corrente) e a anterior, com os campeões já definidos. */
 export async function fetchSeasons(
   now = new Date()
-): Promise<{ current: Season; previous: Season; people: HallPerson[] }> {
+): Promise<{ current: Season; previous: Season; people: HallPerson[]; data: SeasonData }> {
   const currentStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const nextStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const previousStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -111,5 +111,7 @@ export async function fetchSeasons(
     current: season(currentStart, nextStart, racers.current, racers.previous),
     previous: season(previousStart, currentStart, racers.previous, race(beforeStart, previousStart)),
     people,
+    // Os dados crus: a nota das moedas (src/lib/wallet.ts) usa os mesmos.
+    data,
   };
 }

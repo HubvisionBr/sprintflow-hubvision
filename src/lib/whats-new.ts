@@ -25,6 +25,15 @@ export type NewsItem = {
 
 export const NEWS: NewsItem[] = [
   {
+    id: "2026-12-18-loja-de-skins",
+    date: "2026-12-18",
+    title: "Moedas e skins na Corrida da Inovação",
+    body: "Todo mês a sua nota vira moedas, e elas compram skins para o seu personagem no pódio e na pista. Cada temporada tem skins que somem quando o mês acaba.",
+    audience: ["member", "admin"],
+    to: "/dashboard",
+    cta: "Abrir a Loja",
+  },
+  {
     id: "2026-12-18-tempo-do-relogio",
     date: "2026-12-18",
     title: "Tempo informado e tempo do relógio lado a lado",
