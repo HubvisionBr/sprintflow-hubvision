@@ -25,6 +25,15 @@ export type NewsItem = {
 
 export const NEWS: NewsItem[] = [
   {
+    id: "2026-12-18-skins-redesenhadas",
+    date: "2026-12-18",
+    title: "Skins redesenhadas",
+    body: "Os personagens da loja ganharam um desenho novo: chapéus, cabelos e roupas com curvas, sombra e brilho, no mesmo pixel do rosto. Os cartões dos quadros também não deixam mais texto vazar da borda.",
+    audience: ["member", "admin"],
+    to: "/dashboard",
+    cta: "Ver a loja",
+  },
+  {
     id: "2026-12-18-teste-proprio",
     date: "2026-12-18",
     title: "Teste próprio: você mesmo testa e conclui",

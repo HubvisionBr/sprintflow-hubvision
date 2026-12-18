@@ -88,7 +88,7 @@ async function skinned(p: Profile | undefined, skinId: string): Promise<Sprites>
     ? await Promise.all([load(`${base}-cabeca.webp`), load(`${base}-cabelo.webp`).catch(() => null)])
     : [await faceOf(p), null];
   if (!head) throw new Error("sem rosto");
-  const dressed = dressHead(head, hair, outfit);
+  const dressed = dressHead(head, hair, outfit, character?.skin ?? DEFAULT_SKIN);
   const units = character?.head ?? 26;
   const skin = character?.skin ?? DEFAULT_SKIN;
   const front = drawFrontBody(skin, outfit, dressed, (units * 46) / 27);
