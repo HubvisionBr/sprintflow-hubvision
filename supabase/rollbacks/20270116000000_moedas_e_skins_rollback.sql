@@ -9,7 +9,6 @@ DROP FUNCTION IF EXISTS public.wallet_state();
 DROP FUNCTION IF EXISTS public.wallet_close_month(text, jsonb);
 DROP FUNCTION IF EXISTS public.wallet_month_extra(timestamptz, timestamptz);
 DROP FUNCTION IF EXISTS public.wallet_balance(uuid);
-DROP FUNCTION IF EXISTS public.wallet_shop_open(date);
 DROP FUNCTION IF EXISTS public.wallet_today();
 DROP TABLE IF EXISTS public.skin_equipped;
 DROP TABLE IF EXISTS public.skin_inventory;

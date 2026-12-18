@@ -25,7 +25,18 @@ export type WalletState = {
   closed: string[];
 };
 
-export type ShopSkin = { id: string; name: string; rarity: string; price: number; season: string; sort: number };
+export type ShopSkin = {
+  id: string;
+  name: string;
+  rarity: string;
+  price: number;
+  /** Primeiro dia do mês da temporada (o nome dela). */
+  season: string;
+  /** Loja aberta de opens_on a closes_on, inclusive ("2026-12-18"). */
+  opens_on: string;
+  closes_on: string;
+  sort: number;
+};
 
 /** Função ou tabela ainda não existe no banco (migration não aplicada). */
 const missing = (e: { code?: string } | null) => !!e && ["PGRST202", "42883", "42P01", "PGRST205"].includes(e.code ?? "");
@@ -38,7 +49,7 @@ export async function fetchWallet(): Promise<WalletState | null> {
 }
 
 export async function fetchShopSkins(): Promise<ShopSkin[]> {
-  const { data, error } = await db.from("race_skins").select("id, name, rarity, price, season, sort").order("sort");
+  const { data, error } = await db.from("race_skins").select("id, name, rarity, price, season, opens_on, closes_on, sort").order("sort");
   if (missing(error)) return [];
   if (error) throw error;
   return (data ?? []) as ShopSkin[];

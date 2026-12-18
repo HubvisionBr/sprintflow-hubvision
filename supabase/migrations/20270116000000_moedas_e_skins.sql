@@ -1,7 +1,8 @@
 -- Moedas e skins da Corrida da Inovação.
 -- Só cria tabelas e funções novas: não altera nenhuma tabela nem função que já existe.
---   1. race_skins: catálogo. Cada skin pertence a uma temporada (o mês) e só pode ser comprada
---      do primeiro ao último dia útil dele. Depois some da loja e nunca mais volta.
+--   1. race_skins: catálogo. Cada skin pertence a uma temporada e só pode ser comprada entre
+--      opens_on e closes_on (normalmente do primeiro ao último dia útil do mês; a primeira
+--      temporada vai de 18/12/2026 a 31/01/2027). Depois some da loja e nunca mais volta.
 --   2. wallet_ledger: extrato de moedas (entradas e saídas). O saldo é a soma. Ninguém grava
 --      direto: só pelas funções abaixo.
 --   3. wallet_months: meses já fechados, com a nota de cada pessoa (para conferência).
@@ -16,9 +17,13 @@ CREATE TABLE IF NOT EXISTS public.race_skins (
   name text NOT NULL,
   rarity text NOT NULL CHECK (rarity IN ('comum', 'raro', 'epico', 'lendario', 'mitico')),
   price integer NOT NULL CHECK (price > 0),
-  -- Primeiro dia do mês da temporada.
+  -- Primeiro dia do mês da temporada (o nome dela).
   season date NOT NULL CHECK (extract(day FROM season) = 1),
-  sort integer NOT NULL DEFAULT 0
+  -- Loja aberta do dia opens_on ao dia closes_on, inclusive (dias de Brasília).
+  opens_on date NOT NULL,
+  closes_on date NOT NULL,
+  sort integer NOT NULL DEFAULT 0,
+  CHECK (closes_on >= opens_on)
 );
 
 CREATE TABLE IF NOT EXISTS public.wallet_ledger (
@@ -78,34 +83,26 @@ DROP POLICY IF EXISTS "wallet_ledger_read" ON public.wallet_ledger;
 CREATE POLICY "wallet_ledger_read" ON public.wallet_ledger FOR SELECT TO authenticated
   USING (user_id = auth.uid() OR coalesce(public.has_role(auth.uid(), 'admin'), false));
 
--- Primeira temporada: janeiro de 2027.
-INSERT INTO public.race_skins (id, name, rarity, price, season, sort) VALUES
-  ('2027-01-chopper', 'Tony Tony Chopper', 'comum', 60, '2027-01-01', 1),
-  ('2027-01-usopp', 'Usopp', 'comum', 60, '2027-01-01', 2),
-  ('2027-01-nami', 'Nami', 'raro', 100, '2027-01-01', 3),
-  ('2027-01-franky', 'Franky', 'epico', 150, '2027-01-01', 4),
-  ('2027-01-robin', 'Nico Robin', 'epico', 150, '2027-01-01', 5),
-  ('2027-01-brook', 'Brook', 'epico', 150, '2027-01-01', 6),
-  ('2027-01-zoro', 'Roronoa Zoro', 'lendario', 220, '2027-01-01', 7),
-  ('2027-01-sanji', 'Sanji', 'lendario', 220, '2027-01-01', 8),
-  ('2027-01-luffy', 'Monkey D. Luffy', 'mitico', 400, '2027-01-01', 9)
+-- Primeira temporada, a única mais longa: de 18/12/2026 a 31/01/2027.
+INSERT INTO public.race_skins (id, name, rarity, price, season, opens_on, closes_on, sort)
+SELECT v.id, v.name, v.rarity, v.price, '2027-01-01', '2026-12-18', '2027-01-31', v.sort
+FROM (VALUES
+  ('2027-01-chopper', 'Tony Tony Chopper', 'comum', 60, 1),
+  ('2027-01-usopp', 'Usopp', 'comum', 60, 2),
+  ('2027-01-nami', 'Nami', 'raro', 100, 3),
+  ('2027-01-franky', 'Franky', 'epico', 150, 4),
+  ('2027-01-robin', 'Nico Robin', 'epico', 150, 5),
+  ('2027-01-brook', 'Brook', 'epico', 150, 6),
+  ('2027-01-zoro', 'Roronoa Zoro', 'lendario', 220, 7),
+  ('2027-01-sanji', 'Sanji', 'lendario', 220, 8),
+  ('2027-01-luffy', 'Monkey D. Luffy', 'mitico', 400, 9)
+) AS v(id, name, rarity, price, sort)
 ON CONFLICT (id) DO NOTHING;
 
 -- Dia de hoje em Brasília.
 CREATE OR REPLACE FUNCTION public.wallet_today()
 RETURNS date LANGUAGE sql STABLE SET search_path = public
 AS $$ SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date $$;
-
--- Loja da temporada aberta: do primeiro ao último dia útil (seg a sex) do mês.
-CREATE OR REPLACE FUNCTION public.wallet_shop_open(_season date)
-RETURNS boolean LANGUAGE sql STABLE SET search_path = public
-AS $$
-  WITH d AS (
-    SELECT g::date AS day FROM generate_series(_season, (_season + interval '1 month' - interval '1 day'), interval '1 day') g
-    WHERE extract(isodow FROM g) < 6
-  )
-  SELECT public.wallet_today() BETWEEN (SELECT min(day) FROM d) AND (SELECT max(day) FROM d)
-$$;
 
 CREATE OR REPLACE FUNCTION public.wallet_balance(_uid uuid)
 RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
@@ -267,7 +264,7 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Skin não encontrada.';
   END IF;
-  IF s.season <> date_trunc('month', public.wallet_today())::date OR NOT public.wallet_shop_open(s.season) THEN
+  IF public.wallet_today() NOT BETWEEN s.opens_on AND s.closes_on THEN
     RAISE EXCEPTION 'Esta skin não está mais na loja.';
   END IF;
   IF EXISTS (SELECT 1 FROM public.skin_inventory WHERE user_id = me AND skin_id = s.id) THEN

@@ -30,7 +30,6 @@ import {
   TITLE_BONUS,
   WELCOME_COINS,
   monthOf,
-  shopWindow,
   type Grade,
   type Rarity,
 } from "@/lib/wallet";
@@ -122,8 +121,8 @@ function HowCoinsWork() {
         </li>
       </ul>
       <p>
-        As moedas que você não gastar passam para o mês seguinte. A loja de cada temporada abre no primeiro dia útil do mês
-        e fecha no último; depois as skins dela nunca mais voltam. Quem chega na equipe ganha {WELCOME_COINS} moedas.
+        As moedas que você não gastar passam para o mês seguinte. Cada temporada fica na loja do primeiro ao último dia útil
+        do mês (a primeira, de 18/12/2026 a 31/01/2027); depois as skins dela nunca mais voltam. Quem chega na equipe ganha {WELCOME_COINS} moedas.
       </p>
     </div>
   );
@@ -239,14 +238,12 @@ export function SkinShop({
   const all = skins.data ?? [];
   const today = dayOf(new Date());
   const month = today.slice(0, 7);
-  const shop = shopWindow(month);
-  const open = today >= shop.first && today <= shop.last;
-  const onSale = all.filter((s) => s.season.slice(0, 7) === month);
-  // Sem temporada neste mês, mostra a próxima como vitrine (sem comprar ainda).
-  const next = all.filter((s) => s.season.slice(0, 7) > month).sort((a, b) => a.season.localeCompare(b.season));
+  // Cada skin tem a sua janela (opens_on a closes_on). Sem nada à venda, a próxima vira vitrine.
+  const onSale = all.filter((s) => today >= s.opens_on && today <= s.closes_on);
+  const next = all.filter((s) => s.opens_on > today).sort((a, b) => a.opens_on.localeCompare(b.opens_on));
   const showcase = onSale.length ? onSale : next.filter((s) => s.season === next[0]?.season);
-  const showcaseMonth = showcase[0]?.season.slice(0, 7);
-  const buyable = onSale.length > 0 && open;
+  const closesOn = onSale.reduce((d, s) => (s.closes_on > d ? s.closes_on : d), "");
+  const buyable = onSale.length > 0;
   const owned = all.filter((s) => state.owned.includes(s.id));
   const mine = forecast.data?.find((g) => g.id === userId);
 
@@ -284,21 +281,17 @@ export function SkinShop({
       <section aria-label="Loja da temporada">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-semibold">
-            {onSale.length ? `Loja de ${monthLabel(month)}` : showcaseMonth ? `Chega em ${monthLabel(showcaseMonth)}` : "Loja"}
+            {onSale.length ? "Loja da temporada" : showcase[0] ? `Chega em ${shortDate(showcase[0].opens_on)}` : "Loja"}
           </h3>
           {onSale.length > 0 && (
             <p className="text-xs text-muted-foreground">
-              {open
-                ? `Aberta até ${shortDate(shop.last)}, último dia útil. Depois essas skins nunca mais voltam.`
-                : today < shop.first
-                  ? `Abre em ${shortDate(shop.first)}.`
-                  : "Fechada: a temporada acabou."}
+              Aberta até {shortDate(closesOn)}. Depois essas skins nunca mais voltam.
             </p>
           )}
-          {!onSale.length && showcaseMonth && (
+          {!onSale.length && showcase[0] && (
             <p className="text-xs text-muted-foreground">
-              À venda de {shortDate(shopWindow(showcaseMonth).first)} a {shortDate(shopWindow(showcaseMonth).last)}. Vá
-              guardando suas moedas.
+              À venda de {shortDate(showcase[0].opens_on)} a {shortDate(showcase[0].closes_on)}. Vá guardando suas
+              moedas.
             </p>
           )}
         </div>
