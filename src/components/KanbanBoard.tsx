@@ -124,7 +124,7 @@ export function KanbanBoard({
               onStatusChange(id, col.key);
             }}
             className={cn(
-              "flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border bg-muted/40 md:w-80 lg:w-auto lg:min-w-0 lg:max-w-none lg:flex-1 transition-colors",
+              "flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border bg-muted/40 md:w-80 lg:w-auto lg:min-w-[12.5rem] lg:max-w-none lg:flex-1 transition-colors",
               dragOverCol === col.key
                 ? "border-primary/60 bg-primary/5 ring-2 ring-primary/30"
                 : "border-border"
@@ -174,7 +174,8 @@ export function KanbanBoard({
                     }}
                     onClick={item.onClick}
                     className={cn(
-                      "group relative rounded-lg border bg-card p-3 transition-colors cursor-grab active:cursor-grabbing",
+                      // min-w-0 e overflow-wrap: nada passa da borda do cartão, nem em coluna estreita.
+                      "group relative min-w-0 rounded-lg border bg-card p-3 transition-colors cursor-grab active:cursor-grabbing [overflow-wrap:anywhere]",
                       item.onClick && "hover:border-primary",
                       // Tarefa parada "desbota" (como o Card Aging do Trello) até alguém mexer.
                       item.staleDays && "border-dashed bg-card/70 [&_p]:text-muted-foreground",
@@ -199,8 +200,9 @@ export function KanbanBoard({
                           {item.plan && <PlanBadge task={item.plan} />}
                           {item.tag && (
                             <span
+                              title={item.tag.label}
                               className={cn(
-                                "inline-block shrink-0 px-1.5 py-0.5 text-xs font-semibold rounded",
+                                "inline-block max-w-full truncate px-1.5 py-0.5 text-xs font-semibold rounded",
                                 item.tag.className
                               )}
                             >
@@ -296,7 +298,7 @@ export function KanbanBoard({
                     </div>
 
                     {item.meta && (
-                      <div className="mt-2 pt-2 border-t border-border flex items-center gap-3 text-xs text-muted-foreground">
+                      <div className="mt-2 pt-2 border-t border-border flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         {item.meta}
                       </div>
                     )}

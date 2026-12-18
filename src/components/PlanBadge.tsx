@@ -34,18 +34,21 @@ export function PlanBadge({
     <span
       title={text}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full text-xs leading-4",
+        // Em espaço estreito encurta com "…"; o texto inteiro fica no title.
+        "inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full text-xs leading-4",
         origin === "planned" && "text-muted-foreground",
         origin === "unplanned" && "border border-dashed border-primary/50 bg-primary/5 px-2 py-0.5 font-medium text-primary",
         origin === "before" && "border bg-secondary px-2 py-0.5 text-muted-foreground",
         className
       )}
     >
-      {origin === "planned" && <CalendarCheck className="h-3 w-3" aria-hidden />}
-      {PLAN_LABEL[origin]}
-      {origin === "unplanned" && task.created_at && (
-        <span className="font-normal tabular-nums">· {dayMonth(task.created_at)}</span>
-      )}
+      {origin === "planned" && <CalendarCheck className="h-3 w-3 shrink-0" aria-hidden />}
+      <span className="min-w-0 truncate">
+        {PLAN_LABEL[origin]}
+        {origin === "unplanned" && task.created_at && (
+          <span className="font-normal tabular-nums"> · {dayMonth(task.created_at)}</span>
+        )}
+      </span>
     </span>
   );
   return ask ? (
@@ -64,12 +67,12 @@ function ManagerAskBadge({ waiting, className }: { waiting: boolean; className?:
     <span
       title={waiting ? "O gestor pediu para o próximo planning." : "O gestor criou esta atividade."}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-info/30 bg-info/10 px-2 py-0.5 text-xs font-medium leading-4 text-info",
+        "inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full border border-info/30 bg-info/10 px-2 py-0.5 text-xs font-medium leading-4 text-info",
         className
       )}
     >
-      <MessageSquareQuote className="h-3 w-3" aria-hidden />
-      {waiting ? "Pedido do gestor · próximo planning" : "Pedido do gestor"}
+      <MessageSquareQuote className="h-3 w-3 shrink-0" aria-hidden />
+      <span className="min-w-0 truncate">{waiting ? "Pedido do gestor · próximo planning" : "Pedido do gestor"}</span>
     </span>
   );
 }

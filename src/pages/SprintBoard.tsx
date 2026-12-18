@@ -119,8 +119,8 @@ function ColumnDate({ task }: { task: RoadmapItem }) {
   const done = task.status === "done";
   const column = done ? "Concluída em" : `Em "${statusLabels[task.status] ?? task.status}" desde`;
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap" title={`${column} ${format(at, "dd/MM/yyyy 'às' HH:mm")}`}>
-      <Clock className="h-3 w-3" aria-hidden />
+    <span className="inline-flex min-w-0 items-center gap-1" title={`${column} ${format(at, "dd/MM/yyyy 'às' HH:mm")}`}>
+      <Clock className="h-3 w-3 shrink-0" aria-hidden />
       {done ? "Concluída" : "Desde"} {day}
     </span>
   );
