@@ -278,6 +278,13 @@ export function SkinShop({
         )}
       </div>
 
+      {state.history.length === 0 && (
+        <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+          Você ainda não tem moedas: as primeiras caem no fechamento de dezembro, no começo de janeiro. Até lá dá para
+          ver a loja e escolher; as compras começam quando o saldo chegar.
+        </p>
+      )}
+
       <section aria-label="Loja da temporada">
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-semibold">
