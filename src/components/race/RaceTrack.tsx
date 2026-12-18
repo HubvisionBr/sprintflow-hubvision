@@ -159,7 +159,8 @@ export function RaceTrack({
       const art = sprites.get(r.id);
       const f = calm ? 2 : Math.floor(time / (sprinting ? 48 : 80) + i * 2.6) % 8;
       if (art) {
-        g.drawImage(art.run, f * 256, 0, 256, 280, x - 32, foot - 66, 64, 70);
+        const pad = art.runPad ?? 0;
+        g.drawImage(art.run, f * 256, 0, 256, 280 + pad, x - 32, foot - 66 - pad / 4, 64, 70 + pad / 4);
         if (art.face) {
           const bob = -Math.abs(Math.cos((f / 8) * Math.PI * 2)) * 2.4;
           g.drawImage(art.face, x - 11, Math.round(foot - 57 + bob), 26, 26);

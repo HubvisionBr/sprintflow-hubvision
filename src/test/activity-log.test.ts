@@ -16,6 +16,8 @@ describe("logMove", () => {
   it("só o QA ou o Admin tira de Testando direto para Feito", () => {
     expect(logMove("testing", "done", false)).toBe("qa-only");
     expect(logMove("testing", "done", true)).toBe("approve");
+    // Teste próprio: a própria pessoa conclui.
+    expect(logMove("testing", "done", false, true)).toBe("approve");
     expect(logMove("in_progress", "done", false)).toBe("ask-minutes");
   });
 

@@ -36,7 +36,8 @@ export function canEditLogEntry(
 export type LogMove = "none" | "block" | "resolve" | "ask-qa" | "qa-only" | "approve" | "ask-minutes" | "change";
 
 /** O que fazer quando a atividade vai de uma coluna para outra. */
-export function logMove(from: string, to: string, canApprove: boolean): LogMove {
+/** selfTest: está em Testando com a própria pessoa testando; ela mesma conclui. */
+export function logMove(from: string, to: string, canApprove: boolean, selfTest = false): LogMove {
   if (from === to) return "none";
   // Entrar em Impedida pede a justificativa; sair dela resolve o impedimento.
   if (to === "blocked") return "block";
@@ -45,7 +46,7 @@ export function logMove(from: string, to: string, canApprove: boolean): LogMove 
   if (to === "testing") return "ask-qa";
   if (to === "done") {
     if (from !== "testing") return "ask-minutes";
-    return canApprove ? "approve" : "qa-only";
+    return canApprove || selfTest ? "approve" : "qa-only";
   }
   return "change";
 }

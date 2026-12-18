@@ -66,9 +66,10 @@ describe("concluir com o relógio", () => {
 
 describe("enviar para teste com o relógio", () => {
   const answer = async () => {
+    if (!screen.queryByLabelText(/O que foi feito/)) fireEvent.click(await screen.findByRole("button", { name: /Precisa do QA/ }));
     await screen.findByLabelText(/O que foi feito/);
     screen.getAllByRole("textbox").slice(0, 4).forEach((f, i) => fireEvent.change(f, { target: { value: `Resposta número ${i}` } }));
-    fireEvent.click(screen.getByRole("button", { name: "Enviar para teste" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar para o QA" }));
   };
 
   it("sem mexer no tempo, não manda os minutos", async () => {
@@ -76,6 +77,7 @@ describe("enviar para teste com o relógio", () => {
     db.rpc.mockResolvedValue({ data: clock({ clock: 20, minutes: 50 }), error: null });
     const onConfirm = vi.fn();
     wrap(<SendToTestDialog task={{ id: "t1", title: "Tela", minutes: 30 }} onClose={() => {}} onConfirm={onConfirm} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Precisa do QA/ }));
     await screen.findByText(/somado aos 30 min/);
     expect(screen.getByLabelText(/Tempo total gasto/)).toHaveValue("50");
     await answer();

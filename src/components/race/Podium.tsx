@@ -18,8 +18,10 @@ type Bit = { x: number; y: number; vx: number; vy: number; color: string };
 /** Personagem de frente, respirando: `breath` estica um pouco o corpo, com os pés no lugar. */
 function drawFront(g: CanvasRenderingContext2D, art: Sprites, cx: number, foot: number, h: number, breath: number) {
   const { front, face } = art;
-  const w = (front.width * h) / front.height;
-  const tall = h + breath;
+  // A folga de cima (chapéu da skin) fica fora da altura do boneco: todos do mesmo tamanho.
+  const k = h / (front.height - (art.frontPad ?? 0));
+  const w = front.width * k;
+  const tall = front.height * k + breath;
   g.drawImage(front, cx - w / 2, foot - tall, w, tall);
   const side = h * 0.34;
   if (face) g.drawImage(face, cx - side / 2, foot - h * 0.95 - breath, side, side);

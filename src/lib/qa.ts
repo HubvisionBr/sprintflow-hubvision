@@ -11,6 +11,25 @@ import { matchesPerson, type PersonFilter } from "@/lib/person-filter";
  */
 export type QaColumn = "waiting" | "testing" | "rejected" | "approved";
 
+/**
+ * Quem testa em "Testando" (roadmap_items.test_mode, migration 20270117000000_teste_proprio):
+ * "qa" vai para a fila do QA; "self" a própria pessoa testa e conclui. Sem a migration, undefined = QA.
+ */
+export type TestMode = "qa" | "self";
+
+type TestState = { status: string; test_mode?: string | null };
+
+/** Em Testando, com a própria pessoa testando. */
+export const isSelfTest = (t: TestState) => t.status === "testing" && t.test_mode === "self";
+
+/** Está em Testando esperando o QA: só QA ou Admin tiram de lá para Concluído. */
+export const waitsForQa = (t: TestState, isAdmin: boolean, isQa: boolean) =>
+  t.status === "testing" && t.test_mode !== "self" && !isAdmin && !isQa;
+
+/** Aviso depois de mandar para Testando. */
+export const sentToTestMessage = (mode: TestMode) =>
+  mode === "self" ? "Em Testando com você. Testou e deu certo? Você mesmo conclui." : "Enviada para teste. O QA foi avisado.";
+
 export type QaTask = {
   id: string;
   task_number: number | null;

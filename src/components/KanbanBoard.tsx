@@ -7,6 +7,7 @@ import { ClockBadge, ClockStoppedBadge } from "@/components/TaskClockHint";
 import { planOf, type PlanTask } from "@/lib/plan-origin";
 import { BugBadge } from "@/lib/task-constants";
 import { HalfBar, PartialDoneBadge } from "@/components/qa/PartialDoneBadge";
+import { SelfTestBadge } from "@/components/qa/SelfTestBadge";
 
 export interface KanbanItem {
   id: string;
@@ -16,6 +17,8 @@ export interface KanbanItem {
   tag?: { label: string; className?: string };
   /** Atividade do tipo Bug: mostra o selo vermelho "Bug". */
   bug?: boolean;
+  /** Em Testando com a própria pessoa (sem QA): selo "Teste próprio". */
+  selfTest?: boolean;
   /** Selo da origem: planejada ou não. */
   plan?: PlanTask;
   /** "Urgente": selo e borda em destaque. */
@@ -121,7 +124,7 @@ export function KanbanBoard({
               onStatusChange(id, col.key);
             }}
             className={cn(
-              "flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border bg-muted/40 md:w-80 lg:w-auto lg:min-w-0 lg:max-w-none lg:flex-1 transition-colors",
+              "flex h-full min-h-0 w-[85vw] max-w-[22rem] shrink-0 snap-start flex-col rounded-xl border bg-muted/40 md:w-80 lg:w-auto lg:min-w-[12.5rem] lg:max-w-none lg:flex-1 transition-colors",
               dragOverCol === col.key
                 ? "border-primary/60 bg-primary/5 ring-2 ring-primary/30"
                 : "border-border"
@@ -171,7 +174,8 @@ export function KanbanBoard({
                     }}
                     onClick={item.onClick}
                     className={cn(
-                      "group relative rounded-lg border bg-card p-3 transition-colors cursor-grab active:cursor-grabbing",
+                      // min-w-0 e overflow-wrap: nada passa da borda do cartão, nem em coluna estreita.
+                      "group relative min-w-0 rounded-lg border bg-card p-3 transition-colors cursor-grab active:cursor-grabbing [overflow-wrap:anywhere]",
                       item.onClick && "hover:border-primary",
                       // Tarefa parada "desbota" (como o Card Aging do Trello) até alguém mexer.
                       item.staleDays && "border-dashed bg-card/70 [&_p]:text-muted-foreground",
@@ -182,7 +186,7 @@ export function KanbanBoard({
                     )}
                   >
                     <div className="pr-7">
-                      {(partial || item.top || (item.plan && (planOf(item.plan) || item.plan.manager_ask)) || item.bug || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.clock || item.clockStopped || item.impediment) && (
+                      {(partial || item.top || (item.plan && (planOf(item.plan) || item.plan.manager_ask)) || item.bug || item.selfTest || item.tag || item.blockedBy || item.keyLabel || item.staleDays || item.clock || item.clockStopped || item.impediment) && (
                         <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
                           {item.keyLabel && (
                             <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
@@ -192,11 +196,13 @@ export function KanbanBoard({
                           {item.top && <TopBadge task={{ status: col.key, is_top: true }} />}
                           {partial && <PartialDoneBadge variant="compact" />}
                           {item.bug && <BugBadge kind="bug" />}
+                          {item.selfTest && <SelfTestBadge />}
                           {item.plan && <PlanBadge task={item.plan} />}
                           {item.tag && (
                             <span
+                              title={item.tag.label}
                               className={cn(
-                                "inline-block shrink-0 px-1.5 py-0.5 text-xs font-semibold rounded",
+                                "inline-block max-w-full truncate px-1.5 py-0.5 text-xs font-semibold rounded",
                                 item.tag.className
                               )}
                             >
@@ -292,7 +298,7 @@ export function KanbanBoard({
                     </div>
 
                     {item.meta && (
-                      <div className="mt-2 pt-2 border-t border-border flex items-center gap-3 text-xs text-muted-foreground">
+                      <div className="mt-2 pt-2 border-t border-border flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                         {item.meta}
                       </div>
                     )}

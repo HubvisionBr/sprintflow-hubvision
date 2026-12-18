@@ -552,6 +552,7 @@ export type Database = {
           qa_approved_at: string | null
           qa_approved_by: string | null
           qa_brief: Json | null
+          test_mode: string
           title: string
           updated_at: string
           user_id: string
@@ -602,6 +603,7 @@ export type Database = {
           qa_approved_at?: string | null
           qa_approved_by?: string | null
           qa_brief?: Json | null
+          test_mode?: string
           title: string
           updated_at?: string
           user_id: string
@@ -652,6 +654,7 @@ export type Database = {
           qa_approved_at?: string | null
           qa_approved_by?: string | null
           qa_brief?: Json | null
+          test_mode?: string
           title?: string
           updated_at?: string
           user_id?: string
@@ -1868,6 +1871,18 @@ export type Database = {
       task_clock: {
         Args: { _item_id: string }
         Returns: Json
+      }
+      my_seen_news: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      mark_news_seen: {
+        Args: { _ids: string[] }
+        Returns: undefined
+      }
+      task_clock_minutes: {
+        Args: { _item_id: string }
+        Returns: number
       }
       set_task_clock: {
         Args: { _item_id: string; _run: boolean }

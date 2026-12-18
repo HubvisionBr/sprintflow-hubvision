@@ -65,7 +65,8 @@ import {
 import { branchName, taskKey } from "@/lib/task-key";
 import { formatMinutes, workedMinutes } from "@/lib/work-time";
 import { fetchTaskClock } from "@/lib/task-clock";
-import { ClockToggle } from "@/components/TaskClockHint";
+import { ClockToggle, TimeSpentLines } from "@/components/TaskClockHint";
+import { useClockMinutes } from "@/hooks/useClockMinutes";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -99,6 +100,8 @@ import { TopBadge } from "@/components/TopBadge";
 import { planOf, planText, type PlanTask } from "@/lib/plan-origin";
 import { MAX_TOP } from "@/lib/urgency";
 import { HalfBar, HalfRing } from "@/components/qa/PartialDoneBadge";
+import { SelfTestBadge } from "@/components/qa/SelfTestBadge";
+import { sentToTestMessage, waitsForQa } from "@/lib/qa";
 
 interface Task {
   id: string;
@@ -139,6 +142,8 @@ interface TaskMeta {
   qa_reject_count: number;
   qa_last_reject_reason: string | null;
   qa_brief: QaBrief;
+  /** Quem testa em Testando: "qa" ou "self" (teste próprio). */
+  test_mode: string;
   dependency: RelatedTask | null;
   dependents: RelatedTask[];
   /** Origem e prioridade no topo; null antes da migration 20270107000000. */
@@ -307,6 +312,7 @@ export function TaskDetailModal({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [completeDialogOpen, setCompleteDialogOpen] = useState(false);
   const [testingDialogOpen, setTestingDialogOpen] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const { data: isAdmin } = useIsAdmin();
   const { data: isQa } = useIsQa();
 
@@ -368,6 +374,7 @@ export function TaskDetailModal({
         qa_reject_count: row.qa_reject_count ?? 0,
         qa_last_reject_reason: row.qa_last_reject_reason ?? null,
         qa_brief: readQaBrief(row.qa_brief),
+        test_mode: row.test_mode ?? "qa",
         dependency: (depRes?.data as RelatedTask) ?? null,
         dependents: (dependentsRes?.data ?? []) as RelatedTask[],
         plan: row.plan_origin === undefined ? null : row,
@@ -381,6 +388,7 @@ export function TaskDetailModal({
     qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
     qc.invalidateQueries({ queryKey: ["task-events"] });
     qc.invalidateQueries({ queryKey: ["done-today"] });
+    qc.invalidateQueries({ queryKey: ["task-clock-minutes"] });
     qc.invalidateQueries({ queryKey: ["qa-tasks"] });
     onUpdated?.();
     toast.success("Salvo", { duration: 1500 });
@@ -403,6 +411,9 @@ export function TaskDetailModal({
     staleTime: 0,
     refetchInterval: 60_000,
   });
+
+  // Total do relógio, só como referência ao lado do tempo informado.
+  const { data: clockMinutes } = useClockMinutes(task?.id, open);
 
   // Só o Admin corrige se foi planejada; fica registrado quem corrigiu e quando.
   const planMutation = useMutation({
@@ -494,7 +505,7 @@ export function TaskDetailModal({
 
   const handleStatusChange = (v: string) => {
     // Quem aprova o que está em Testando é o QA (ou Admin).
-    if (v === "done" && task.status === "testing" && !isAdmin && !isQa) {
+    if (v === "done" && waitsForQa({ status: task.status, test_mode: meta?.test_mode }, !!isAdmin, !!isQa)) {
       toast.error(QA_ONLY_MESSAGE);
       return;
     }
@@ -677,7 +688,7 @@ export function TaskDetailModal({
                 </SelectTrigger>
                 <SelectContent>
                   {statusOrder.map((k) => (
-                    <SelectItem key={k} value={k} disabled={k === "done" && (!canComplete || (task.status === "testing" && !isAdmin && !isQa))}>
+                    <SelectItem key={k} value={k} disabled={k === "done" && (!canComplete || waitsForQa({ status: task.status, test_mode: meta?.test_mode }, !!isAdmin, !!isQa))}>
                       {statusLabels[k]}
                     </SelectItem>
                   ))}
@@ -788,15 +799,30 @@ export function TaskDetailModal({
                 <div className="flex items-start gap-3">
                   <HalfRing size={22} className="mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-primary">Parcialmente concluída</p>
-                    <p className="text-sm text-muted-foreground">
-                      Você já entregou. Falta o QA testar; quando ele aprovar, fica 100% concluída.
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
+                      Parcialmente concluída
+                      {meta?.test_mode === "self" && <SelfTestBadge />}
                     </p>
+                    <p className="text-sm text-muted-foreground">
+                      {meta?.test_mode === "self"
+                        ? "Quem testa é a própria pessoa. Deu tudo certo? Mude para Concluído. Não conseguiu testar? Passe para o QA."
+                        : "Você já entregou. Falta o QA testar; quando ele aprovar, fica 100% concluída."}
+                    </p>
+                    {meta?.test_mode === "self" && canEdit && (
+                      <Button variant="outline" size="sm" className="mt-2" onClick={() => setHandoffOpen(true)}>
+                        Passar para o QA
+                      </Button>
+                    )}
                   </div>
                   <span className="shrink-0 text-sm font-semibold text-primary">50%</span>
                 </div>
                 <HalfBar className="mt-3 h-1.5 rounded-full" />
               </div>
+            )}
+            {task.status === "done" && meta?.test_mode === "self" && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                <SelfTestBadge done /> Concluída sem passar pelo QA.
+              </p>
             )}
             {task.status !== "testing" && task.status !== "done" && (meta?.qa_reject_count ?? 0) > 0 && meta?.qa_last_reject_reason && (
               <div className="rounded-lg border border-warning/30 bg-warning/10 p-3">
@@ -929,9 +955,9 @@ export function TaskDetailModal({
                   </Select>
                 </DetailRow>
 
-                {workedMinutes(task) != null && (
+                {(workedMinutes(task) != null || !!clockMinutes) && (
                   <DetailRow icon={Clock} label="Tempo gasto">
-                    <span className="text-[15px]">{workedMinutes(task)} min</span>
+                    <TimeSpentLines informed={workedMinutes(task)} clock={clockMinutes} className="text-[15px]" />
                   </DetailRow>
                 )}
 
@@ -1115,10 +1141,22 @@ export function TaskDetailModal({
       />
 
       <SendToTestDialog
-        task={testingDialogOpen ? task : null}
+        task={testingDialogOpen || handoffOpen ? task : null}
+        handoff={handoffOpen}
         loading={patchMutation.isPending}
-        onClose={() => setTestingDialogOpen(false)}
-        onConfirm={(patch) => patchMutation.mutate(patch, { onSuccess: () => setTestingDialogOpen(false) })}
+        onClose={() => {
+          setTestingDialogOpen(false);
+          setHandoffOpen(false);
+        }}
+        onConfirm={(patch) =>
+          patchMutation.mutate(patch, {
+            onSuccess: () => {
+              setTestingDialogOpen(false);
+              setHandoffOpen(false);
+              toast.success(sentToTestMessage(patch.test_mode));
+            },
+          })
+        }
       />
 
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>

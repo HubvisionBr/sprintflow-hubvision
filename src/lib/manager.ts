@@ -40,6 +40,8 @@ export type ManagerItem = {
   actual_minutes: number | null;
   /** true = veio do relógio; false ou ausente = informado. */
   time_measured?: boolean;
+  /** Total medido pelo relógio, só referência (migration 20270114000000_tempo_do_relogio). */
+  clock_minutes?: number | null;
   completed_at: string | null;
   status_changed_at: string | null;
   due_date: string | null;

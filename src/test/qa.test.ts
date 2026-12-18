@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { completionUnits, filterQa, hasQaDetails, loadQaSort, progressWithTesting, qaMoveAction, saveQaSort, sortQa, summarizeQa, waitingFor, type QaTask } from "@/lib/qa";
+import { isSelfTest, sentToTestMessage, waitsForQa, completionUnits, filterQa, hasQaDetails, loadQaSort, progressWithTesting, qaMoveAction, saveQaSort, sortQa, summarizeQa, waitingFor, type QaTask } from "@/lib/qa";
 
 const t = (o: Partial<QaTask>): QaTask =>
   ({
@@ -121,5 +121,27 @@ describe("sortQa", () => {
   it("sabe quando o banco ainda não manda dificuldade e prazo", () => {
     expect(hasQaDetails([t({})])).toBe(false);
     expect(hasQaDetails([t({ difficulty_level: null })])).toBe(true);
+  });
+});
+
+describe("teste próprio", () => {
+  it("só QA ou Admin concluem o que espera o QA; no teste próprio, a pessoa conclui", () => {
+    expect(waitsForQa({ status: "testing", test_mode: "qa" }, false, false)).toBe(true);
+    expect(waitsForQa({ status: "testing" }, false, false)).toBe(true);
+    expect(waitsForQa({ status: "testing", test_mode: "qa" }, true, false)).toBe(false);
+    expect(waitsForQa({ status: "testing", test_mode: "qa" }, false, true)).toBe(false);
+    expect(waitsForQa({ status: "testing", test_mode: "self" }, false, false)).toBe(false);
+    expect(waitsForQa({ status: "in_progress", test_mode: "qa" }, false, false)).toBe(false);
+  });
+
+  it("selo só em Testando", () => {
+    expect(isSelfTest({ status: "testing", test_mode: "self" })).toBe(true);
+    expect(isSelfTest({ status: "done", test_mode: "self" })).toBe(false);
+    expect(isSelfTest({ status: "testing", test_mode: null })).toBe(false);
+  });
+
+  it("aviso depois de enviar", () => {
+    expect(sentToTestMessage("qa")).toMatch(/QA foi avisado/);
+    expect(sentToTestMessage("self")).toMatch(/Você mesmo conclui/);
   });
 });

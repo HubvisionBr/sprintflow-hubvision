@@ -24,6 +24,7 @@ import { ReportBugDialog } from "@/components/bugs/ReportBugDialog";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { SendToTestDialog, type TestPatch } from "@/components/qa/SendToTestDialog";
+import { isSelfTest, sentToTestMessage, waitsForQa } from "@/lib/qa";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -230,6 +231,7 @@ export default function BugsPage() {
       title: b.title,
       clock: b.status === "in_progress" ? clocks.get(b.id) : undefined,
       keyLabel: bugKey(b),
+      selfTest: isSelfTest(b),
       tag: {
         label: b.project_name,
         className:
@@ -458,12 +460,12 @@ export default function BugsPage() {
               canDrop={(item, colKey) => {
                 const b = byId.get(item.id);
                 if (!b?.can_open) return false;
-                if (colKey === "done" && b.status === "testing" && !isAdmin && !isQa) return false;
+                if (colKey === "done" && waitsForQa(b, !!isAdmin, !!isQa)) return false;
                 return true;
               }}
               onDropDenied={(item, colKey) => {
                 const b = byId.get(item.id);
-                if (b?.can_open && colKey === "done" && b.status === "testing") {
+                if (b?.can_open && colKey === "done" && waitsForQa(b, !!isAdmin, !!isQa)) {
                   toast.error(QA_ONLY_MESSAGE);
                   return;
                 }
@@ -493,7 +495,7 @@ export default function BugsPage() {
                   );
                   return;
                 }
-                if (status === "done" && b.status === "testing" && !isAdmin && !isQa) {
+                if (status === "done" && waitsForQa(b, !!isAdmin, !!isQa)) {
                   toast.error(QA_ONLY_MESSAGE);
                   return;
                 }
@@ -557,7 +559,15 @@ export default function BugsPage() {
         onClose={() => setSendingToTest(null)}
         onConfirm={(patch) =>
           sendingToTest &&
-          changeStatus.mutate({ id: sendingToTest.id, ...patch }, { onSuccess: () => setSendingToTest(null) })
+          changeStatus.mutate(
+            { id: sendingToTest.id, ...patch },
+            {
+              onSuccess: () => {
+                setSendingToTest(null);
+                toast.success(sentToTestMessage(patch.test_mode));
+              },
+            }
+          )
         }
       />
 

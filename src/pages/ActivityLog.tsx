@@ -15,6 +15,7 @@ import { useClockById } from "@/hooks/useLiveClocks";
 import { PullFromInboxButton } from "@/components/inbox/PullFromInbox";
 import { useGoBack } from "@/hooks/useGoBack";
 import { Button } from "@/components/ui/button";
+import { SelfTestBadge } from "@/components/qa/SelfTestBadge";
 import {
   Dialog,
   DialogContent,
@@ -53,9 +54,12 @@ import { useProfileMap } from "@/hooks/useProfiles";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { MinutesInput } from "@/components/MinutesInput";
+import { TimeSpentLines } from "@/components/TaskClockHint";
+import { useClockMinutes } from "@/hooks/useClockMinutes";
 import { formatMinutes, parseMinutesInput, workedMinutes } from "@/lib/work-time";
 import { QaBriefView } from "@/components/qa/QaBriefView";
 import { SendToTestDialog, type TestPatch } from "@/components/qa/SendToTestDialog";
+import { isSelfTest, sentToTestMessage, type TestMode } from "@/lib/qa";
 import { QA_ONLY_MESSAGE, useIsQa } from "@/hooks/useIsQa";
 import { canEditLogEntry, logColumns, logMove, logStatusLabels } from "@/lib/activity-log";
 import { qaAnswers, readQaBrief } from "@/lib/qa-brief";
@@ -83,6 +87,8 @@ type Entry = {
   qa_reject_count?: number | null;
   qa_last_reject_reason?: string | null;
   qa_brief?: Json | null;
+  /** Quem testa em Testando ("qa" ou "self"); vem da migration 20270117000000. */
+  test_mode?: string | null;
 };
 
 type EntryDraft = {
@@ -104,6 +110,7 @@ function EntryDialog({
   impediment,
   onBlock,
   onResolve,
+  onHandoff,
   demand,
   onOpenDemand,
   onCreateDemand,
@@ -124,6 +131,8 @@ function EntryDialog({
   impediment?: Impediment | null;
   onBlock?: () => void;
   onResolve?: () => void;
+  /** Teste próprio em Testando: passar para o QA. */
+  onHandoff?: () => void;
   /** Demanda criada para este impedimento (outra atividade do diário). */
   demand?: { title: string; done: boolean } | null;
   onOpenDemand?: () => void;
@@ -145,6 +154,8 @@ function EntryDialog({
   const [assignee, setAssignee] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const readOnly = !!readOnlyOwner;
+  // Total do relógio da atividade, só como referência ao lado do tempo informado.
+  const { data: clockMinutes } = useClockMinutes(entry?.id, open);
 
   const isEditing = !!entry;
   const qaBrief = readQaBrief(entry?.qa_brief);
@@ -197,8 +208,17 @@ function EntryDialog({
           <div className="-mx-1 space-y-3 overflow-y-auto px-1 pb-1">
             {testable && entry?.status === "testing" && (
               <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-                <p className="font-semibold text-primary">Em teste com o QA</p>
-                <p className="text-muted-foreground">Quando ele aprovar, vai para Feito. Se reprovar, volta para Fazendo.</p>
+                {isSelfTest(entry) ? (
+                  <>
+                    <p className="font-semibold text-primary">Em teste com você</p>
+                    <p className="text-muted-foreground">Testou e deu certo? Mude para Feito. Não conseguiu testar? Passe para o QA.</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-semibold text-primary">Em teste com o QA</p>
+                    <p className="text-muted-foreground">Quando ele aprovar, vai para Feito. Se reprovar, volta para Fazendo.</p>
+                  </>
+                )}
               </div>
             )}
             {testable &&
@@ -310,7 +330,7 @@ function EntryDialog({
                             <SelectItem
                               key={c.key}
                               value={c.key}
-                              disabled={c.key === "done" && entry?.status === "testing" && !canApprove}
+                              disabled={c.key === "done" && entry?.status === "testing" && !canApprove && !(entry && isSelfTest(entry))}
                             >
                               {c.label}
                             </SelectItem>
@@ -330,7 +350,18 @@ function EntryDialog({
                   </div>
                 )}
                 {sendingToTest && (
-                  <p className="text-xs text-muted-foreground">A seguir, você responde 4 perguntas para o QA saber o que testar.</p>
+                  <p className="text-xs text-muted-foreground">A seguir, você diz quem vai testar: você mesmo ou o QA.</p>
+                )}
+                {entry && isSelfTest(entry) && status === "testing" && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <SelfTestBadge />
+                    <span>Você testa. Deu certo? Mude para Feito.</span>
+                    {onHandoff && (
+                      <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onHandoff}>
+                        Passar para o QA
+                      </Button>
+                    )}
+                  </div>
                 )}
               </div>
               <div className="space-y-2">
@@ -338,9 +369,16 @@ function EntryDialog({
                   Minutos gastos {status === "done" && <span className="text-destructive">*</span>}
                 </Label>
                 {readOnly ? (
-                  <p className="text-sm text-muted-foreground">{minutes ? `${minutes} min` : "Ainda sem tempo."}</p>
+                  <TimeSpentLines informed={minutes ? Number(minutes) : null} clock={clockMinutes} className="text-sm" />
                 ) : (
-                  <MinutesInput id="entry-minutes" value={minutes} onChange={setMinutes} />
+                  <>
+                    <MinutesInput id="entry-minutes" value={minutes} onChange={setMinutes} />
+                    {!!clockMinutes && (
+                      <p className="text-xs text-muted-foreground">
+                        O relógio mediu {formatMinutes(clockMinutes)}. Vale o tempo que você informar.
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -413,7 +451,7 @@ export default function ActivityLog() {
   const [pendingComplete, setPendingComplete] = useState<{ id: string; title: string } | null>(null);
   // Indo para Testando: arrastada (sem draft) ou pela janela, que só é gravada junto com as respostas.
   const [sendingToTest, setSendingToTest] = useState<
-    { id: string | null; title: string; minutes?: number | null; draft?: EntryDraft } | null
+    { id: string | null; title: string; minutes?: number | null; draft?: EntryDraft; handoff?: boolean } | null
   >(null);
 
   const { data: project } = useProject(projectId);
@@ -458,7 +496,7 @@ export default function ActivityLog() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("roadmap_items")
-        .select("id, title, description, status, actual_minutes, actual_hours, created_at, updated_at, user_id, assignee_id, qa_reject_count, qa_last_reject_reason, qa_brief")
+        .select("id, title, description, status, actual_minutes, actual_hours, created_at, updated_at, user_id, assignee_id, qa_reject_count, qa_last_reject_reason, qa_brief, test_mode")
         .eq("project_id", projectId!)
         .order("updated_at", { ascending: false });
       if (error) throw error;
@@ -527,7 +565,9 @@ export default function ActivityLog() {
   };
 
   const upsertEntry = useMutation({
-    mutationFn: async (data: EntryDraft & { id?: string; qa_brief?: TestPatch["qa_brief"]; fromClock?: boolean }) => {
+    mutationFn: async (
+      data: EntryDraft & { id?: string; qa_brief?: TestPatch["qa_brief"]; test_mode?: TestMode; fromClock?: boolean }
+    ) => {
       if (!user?.id) throw new Error("Sua sessão expirou. Entre novamente.");
       if (data.id) {
         const { error } = await supabase
@@ -539,6 +579,7 @@ export default function ActivityLog() {
             // Aceitou o relógio: quem preenche é o banco.
             ...(data.fromClock ? {} : { actual_minutes: data.actual_minutes }),
             ...(data.qa_brief ? { qa_brief: data.qa_brief } : {}),
+            ...(data.test_mode ? { test_mode: data.test_mode } : {}),
             ...(data.assignee_id ? { assignee_id: data.assignee_id } : {}),
           })
           .eq("id", data.id);
@@ -552,32 +593,42 @@ export default function ActivityLog() {
           status: data.status,
           actual_minutes: data.actual_minutes,
           ...(data.qa_brief ? { qa_brief: data.qa_brief } : {}),
+          ...(data.test_mode ? { test_mode: data.test_mode } : {}),
           user_id: user.id,
           assignee_id: data.assignee_id ?? user.id,
         });
         if (error) throw error;
       }
     },
-    onSuccess: (_d, { status, qa_brief }) => {
+    onSuccess: (_d, { status, test_mode }) => {
       queryClient.invalidateQueries({ queryKey: ["log-entries", projectId] });
       if (shared) queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
       setDialogEntry(undefined);
       setSendingToTest(null);
-      toast.success(status === "testing" && qa_brief ? "Enviada para teste. O QA foi avisado." : "Salvo!");
+      toast.success(status === "testing" && test_mode ? sentToTestMessage(test_mode) : "Salvo!");
     },
     onError: (err) => notifyError(err),
   });
 
   const changeStatus = useMutation({
-    mutationFn: async ({ id, ...patch }: { id: string; status: string; actual_minutes?: number; qa_brief?: TestPatch["qa_brief"] }) => {
+    mutationFn: async ({
+      id,
+      ...patch
+    }: {
+      id: string;
+      status: string;
+      actual_minutes?: number;
+      qa_brief?: TestPatch["qa_brief"];
+      test_mode?: TestMode;
+    }) => {
       const { error } = await supabase.from("roadmap_items").update(patch).eq("id", id);
       if (error) throw error;
     },
-    onSuccess: (_d, { status }) => {
+    onSuccess: (_d, { status, test_mode }) => {
       queryClient.invalidateQueries({ queryKey: ["log-entries", projectId] });
       queryClient.invalidateQueries({ queryKey: ["done-today"] });
       if (shared) queryClient.invalidateQueries({ queryKey: ["qa-tasks"] });
-      if (status === "testing") toast.success("Enviada para teste. O QA foi avisado.");
+      if (status === "testing") toast.success(sentToTestMessage(test_mode ?? "qa"));
     },
     onError: (err) => notifyError(err),
   });
@@ -606,6 +657,7 @@ export default function ActivityLog() {
   const kanbanItems: KanbanItem[] = visibleEntries.map((e) => ({
     id: e.id,
     title: e.title,
+    selfTest: isSelfTest(e),
     clock: e.status === "in_progress" ? clocks.get(e.id) : undefined,
     subtitle: profileMap.get(ownerOf(e) ?? "") ?? (shared ? "A definir" : undefined),
     badge: (() => {
@@ -708,7 +760,7 @@ export default function ActivityLog() {
                 const entry = entries.find((e) => e.id === id);
                 if (!entry) return;
                 if (!canEdit(entry)) return denyEdit();
-                switch (logMove(entry.status, status, canApprove)) {
+                switch (logMove(entry.status, status, canApprove, isSelfTest(entry))) {
                   case "none":
                     return;
                   case "block":
@@ -808,12 +860,21 @@ export default function ActivityLog() {
             ? () => impediments.startResolve(dialogEntry, openImpediments.get(dialogEntry.id) ?? null)
             : undefined
         }
+        onHandoff={
+          dialogEntry && canEdit(dialogEntry) && isSelfTest(dialogEntry)
+            ? () => {
+                setSendingToTest({ id: dialogEntry.id, title: dialogEntry.title, handoff: true });
+                setDialogEntry(undefined);
+              }
+            : undefined
+        }
       />
 
       {impediments.dialogs}
 
       <SendToTestDialog
         task={sendingToTest}
+        handoff={!!sendingToTest?.handoff}
         loading={upsertEntry.isPending || changeStatus.isPending}
         onClose={() => setSendingToTest(null)}
         onConfirm={(patch) => {

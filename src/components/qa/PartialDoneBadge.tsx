@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-export const PARTIAL_DONE_HINT = "Em teste com o QA. Fica 100% quando ele aprovar.";
+export const PARTIAL_DONE_HINT = "Em teste. Fica 100% quando for concluída.";
 
 /** Círculo com metade preenchida (primary) e o resto em primary/25. */
 export function HalfRing({ className, size = 14 }: { className?: string; size?: number }) {

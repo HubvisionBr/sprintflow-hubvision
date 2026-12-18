@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/UserAvatar";
 import { PlanBadge } from "@/components/PlanBadge";
 import { TopBadge } from "@/components/TopBadge";
+import { TimeSpentLines } from "@/components/TaskClockHint";
 import { BUCKET_META } from "@/components/manager/status-meta";
 import { bucketOf, fetchManagerTask, managerPlan, type ManagerItem } from "@/lib/manager";
 import { getErrorMessage } from "@/lib/errors";
@@ -62,7 +63,9 @@ export function ManagerTaskSheet({ item, onClose }: { item: ManagerItem | null; 
             )}
           </Field>
           <Field label="Importância">{priorityLabels[item.priority] ?? item.priority}</Field>
-          <Field label={item.time_measured ? "Tempo medido" : "Tempo informado"}>{item.actual_minutes ? formatMinutes(item.actual_minutes) : "Não informado"}</Field>
+          <Field label="Tempo gasto">
+            <TimeSpentLines informed={item.actual_minutes} clock={item.clock_minutes} />
+          </Field>
           <Field label="Estimativa">{item.estimated_minutes ? formatMinutes(item.estimated_minutes) : "Sem estimativa"}</Field>
           {item.completed_at && <Field label="Concluída em">{when(item.completed_at)}</Field>}
           {item.qa_reject_count > 0 && <Field label="Reprovada no teste">{item.qa_reject_count}x</Field>}

@@ -14,8 +14,10 @@ import { RaceTrack } from "@/components/race/RaceTrack";
 import { RaceRules, ScoreSheet } from "@/components/race/ScoreSheet";
 import { racerName } from "@/components/race/racers";
 import { SeasonTitles } from "@/components/race/SeasonTitles";
+import { SkinShop } from "@/components/race/SkinShop";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useAuth } from "@/contexts/AuthContext";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useProfileIndex, type Profile } from "@/hooks/useProfiles";
 import { cn } from "@/lib/utils";
 import { isPodiumWeek } from "@/lib/season-race";
@@ -42,6 +44,7 @@ function endsIn(end: Date) {
 export function HallOfFame() {
   const { user } = useAuth();
   const profiles = useProfileIndex();
+  const { data: isAdmin = false } = useIsAdmin();
   // Sempre começa recolhido: a tela inicial abre direto nos projetos, e a corrida abre num clique.
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
@@ -138,6 +141,7 @@ export function HallOfFame() {
                 <TabsTrigger value="pista">Pista</TabsTrigger>
                 <TabsTrigger value="podio">Pódio</TabsTrigger>
                 <TabsTrigger value="titulos">Títulos</TabsTrigger>
+                <TabsTrigger value="loja">Loja</TabsTrigger>
               </TabsList>
               <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                 {mine && (
@@ -206,6 +210,17 @@ export function HallOfFame() {
                 userId={user?.id}
                 profileOf={profileOf}
                 nameOf={nameOf}
+              />
+            </TabsContent>
+
+            <TabsContent value="loja" className="mt-0">
+              <SkinShop
+                data={data.data}
+                current={current}
+                previous={previous}
+                userId={user?.id}
+                isAdmin={isAdmin}
+                profileOf={profileOf}
               />
             </TabsContent>
           </Tabs>
