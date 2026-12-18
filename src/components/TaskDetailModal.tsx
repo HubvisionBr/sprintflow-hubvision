@@ -65,7 +65,8 @@ import {
 import { branchName, taskKey } from "@/lib/task-key";
 import { formatMinutes, workedMinutes } from "@/lib/work-time";
 import { fetchTaskClock } from "@/lib/task-clock";
-import { ClockToggle } from "@/components/TaskClockHint";
+import { ClockToggle, TimeSpentLines } from "@/components/TaskClockHint";
+import { useClockMinutes } from "@/hooks/useClockMinutes";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useProfileMap } from "@/hooks/useProfiles";
@@ -381,6 +382,7 @@ export function TaskDetailModal({
     qc.invalidateQueries({ queryKey: ["task-meta", task?.id] });
     qc.invalidateQueries({ queryKey: ["task-events"] });
     qc.invalidateQueries({ queryKey: ["done-today"] });
+    qc.invalidateQueries({ queryKey: ["task-clock-minutes"] });
     qc.invalidateQueries({ queryKey: ["qa-tasks"] });
     onUpdated?.();
     toast.success("Salvo", { duration: 1500 });
@@ -403,6 +405,9 @@ export function TaskDetailModal({
     staleTime: 0,
     refetchInterval: 60_000,
   });
+
+  // Total do relógio, só como referência ao lado do tempo informado.
+  const { data: clockMinutes } = useClockMinutes(task?.id, open);
 
   // Só o Admin corrige se foi planejada; fica registrado quem corrigiu e quando.
   const planMutation = useMutation({
@@ -929,9 +934,9 @@ export function TaskDetailModal({
                   </Select>
                 </DetailRow>
 
-                {workedMinutes(task) != null && (
+                {(workedMinutes(task) != null || !!clockMinutes) && (
                   <DetailRow icon={Clock} label="Tempo gasto">
-                    <span className="text-[15px]">{workedMinutes(task)} min</span>
+                    <TimeSpentLines informed={workedMinutes(task)} clock={clockMinutes} className="text-[15px]" />
                   </DetailRow>
                 )}
 

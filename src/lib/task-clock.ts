@@ -39,3 +39,23 @@ export const clockPrefill = (c: TaskClock | null | undefined) => (c && c.clock >
 /** Em Fazendo sem contar. Banco sem a migration (undefined) não mostra nada. */
 export const isClockStopped = (t: { status: string; clock_started_at?: string | null }) =>
   t.status === "in_progress" && t.clock_started_at === null;
+
+/**
+ * Total que o relógio mediu na atividade (migration 20270114000000_tempo_do_relogio), só como
+ * referência: o que vale é sempre o tempo que a pessoa informou. null = banco sem a migration.
+ */
+export async function fetchClockMinutes(id: string): Promise<number | null> {
+  const { data, error } = await supabase.rpc("task_clock_minutes", { _item_id: id });
+  if (error) {
+    if (isMissingFunction(error)) return null;
+    throw error;
+  }
+  return data ?? null;
+}
+
+/** As duas linhas do tempo gasto: o informado (o que vale) e o do relógio (referência). */
+export function timeLines(informed: number | null | undefined, clock: number | null | undefined) {
+  const hasInformed = informed != null && informed > 0;
+  const hasClock = clock != null && clock > 0;
+  return { informed: hasInformed ? informed : null, clock: hasClock ? clock : null, show: hasInformed || hasClock };
+}

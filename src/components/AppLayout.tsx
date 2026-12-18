@@ -9,6 +9,8 @@ import { profileLabel, useProfileIndex } from "@/hooks/useProfiles";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ProfileDialog } from "@/components/ProfileDialog";
 import { NotificationBell } from "@/components/NotificationBell";
+import { HelpMenu } from "@/components/help/HelpMenu";
+import { navTourId } from "@/lib/tour";
 import {
   LayoutDashboard,
   BarChart3,
@@ -218,10 +220,14 @@ export function AppLayout({
               {doneToday}
             </span>
           )}
-          <NotificationBell />
+          <span data-tour="bell" className="flex">
+            <NotificationBell />
+          </span>
+          <HelpMenu />
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
+            data-tour="profile"
             title={`Meu perfil · ${user?.email ?? ""}`}
             className="flex min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 transition-colors hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
@@ -254,6 +260,7 @@ export function AppLayout({
 
       <nav
         aria-label="Navegação principal"
+        data-tour="nav"
         className={cn(
           "group/rail no-print z-40 flex shrink-0 items-center gap-1 overflow-x-auto px-3 py-2 md:fixed md:left-4 md:top-[4.5rem] md:flex-col md:gap-2 md:overflow-visible md:p-0",
           railBackdrop
@@ -270,6 +277,7 @@ export function AppLayout({
             <Link
               to={item.to}
               aria-label={item.label}
+              data-tour={navTourId(item.label)}
               aria-current={active ? "page" : undefined}
               className={cn(railItem, active && "text-primary hover:text-primary focus-visible:text-primary")}
             >

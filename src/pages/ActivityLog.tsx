@@ -53,6 +53,8 @@ import { useProfileMap } from "@/hooks/useProfiles";
 import { KanbanBoard, type KanbanItem } from "@/components/KanbanBoard";
 import { CompleteTaskDialog } from "@/components/CompleteTaskDialog";
 import { MinutesInput } from "@/components/MinutesInput";
+import { TimeSpentLines } from "@/components/TaskClockHint";
+import { useClockMinutes } from "@/hooks/useClockMinutes";
 import { formatMinutes, parseMinutesInput, workedMinutes } from "@/lib/work-time";
 import { QaBriefView } from "@/components/qa/QaBriefView";
 import { SendToTestDialog, type TestPatch } from "@/components/qa/SendToTestDialog";
@@ -145,6 +147,8 @@ function EntryDialog({
   const [assignee, setAssignee] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const readOnly = !!readOnlyOwner;
+  // Total do relógio da atividade, só como referência ao lado do tempo informado.
+  const { data: clockMinutes } = useClockMinutes(entry?.id, open);
 
   const isEditing = !!entry;
   const qaBrief = readQaBrief(entry?.qa_brief);
@@ -338,9 +342,16 @@ function EntryDialog({
                   Minutos gastos {status === "done" && <span className="text-destructive">*</span>}
                 </Label>
                 {readOnly ? (
-                  <p className="text-sm text-muted-foreground">{minutes ? `${minutes} min` : "Ainda sem tempo."}</p>
+                  <TimeSpentLines informed={minutes ? Number(minutes) : null} clock={clockMinutes} className="text-sm" />
                 ) : (
-                  <MinutesInput id="entry-minutes" value={minutes} onChange={setMinutes} />
+                  <>
+                    <MinutesInput id="entry-minutes" value={minutes} onChange={setMinutes} />
+                    {!!clockMinutes && (
+                      <p className="text-xs text-muted-foreground">
+                        O relógio mediu {formatMinutes(clockMinutes)}. Vale o tempo que você informar.
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             </div>

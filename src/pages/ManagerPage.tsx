@@ -128,7 +128,7 @@ export default function ManagerPage() {
         <PageHeader
           title="Visão do gestor"
           actions={
-            <Button onClick={() => setRequesting(true)}>
+            <Button onClick={() => setRequesting(true)} data-tour="manager-request">
               <Plus className="mr-1.5 h-4 w-4" aria-hidden /> Novo pedido
             </Button>
           }
@@ -195,10 +195,12 @@ export default function ManagerPage() {
                 }}
               />
 
+              <div data-tour="manager-live" className="empty:hidden">
               <LiveCard
                 canOpen={(id) => items.some((i) => i.id === id)}
                 onOpen={(id) => setOpenItem(items.find((i) => i.id === id) ?? null)}
               />
+              </div>
 
               {/* O filtro vem antes dos números porque muda todos eles: os cards, a lista e os projetos. */}
               <section ref={filterRef} aria-label="Atividades por situação" className="scroll-mt-20 space-y-4">
@@ -286,7 +288,9 @@ export default function ManagerPage() {
                 />
               </section>
 
-              <HoursCard sprint={sprint} />
+              <div data-tour="manager-hours">
+                <HoursCard sprint={sprint} />
+              </div>
 
               <Card ref={listRef} className="scroll-mt-20 overflow-hidden">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b p-4 sm:px-6">

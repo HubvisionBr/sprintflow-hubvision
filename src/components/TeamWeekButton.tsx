@@ -46,6 +46,7 @@ export function TeamWeekButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
+        data-tour="team-week"
         className="no-print fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full border bg-card py-1.5 pl-2 pr-3.5 text-sm shadow-lg transition-colors hover:border-primary/50 hover:bg-muted"
         title="Ver todas as atividades da semana e o andamento"
         aria-label={`Semana do time: ${p.done} de ${p.total} atividades concluídas${received}`}
